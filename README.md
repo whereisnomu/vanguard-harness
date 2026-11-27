@@ -84,6 +84,7 @@ Honcho-плагин установлен; для серверной памяти
 | [START-HERE-RU.md](START-HERE-RU.md) | Быстрый запуск Codex с ChatGPT Plus или локальных агентов LM Studio |
 | [docs/AUDIT.md](docs/AUDIT.md) | Что было в вашем harness и что изменилось |
 | [docs/RESEARCH.md](docs/RESEARCH.md) | Проверенные первичные источники, Meta/Muse, ограничения доказательств |
+| [docs/LONG-RUNNING-RESEARCH.md](docs/LONG-RUNNING-RESEARCH.md) | Аудит долговременного исследования, provenance и безопасного режима |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | System Design, компоненты, состояния и границы |
 | [docs/INSTALLATION.md](docs/INSTALLATION.md) | Установленные версии, проверенные команды, что требует настройки |
 | [docs/WORKFLOW.md](docs/WORKFLOW.md) | SDD/TDD, декомпозиция, приёмка, продолжение |
