@@ -1,0 +1,215 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2200" height="1460" viewBox="0 0 2200 1460" role="img" aria-labelledby="title desc">
+  <title id="title">Архитектура Vanguard Harness 0.2.1</title>
+  <desc id="desc">Поток от пользовательской задачи через планирование и исполнителей к проверкам, Git-интеграции и долговременному состоянию проекта.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#07111f"/>
+      <stop offset="1" stop-color="#101d31"/>
+    </linearGradient>
+    <linearGradient id="hero" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#1ad0c2" stop-opacity=".19"/>
+      <stop offset="1" stop-color="#8974ff" stop-opacity=".15"/>
+    </linearGradient>
+    <marker id="arrow" markerWidth="12" markerHeight="12" refX="9" refY="6" orient="auto" markerUnits="strokeWidth">
+      <path d="M1,1 L10,6 L1,11 Z" fill="#87a6c7"/>
+    </marker>
+    <marker id="arrow-cyan" markerWidth="12" markerHeight="12" refX="9" refY="6" orient="auto" markerUnits="strokeWidth">
+      <path d="M1,1 L10,6 L1,11 Z" fill="#42d5ca"/>
+    </marker>
+    <style>
+      text { font-family: "Segoe UI", "Arial", sans-serif; fill: #eaf2ff; }
+      .title { font-size: 48px; font-weight: 700; letter-spacing: 1px; }
+      .subtitle { font-size: 21px; fill: #9eb2ca; }
+      .section { font-size: 16px; font-weight: 700; letter-spacing: 2px; fill: #87a6c7; }
+      .card-title { font-size: 22px; font-weight: 700; }
+      .body { font-size: 17px; fill: #b8c8dc; }
+      .small { font-size: 15px; fill: #91a6c0; }
+      .tiny { font-size: 13px; fill: #91a6c0; }
+      .mono { font-family: Consolas, "Cascadia Code", monospace; font-size: 14px; fill: #c1d6ef; }
+      .card { fill: #111e30; stroke: #29415b; stroke-width: 2; }
+      .inner { fill: #0d1828; stroke: #2b405a; stroke-width: 1.5; }
+      .flow { fill: none; stroke: #87a6c7; stroke-width: 3; marker-end: url(#arrow); }
+      .flow-cyan { fill: none; stroke: #42d5ca; stroke-width: 3; marker-end: url(#arrow-cyan); }
+      .dash { fill: none; stroke: #7187a1; stroke-width: 2; stroke-dasharray: 8 8; }
+      .chip { font-size: 12px; font-weight: 700; letter-spacing: 1px; }
+    </style>
+  </defs>
+
+  <rect width="2200" height="1460" fill="url(#bg)"/>
+  <circle cx="2070" cy="-20" r="360" fill="#715dff" opacity=".055"/>
+  <circle cx="80" cy="1370" r="370" fill="#19cfc1" opacity=".045"/>
+  <rect x="48" y="38" width="2104" height="146" rx="26" fill="url(#hero)" stroke="#29415b" stroke-width="1.5"/>
+  <text x="82" y="98" class="title">VANGUARD</text>
+  <text x="82" y="137" class="subtitle">Архитектура Harness · версия 0.2.1 · спецификация → задачи → агенты → проверенная интеграция</text>
+  <rect x="1883" y="70" width="218" height="48" rx="24" fill="#10283a" stroke="#42d5ca" stroke-width="1.5"/>
+  <circle cx="1910" cy="94" r="6" fill="#42d5ca"/>
+  <text x="1928" y="100" class="chip" fill="#9ff3e8">LOCAL CONTROLLER</text>
+
+  <text x="80" y="221" class="section">01 · ВХОД И ПЛАНИРОВАНИЕ</text>
+
+  <rect x="80" y="250" width="270" height="145" rx="20" class="card"/>
+  <circle cx="113" cy="285" r="10" fill="#42d5ca"/>
+  <text x="137" y="292" class="card-title">Запрос</text>
+  <text x="108" y="330" class="body">Цель, условия, ограничения</text>
+  <text x="108" y="360" class="small">Существующий чистый Git-проект</text>
+
+  <path d="M350 322 H410" class="flow"/>
+
+  <rect x="420" y="250" width="340" height="145" rx="20" class="card"/>
+  <rect x="420" y="250" width="7" height="145" rx="3" fill="#42d5ca"/>
+  <text x="450" y="292" class="card-title">Launcher</text>
+  <text x="450" y="329" class="mono">Start Vanguard.cmd</text>
+  <text x="450" y="359" class="small">Меню · выбор движка · resume</text>
+
+  <path d="M760 322 H815" class="flow"/>
+
+  <rect x="825" y="236" width="575" height="173" rx="22" class="card"/>
+  <text x="852" y="269" class="section">ПЛАНИРОВЩИК · ВЫБОР В МЕНЮ</text>
+  <rect x="850" y="286" width="255" height="97" rx="15" fill="#211c3e" stroke="#8974ff" stroke-width="2"/>
+  <rect x="870" y="300" width="82" height="24" rx="12" fill="#8974ff"/>
+  <text x="882" y="317" class="chip" fill="#fff">ПО УМОЛЧАНИЮ</text>
+  <text x="870" y="351" class="card-title" font-size="19">Codex CLI</text>
+  <text x="870" y="373" class="tiny">вход ChatGPT · лимит плана</text>
+  <rect x="1120" y="286" width="255" height="97" rx="15" fill="#102b2b" stroke="#42d5ca" stroke-width="2"/>
+  <text x="1140" y="326" class="card-title" font-size="19">LM Studio</text>
+  <text x="1140" y="354" class="small">локальный Qwen / OpenAI API</text>
+  <text x="1140" y="374" class="tiny">альтернативный режим</text>
+
+  <path d="M1400 322 H1455" class="flow"/>
+
+  <rect x="1465" y="250" width="655" height="145" rx="20" class="card"/>
+  <rect x="1465" y="250" width="7" height="145" rx="3" fill="#f4b55e"/>
+  <text x="1495" y="292" class="card-title">Спецификация и план</text>
+  <text x="1495" y="328" class="body">JSON · от 1 до 8 небольших задач · зависимости</text>
+  <text x="1495" y="360" class="small">До запуска человек просматривает объём и проверки</text>
+
+  <path d="M1792 395 V467 H55 V725 H80" class="flow-cyan"/>
+  <rect x="902" y="447" width="230" height="34" rx="17" fill="#10283a" stroke="#42d5ca"/>
+  <text x="921" y="470" class="small" fill="#9ff3e8">проверка плана → запуск</text>
+
+  <text x="80" y="535" class="section">02 · ИСПОЛНЕНИЕ И ИНТЕГРАЦИЯ</text>
+
+  <rect x="80" y="570" width="360" height="310" rx="22" class="card"/>
+  <rect x="80" y="570" width="360" height="55" rx="22" fill="#182a40"/>
+  <path d="M80 603 V625 H440 V603" fill="#182a40"/>
+  <text x="108" y="606" class="card-title">Orchestrator</text>
+  <text x="108" y="650" class="mono">runner.py</text>
+  <circle cx="112" cy="690" r="4" fill="#42d5ca"/><text x="130" y="696" class="body">DAG и готовность зависимостей</text>
+  <circle cx="112" cy="731" r="4" fill="#42d5ca"/><text x="130" y="737" class="body">scope файлов и path locks</text>
+  <circle cx="112" cy="772" r="4" fill="#42d5ca"/><text x="130" y="778" class="body">лимит параллельных агентов</text>
+  <circle cx="112" cy="813" r="4" fill="#42d5ca"/><text x="130" y="819" class="body">состояние, retry, resume</text>
+  <text x="108" y="853" class="tiny">обычный код · без вызова модели</text>
+
+  <path d="M440 725 H490" class="flow"/>
+
+  <rect x="500" y="555" width="875" height="340" rx="22" fill="#0d1828" stroke="#304b68" stroke-width="2"/>
+  <text x="528" y="590" class="section">ИЗОЛИРОВАННЫЕ WORKERS · ОТДЕЛЬНЫЙ GIT WORKTREE НА ЗАДАЧУ</text>
+
+  <rect x="520" y="612" width="265" height="254" rx="18" fill="#102b2b" stroke="#42d5ca" stroke-width="2"/>
+  <text x="542" y="651" class="card-title" font-size="20">LocalWorker</text>
+  <text x="542" y="679" class="small">LM Studio · локальная модель</text>
+  <path d="M542 696 H761" stroke="#34544f"/>
+  <text x="542" y="726" class="body">Ограниченный tool loop</text>
+  <text x="542" y="756" class="body">Контекстный бюджет</text>
+  <text x="542" y="786" class="body">Checkpoint → новое окно</text>
+  <rect x="542" y="811" width="214" height="34" rx="9" fill="#0b2224"/>
+  <text x="554" y="833" class="tiny">передача контекста встроена</text>
+
+  <rect x="800" y="612" width="265" height="254" rx="18" fill="#211c3e" stroke="#8974ff" stroke-width="2"/>
+  <text x="822" y="651" class="card-title" font-size="20">CodexWorker</text>
+  <text x="822" y="679" class="small">Codex CLI · ChatGPT login</text>
+  <path d="M822 696 H1041" stroke="#493e70"/>
+  <text x="822" y="726" class="body">Исполнение задачи в CLI</text>
+  <text x="822" y="756" class="body">Sandbox · workspace-write</text>
+  <text x="822" y="786" class="body">Контекст ведёт Codex CLI</text>
+  <rect x="822" y="811" width="214" height="34" rx="9" fill="#19152e"/>
+  <text x="834" y="833" class="tiny">run state хранится Vanguard</text>
+
+  <rect x="1080" y="612" width="275" height="254" rx="18" fill="#14283d" stroke="#5796d3" stroke-width="2"/>
+  <text x="1102" y="651" class="card-title" font-size="20">HermesWorker</text>
+  <text x="1102" y="679" class="small">внешний Hermes Agent CLI</text>
+  <path d="M1102 696 H1331" stroke="#34506a"/>
+  <text x="1102" y="726" class="body">отдельный профиль</text>
+  <text x="1102" y="756" class="body">file / terminal tools</text>
+  <text x="1102" y="786" class="body">свой контекстный цикл</text>
+  <rect x="1102" y="811" width="228" height="34" rx="9" fill="#102033"/>
+  <text x="1114" y="833" class="tiny">Honcho plugin — opt-in</text>
+
+  <path d="M1375 725 H1425" class="flow"/>
+
+  <rect x="1435" y="600" width="300" height="260" rx="22" class="card"/>
+  <rect x="1435" y="600" width="300" height="55" rx="22" fill="#332b1e"/>
+  <path d="M1435 633 V655 H1735 V633" fill="#332b1e"/>
+  <text x="1460" y="636" class="card-title">Task gates</text>
+  <text x="1460" y="686" class="body">Acceptance checks повторяет</text>
+  <text x="1460" y="713" class="body">сам контроллер</text>
+  <text x="1460" y="751" class="body">Diff и разрешённые пути</text>
+  <text x="1460" y="789" class="body">Конфликт → остановка,</text>
+  <text x="1460" y="816" class="body">без слепого автослияния</text>
+
+  <path d="M1735 730 H1780" class="flow"/>
+
+  <rect x="1790" y="600" width="330" height="260" rx="22" class="card"/>
+  <rect x="1790" y="600" width="330" height="55" rx="22" fill="#1b2d42"/>
+  <path d="M1790 633 V655 H2120 V633" fill="#1b2d42"/>
+  <text x="1815" y="636" class="card-title">Интеграция</text>
+  <text x="1815" y="686" class="body">Последовательный merge</text>
+  <text x="1815" y="724" class="body">Повтор закрытых проверок</text>
+  <text x="1815" y="762" class="body">Финальный integration gate</text>
+  <rect x="1815" y="795" width="280" height="38" rx="10" fill="#10283a" stroke="#42d5ca"/>
+  <text x="1830" y="820" class="mono">vanguard/&lt;id&gt;/integration</text>
+
+  <path d="M1955 860 V910" class="flow-cyan"/>
+  <rect x="1790" y="920" width="330" height="92" rx="18" fill="#12332f" stroke="#42d5ca" stroke-width="2"/>
+  <text x="1815" y="958" class="card-title" font-size="20">Готовый результат</text>
+  <text x="1815" y="986" class="small">ветка + checks + evidence</text>
+
+  <text x="80" y="1070" class="section">03 · ПАМЯТЬ, ФАЙЛЫ И ДОПОЛНИТЕЛЬНЫЕ СВЯЗИ</text>
+  <path d="M180 1050 V1030 H2130 V1050" class="dash"/>
+
+  <rect x="80" y="1095" width="425" height="225" rx="20" class="card"/>
+  <text x="105" y="1136" class="card-title" font-size="20">Состояние на диске</text>
+  <text x="105" y="1175" class="mono">.vanguard/jobs/</text>
+  <text x="105" y="1200" class="small">запрос и план до старта</text>
+  <text x="105" y="1235" class="mono">.vanguard/runs/</text>
+  <text x="105" y="1260" class="small">SPEC · state · events · evidence</text>
+  <text x="105" y="1290" class="tiny">LocalWorker checkpoints / окна</text>
+
+  <rect x="525" y="1095" width="350" height="225" rx="20" class="card"/>
+  <text x="550" y="1136" class="card-title" font-size="20">Git worktrees</text>
+  <text x="550" y="1180" class="body">Изолированные ветки задач</text>
+  <text x="550" y="1212" class="body">Отдельная integration-копия</text>
+  <text x="550" y="1254" class="small">Исходный checkout не меняется</text>
+  <text x="550" y="1285" class="tiny">Git — источник интеграции</text>
+
+  <rect x="895" y="1095" width="335" height="225" rx="20" class="card"/>
+  <text x="920" y="1136" class="card-title" font-size="20">Навыки</text>
+  <text x="920" y="1176" class="mono">.agents/skills/</text>
+  <text x="920" y="1210" class="body">Matt Pocock · TDD · SDD</text>
+  <text x="920" y="1242" class="body">code review · Vanguard</text>
+  <text x="920" y="1285" class="small">К задаче подмешиваются выбранные</text>
+
+  <rect x="1250" y="1095" width="330" height="225" rx="20" class="card"/>
+  <text x="1275" y="1136" class="card-title" font-size="20">Память</text>
+  <text x="1275" y="1180" class="body">SQLite — локально</text>
+  <text x="1275" y="1212" class="body">Проектная изоляция</text>
+  <text x="1275" y="1254" class="small">Факты со ссылками на evidence</text>
+  <text x="1275" y="1285" class="tiny">Honcho — только явный экспорт</text>
+
+  <rect x="1600" y="1095" width="520" height="225" rx="20" class="card"/>
+  <text x="1625" y="1136" class="card-title" font-size="20">Опциональные интеграции</text>
+  <rect x="1625" y="1160" width="145" height="42" rx="12" fill="#10283a" stroke="#5796d3"/>
+  <text x="1647" y="1187" class="small">Ouroboros MCP</text>
+  <rect x="1785" y="1160" width="135" height="42" rx="12" fill="#10283a" stroke="#8974ff"/>
+  <text x="1820" y="1187" class="small">Honcho API</text>
+  <rect x="1935" y="1160" width="155" height="42" rx="12" fill="#10283a" stroke="#f4b55e"/>
+  <text x="1977" y="1187" class="small">Meta API</text>
+  <text x="1625" y="1240" class="body">Отдельные workflow / API-профили</text>
+  <text x="1625" y="1275" class="small">Ouroboros — альтернатива, не core-планировщик</text>
+  <text x="1625" y="1300" class="tiny">Honcho / Meta требуют отдельной настройки доступа</text>
+
+  <rect x="80" y="1350" width="2040" height="70" rx="18" fill="#0c1726" stroke="#29415b" stroke-width="1.5"/>
+  <circle cx="111" cy="1385" r="7" fill="#42d5ca"/>
+  <text x="132" y="1381" class="body">Долговечность: план, граф, run state и worktree живут на диске независимо от окна модели.</text>
+  <text x="132" y="1405" class="small">Контекстные rollover автоматически реализованы у LocalWorker; Codex и Hermes ведут собственный внутренний контекст.</text>
+</svg>

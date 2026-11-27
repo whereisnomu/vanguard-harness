@@ -2,24 +2,25 @@
 
 Статус: реализованный шаблон 0.2.1; 27.11.2026.
 
+![Архитектура Vanguard Harness 0.2.1](architecture-vanguard.png)
+
+Векторная версия: [architecture-vanguard.svg](architecture-vanguard.svg).
+
 ```mermaid
-flowchart TD
-    U[Запрос пользователя] --> S[Спецификация и критерии]
-    S --> P[JSON-план и проверка DAG]
-    P --> Q[Готовые задачи и владение файлами]
-    Q --> W1[Worker: локальная API-модель]
-    Q --> W2[Worker: Hermes или Codex]
-    W1 --> T[Проверки задачи и diff]
-    W2 --> T
-    T --> I[Последовательный merge в integration]
-    I --> R[Повтор всех уже закрытых проверок]
-    R --> Q
-    R --> F[Финальные integration checks]
-    F --> O[Готовая ветка и доказательства]
-    I --> M[Локальная память с evidence]
-    M --> Q
-    M -. выбранный экспорт .-> H[Honcho API]
-    A[Ouroboros: альтернативный SDD/MCP] -. отдельный workflow .-> S
+flowchart LR
+    U[Пользователь] --> L[Launcher]
+    L --> P[Планировщик: Codex CLI по умолчанию<br/>LM Studio — альтернатива]
+    P --> C[contracts.py<br/>план и DAG]
+    C --> R[runner.py<br/>оркестратор]
+    R --> W[Workers: LocalWorker / Codex / Hermes]
+    W --> G[Task checks · scope · diff]
+    G --> I[Последовательная интеграция<br/>+ финальный gate]
+    I --> O[Integration branch + evidence]
+    R -.состояние / checkpoints.-> D[.vanguard на диске]
+    W -. выбранные инструкции .-> S[.agents/skills]
+    I -.резюме + evidence.-> M[SQLite по проектам]
+    M -.явный экспорт.-> H[Honcho]
+    X[Ouroboros MCP] -.опциональный workflow.-> P
 ```
 
 ## Границы компонентов
