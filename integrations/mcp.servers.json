@@ -1,0 +1,18 @@
+{
+  "mcpServers": {
+    "vanguard-ouroboros": {
+      "command": "C:\\Users\\admin\\Desktop\\projects\\vanguard-harness\\.tools\\ouroboros-env\\Scripts\\ooo.exe",
+      "args": [
+        "mcp",
+        "serve",
+        "--runtime",
+        "codex",
+        "--llm-backend",
+        "codex"
+      ],
+      "env": {
+        "OUROBOROS_TELEMETRY": "0"
+      }
+    }
+  }
+}

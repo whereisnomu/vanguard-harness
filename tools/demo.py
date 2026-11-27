@@ -1,0 +1,104 @@
+"""A disposable two-task RED/GREEN example. Offline fixtures are labelled explicitly."""
+import argparse
+import json
+import uuid
+from pathlib import Path
+
+from vanguard.cli import config, worker_for
+from vanguard.process import git
+from vanguard.runner import Orchestrator, save_json
+
+ROOT = Path(__file__).resolve().parents[1]
+SUBTOTAL = '''def subtotal(items):
+    total = 0
+    for price_cents, quantity in items:
+        if price_cents < 0 or quantity < 0:
+            raise ValueError("negative price or quantity")
+        total += price_cents * quantity
+    return total
+'''
+RECEIPT = '''from shop import subtotal
+
+def receipt(items):
+    return f"Total: {subtotal(items)} cents"
+'''
+
+
+def fixture_worker(task, directory, context):
+    if task["id"] == "subtotal":
+        (directory / "shop.py").write_text(SUBTOTAL, encoding="utf-8")
+    elif task["id"] == "receipt":
+        (directory / "receipt.py").write_text(RECEIPT, encoding="utf-8")
+    return {"summary": "Deterministic fixture, no model invoked", "backend": "fixture"}
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--profile", help="Use a real configured worker instead of deterministic fixtures")
+    parser.add_argument("--model", help="Override model id for a real API/agent run")
+    args = parser.parse_args()
+    root = ROOT / ".vanguard/demo" / uuid.uuid4().hex[:10]
+    repo = root / "project"
+    repo.mkdir(parents=True)
+    files = {"README.md": "Disposable Vanguard demo. Integer cents, no external dependencies.\n",
+             ".gitignore": "__pycache__/\n*.pyc\n",
+             "shop.py": "def subtotal(items):\n    raise NotImplementedError('subtotal')\n",
+             "receipt.py": "def receipt(items):\n    raise NotImplementedError('receipt')\n",
+             "tests/__init__.py": "",
+             "tests/test_subtotal.py": '''import unittest
+from shop import subtotal
+
+class SubtotalTests(unittest.TestCase):
+    def test_empty(self):
+        self.assertEqual(subtotal([]), 0)
+    def test_two_lines(self):
+        self.assertEqual(subtotal([(300, 2), (500, 1)]), 1100)
+    def test_negative_quantity(self):
+        with self.assertRaises(ValueError):
+            subtotal([(300, -1)])
+''', "tests/test_receipt.py": '''import unittest
+from receipt import receipt
+
+class ReceiptTests(unittest.TestCase):
+    def test_receipt(self):
+        self.assertEqual(receipt([(300, 2), (500, 1)]), 'Total: 1100 cents')
+'''}
+    for name, text in files.items():
+        p = repo / name
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(text, encoding="utf-8")
+    git(repo, "init", "-b", "main")
+    git(repo, "add", "-A")
+    git(repo, "-c", "user.name=Vanguard Demo", "-c", "user.email=demo@localhost", "commit", "-m", "test: acceptance cases (RED)")
+    plan = {"version": 1, "name": "Shop receipt", "spec": (
+        "Public seams: shop.subtotal(items) and receipt.receipt(items). Tests at these two seams are supplied. "
+        "Use integer cents. subtotal([])=0; subtotal([(300,2),(500,1)])=1100. Negative values raise ValueError. "
+        "receipt returns 'Total: 1100 cents' for those two lines. Preserve tests and public signatures. "
+        "Do not add external dependencies."), "tasks": [
+        {"id": "subtotal", "title": "Calculate order subtotal", "prompt": "Implement shop.subtotal from the spec.",
+         "depends_on": [], "paths": ["shop.py"], "checks": [["{python}", "-m", "unittest", "tests.test_subtotal"]],
+         "red": {"check": 0, "contains": "NotImplementedError"}},
+        {"id": "receipt", "title": "Render receipt using subtotal", "prompt": "Implement receipt.receipt using shop.subtotal.",
+         "depends_on": ["subtotal"], "paths": ["receipt.py"],
+         "checks": [["{python}", "-m", "unittest", "tests.test_receipt"]],
+         "red": {"check": 0, "contains": "NotImplementedError"}}],
+        "integration_checks": [["{python}", "-m", "unittest", "discover", "-s", "tests", "-v"]]}
+    save_json(root / "plan.json", plan)
+    cfg, base = config(argparse.Namespace(config=None))
+    selected = dict(cfg["profiles"][args.profile]) if args.profile else {}
+    if args.model:
+        selected["model"] = args.model
+    worker = worker_for(selected, cfg, base) if args.profile else fixture_worker
+    runner = Orchestrator(repo, plan, ROOT / ".vanguard/runs" / ("demo-" + root.name),
+                          worker=worker, max_workers=2, skills_root=ROOT / ".agents/skills")
+    state = runner.execute()
+    result = {"status": state["status"], "backend": args.profile or "fixture (NO AI)",
+              "project": str(repo), "integration": state["integration_path"],
+              "run_dir": str(runner.root), "branch": state["integration_branch"],
+              "tasks": {k: v["status"] for k, v in state["tasks"].items()}}
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+    return 0 if state["status"] == "complete" else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

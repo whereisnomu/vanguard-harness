@@ -1,0 +1,297 @@
+{
+  "captured_at": "2026-11-27T11:00:56.233282+03:00",
+  "versions": {
+    "vanguard-harness": "0.1.0",
+    "honcho-ai": "2.9.0",
+    "pytest": "9.2.0",
+    "ruff": "0.17.6"
+  },
+  "checks": {
+    "pytest": {
+      "argv": [
+        "C:\\Users\\admin\\Desktop\\projects\\vanguard-harness\\.venv\\Scripts\\python.exe",
+        "-m",
+        "pytest",
+        "-q"
+      ],
+      "code": 0,
+      "output": "...................................                                      [100%]\r\n35 passed in 19.26s\r\n",
+      "timeout": false,
+      "seconds": 21.078
+    },
+    "ruff": {
+      "argv": [
+        "C:\\Users\\admin\\Desktop\\projects\\vanguard-harness\\.venv\\Scripts\\python.exe",
+        "-m",
+        "ruff",
+        "check",
+        "src",
+        "tests",
+        "tools"
+      ],
+      "code": 0,
+      "output": "All checks passed!\n",
+      "timeout": false,
+      "seconds": 0.156
+    },
+    "example_contract": {
+      "argv": [
+        "C:\\Users\\admin\\Desktop\\projects\\vanguard-harness\\.venv\\Scripts\\vanguard.exe",
+        "validate",
+        "examples/plan.json"
+      ],
+      "code": 0,
+      "output": "{\r\n  \"valid\": true,\r\n  \"name\": \"Repair an existing subtotal implementation\",\r\n  \"tasks\": 1\r\n}\r\n",
+      "timeout": false,
+      "seconds": 0.156
+    },
+    "pinned_source": {
+      "argv": [
+        "C:\\Users\\admin\\Desktop\\projects\\vanguard-harness\\.venv\\Scripts\\python.exe",
+        "tools/fetch-upstream.py",
+        "--verify-only"
+      ],
+      "code": 0,
+      "output": "{\r\n  \"repo\": \"NousResearch/hermes-agent\",\r\n  \"tag\": \"v0.23.4\",\r\n  \"commit\": \"8fc0374447313e276f6b9a2764bfc750190c966a\",\r\n  \"source\": \"C:\\\\Users\\\\admin\\\\Desktop\\\\projects\\\\vanguard-harness\\\\.tools\\\\sources\\\\hermes-release\",\r\n  \"verified\": true\r\n}\r\n",
+      "timeout": false,
+      "seconds": 0.11
+    }
+  },
+  "legacy": {
+    "source_available": true,
+    "preserved_files": 15,
+    "all_match": true
+  },
+  "doctor": {
+    "python": "3.12.10",
+    "harness": "0.1.0",
+    "git": "C:\\Program Files\\Git\\cmd\\git.EXE",
+    "uv": "C:\\Users\\admin\\.local\\bin\\uv.EXE",
+    "model_api": {
+      "reachable": true,
+      "models": [
+        "vanguard-hermes-smoke",
+        "qwen3.8-9b-abliterated-25",
+        "whisper-large-v3-turbo",
+        "flux.2-klein-4b",
+        "omnicoder-2-9b-i1",
+        "translategemma-4b-it",
+        "qwen/qwen3.5-9b",
+        "text-embedding-nomic-embed-text-v1.5"
+      ]
+    },
+    "hermes_installed": true,
+    "hermes_executable": "C:\\Users\\admin\\Desktop\\projects\\vanguard-harness\\.tools\\hermes-env\\Scripts\\hermes.exe",
+    "ouroboros_installed": true,
+    "honcho_sdk": "2.9.0",
+    "honcho_key_configured": false,
+    "project_skills": [
+      "code-review",
+      "codebase-design",
+      "diagnosing-bugs",
+      "domain-modeling",
+      "grill-me",
+      "grill-with-docs",
+      "grilling",
+      "handoff",
+      "implement",
+      "implement-spec",
+      "improve-codebase-architecture",
+      "pr",
+      "prototype",
+      "research",
+      "retro",
+      "setup-matt-pocock-skills",
+      "tdd",
+      "teach",
+      "to-questionnaire",
+      "to-spec",
+      "to-tickets",
+      "vanguard-build",
+      "wait-what",
+      "wayfinder",
+      "wizard",
+      "writing-for-agents"
+    ],
+    "memory_backend": "sqlite (local); Honcho requires explicit sync"
+  },
+  "demo_runs": [
+    {
+      "run": "demo-19f48c866e",
+      "status": "complete",
+      "worker_types": [
+        "fixture"
+      ],
+      "tasks": {
+        "subtotal": "merged",
+        "receipt": "merged"
+      },
+      "integration_checks": [
+        {
+          "argv": [
+            "C:\\Users\\admin\\Desktop\\projects\\vanguard-harness\\.venv\\Scripts\\python.exe",
+            "-m",
+            "unittest",
+            "discover",
+            "-s",
+            "tests",
+            "-v"
+          ],
+          "code": 0,
+          "output": "test_receipt (test_receipt.ReceiptTests.test_receipt) ... ok\r\ntest_empty (test_subtotal.SubtotalTests.test_empty) ... ok\r\ntest_negative_quantity (test_subtotal.SubtotalTests.test_negative_quantity) ... ok\r\ntest_two_lines (test_subtotal.SubtotalTests.test_two_lines) ... ok\r\n\r\n----------------------------------------------------------------------\r\nRan 4 tests in 0.000s\r\n\r\nOK\r\n",
+          "timeout": false,
+          "seconds": 0.109
+        }
+      ]
+    },
+    {
+      "run": "demo-460ad72128",
+      "status": "complete",
+      "worker_types": [
+        "openai-compatible"
+      ],
+      "tasks": {
+        "subtotal": "merged",
+        "receipt": "merged"
+      },
+      "integration_checks": [
+        {
+          "argv": [
+            "C:\\Users\\admin\\Desktop\\projects\\vanguard-harness\\.venv\\Scripts\\python.exe",
+            "-m",
+            "unittest",
+            "discover",
+            "-s",
+            "tests",
+            "-v"
+          ],
+          "code": 0,
+          "output": "test_receipt (test_receipt.ReceiptTests.test_receipt) ... ok\r\ntest_empty (test_subtotal.SubtotalTests.test_empty) ... ok\r\ntest_negative_quantity (test_subtotal.SubtotalTests.test_negative_quantity) ... ok\r\ntest_two_lines (test_subtotal.SubtotalTests.test_two_lines) ... ok\r\n\r\n----------------------------------------------------------------------\r\nRan 4 tests in 0.000s\r\n\r\nOK\r\n",
+          "timeout": false,
+          "seconds": 0.11
+        }
+      ]
+    },
+    {
+      "run": "demo-7ff0a30c13",
+      "status": "complete",
+      "worker_types": [
+        "hermes"
+      ],
+      "tasks": {
+        "subtotal": "merged",
+        "receipt": "merged"
+      },
+      "integration_checks": [
+        {
+          "argv": [
+            "C:\\Users\\admin\\Desktop\\projects\\vanguard-harness\\.venv\\Scripts\\python.exe",
+            "-m",
+            "unittest",
+            "discover",
+            "-s",
+            "tests",
+            "-v"
+          ],
+          "code": 0,
+          "output": "test_receipt (test_receipt.ReceiptTests.test_receipt) ... ok\r\ntest_empty (test_subtotal.SubtotalTests.test_empty) ... ok\r\ntest_negative_quantity (test_subtotal.SubtotalTests.test_negative_quantity) ... ok\r\ntest_two_lines (test_subtotal.SubtotalTests.test_two_lines) ... ok\r\n\r\n----------------------------------------------------------------------\r\nRan 4 tests in 0.000s\r\n\r\nOK\r\n",
+          "timeout": false,
+          "seconds": 0.094
+        }
+      ]
+    },
+    {
+      "run": "demo-ab9edd6fd7",
+      "status": "failed",
+      "worker_types": [
+        "unknown"
+      ],
+      "tasks": {
+        "subtotal": "failed",
+        "receipt": "blocked"
+      },
+      "integration_checks": []
+    }
+  ],
+  "external_services": {
+    "honcho_server_connected": false,
+    "meta_api_tested": false,
+    "codex_worker_test": "blocked by child CLI execution policy"
+  },
+  "ouroboros_mcp": {
+    "initialized": true,
+    "server": "ouroboros-mcp",
+    "tools": [
+      "ouroboros_execute_seed",
+      "ouroboros_start_execute_seed",
+      "ouroboros_auto",
+      "ouroboros_start_auto",
+      "ouroboros_session_status",
+      "ouroboros_record_conductor_decision",
+      "ouroboros_session_signal_targets",
+      "ouroboros_session_signal",
+      "ouroboros_job_status",
+      "ouroboros_job_wait",
+      "ouroboros_job_result",
+      "ouroboros_cancel_job",
+      "ouroboros_query_events",
+      "ouroboros_query_projection",
+      "ouroboros_project_status",
+      "ouroboros_generate_seed",
+      "ouroboros_measure_drift",
+      "ouroboros_brownfield",
+      "ouroboros_evaluate",
+      "ouroboros_start_evaluate",
+      "ouroboros_checklist_verify",
+      "ouroboros_lateral_think",
+      "ouroboros_submit_fanout_results",
+      "ouroboros_fetch_artifact",
+      "ouroboros_interview",
+      "ouroboros_pm_interview",
+      "ouroboros_evolve_step",
+      "ouroboros_start_evolve_step",
+      "ouroboros_ralph",
+      "ouroboros_start_ralph",
+      "ouroboros_lineage_status",
+      "ouroboros_evolve_rewind",
+      "ouroboros_ac_dashboard",
+      "ouroboros_ac_tree_hud",
+      "ouroboros_qa",
+      "ouroboros_start_qa",
+      "ouroboros_cancel_execution"
+    ],
+    "model_invoked": false
+  },
+  "local_model_demo_usage_including_failed_attempts": {
+    "status": "complete",
+    "tasks": {
+      "subtotal": {
+        "status": "merged",
+        "backend": "openai-compatible",
+        "model": "vanguard-smoke",
+        "seconds": 37.078,
+        "calls": 9
+      },
+      "receipt": {
+        "status": "merged",
+        "backend": "openai-compatible",
+        "model": "vanguard-smoke",
+        "seconds": 18.438,
+        "calls": 5
+      }
+    },
+    "tokens_reported_by_api": {
+      "prompt_tokens": 32604,
+      "completion_tokens": 2994,
+      "total_tokens": 35598
+    },
+    "recorded_api_calls": 24,
+    "note": "Missing usage is unknown, not zero. Saved failed attempts are included; requests without a returned usage record remain unknown. Token counts are not subscription limits or monetary cost."
+  },
+  "environment_after_tests": {
+    "lm_studio_server": "OFF, original state restored",
+    "loaded_test_models": [],
+    "hermes_gateway": "stopped for isolated test profile",
+    "autostart_installed": false
+  }
+}

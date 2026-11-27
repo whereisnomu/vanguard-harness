@@ -1,0 +1,291 @@
+"""Task DAG -> isolated workers -> serialized, checked Git integration."""
+
+import hashlib
+import json
+import os
+import threading
+import uuid
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
+from datetime import datetime, timezone
+from pathlib import Path
+
+from .contracts import overlap, owns, validate
+from .memory import Memory
+from .process import git, run
+
+
+def save_json(path, value):
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    tmp.write_text(json.dumps(value, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    tmp.replace(path)
+
+
+class RunLock:
+    """OS releases the lock if the runner crashes, so resume needs no stale lock deletion."""
+    def __init__(self, path):
+        self.path = path
+
+    def __enter__(self):
+        self.file = self.path.open("a+b")
+        self.file.seek(0)
+        self.file.write(b"0")
+        self.file.flush()
+        self.file.seek(0)
+        try:
+            if os.name == "nt":
+                import msvcrt
+                msvcrt.locking(self.file.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(self.file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            self.file.close()
+            raise RuntimeError("This run is already executing") from None
+        return self
+
+    def __exit__(self, *args):
+        self.file.seek(0)
+        if os.name == "nt":
+            import msvcrt
+            msvcrt.locking(self.file.fileno(), msvcrt.LK_UNLCK, 1)
+        self.file.close()
+
+
+def changed_paths(directory, base="HEAD"):
+    tracked = git(directory, "diff", "--name-only", "--no-renames", "-z", base).split("\0")
+    untracked = git(directory, "ls-files", "--others", "--exclude-standard", "-z").split("\0")
+    return sorted(set(p for p in tracked + untracked if p))
+
+
+def assert_scope(directory, paths, base="HEAD"):
+    unexpected = [p for p in changed_paths(directory, base) if not owns(p, paths)]
+    if unexpected:
+        raise ValueError(f"Write scope violation: {unexpected}")
+
+
+def commit(directory, message):
+    return git(directory, "-c", "user.name=Vanguard", "-c", "user.email=vanguard@localhost",
+               "-c", "core.hooksPath=", "commit", "-m", message)
+
+
+class Orchestrator:
+    def __init__(self, repo, plan, run_dir, worker, max_workers=1, timeout=120,
+                 resume=False, retry_failed=False, skills_root=None):
+        self.repo = Path(repo).resolve()
+        self.plan = validate(plan)
+        self.root = Path(run_dir).resolve()
+        self.worker = worker
+        if type(max_workers) is not int or not 1 <= max_workers <= 8:
+            raise ValueError("max_workers must be 1..8 (start at 1 for a local model)")
+        self.max_workers, self.timeout = max_workers, timeout
+        self.resume, self.retry_failed = resume, retry_failed
+        self.skills_root = skills_root
+        self.event_lock = threading.Lock()
+        self.fingerprint = hashlib.sha256(json.dumps(self.plan, sort_keys=True).encode()).hexdigest()
+
+    def event(self, name, **fields):
+        value = {"at": datetime.now(timezone.utc).isoformat(), "event": name, **fields}
+        with self.event_lock:
+            with (self.root / "events.jsonl").open("a", encoding="utf-8") as out:
+                out.write(json.dumps(value, ensure_ascii=False) + "\n")
+
+    def persist(self):
+        save_json(self.root / "state.json", self.state)
+
+    def initialize(self):
+        # Never commit, reset or stash the user's original working tree.
+        if git(self.repo, "rev-parse", "--show-toplevel").replace("\\", "/").casefold() != str(self.repo).replace("\\", "/").casefold():
+            raise ValueError("--repo must name the repository root")
+        if git(self.repo, "status", "--porcelain"):
+            raise ValueError("Target repository must be clean; preserve and commit user work first")
+        state_file = self.root / "state.json"
+        if state_file.exists():
+            if not self.resume:
+                raise ValueError("Run exists; use resume")
+            self.state = json.loads(state_file.read_text(encoding="utf-8"))
+            if self.state["plan_hash"] != self.fingerprint or self.state["repo"] != str(self.repo):
+                raise ValueError("Resume requires the original repository and unchanged plan")
+            integration = Path(self.state["integration_path"])
+            if git(integration, "status", "--porcelain"):
+                raise ValueError("Integration worktree has uncommitted changes; inspect it before resuming")
+            if git(integration, "rev-parse", "HEAD") != self.state["integration_head"]:
+                raise ValueError("Integration HEAD changed outside the runner; inspect state before resuming")
+            for t in self.state["tasks"].values():
+                if t["status"] == "running":
+                    t.update(status="failed", error="Interrupted; inspect saved worktree then resume --retry-failed")
+                if self.retry_failed and t["status"] in ("failed", "blocked"):
+                    t.update(status="pending")
+                    t.pop("error", None)
+            self.persist()
+            return
+        if self.resume:
+            raise ValueError("No saved run to resume")
+        run_id = uuid.uuid4().hex[:12]
+        branch = f"vanguard/{run_id}/integration"
+        integration = self.root / "integration"
+        base = git(self.repo, "rev-parse", "HEAD")
+        git(self.repo, "worktree", "add", "-b", branch, str(integration), base)
+        self.state = {"run_id": run_id, "repo": str(self.repo), "base": base,
+                      "plan_hash": self.fingerprint, "integration_branch": branch,
+                      "integration_path": str(integration), "integration_head": base,
+                      "status": "running", "tasks": {t["id"]: {"status": "pending", "attempt": 0}
+                                                     for t in self.plan["tasks"]}}
+        save_json(self.root / "plan.json", self.plan)
+        (self.root / "SPEC.md").write_text(self.plan["spec"] + "\n", encoding="utf-8")
+        self.persist()
+
+    def prepare(self, task):
+        record = self.state["tasks"][task["id"]]
+        attempt = record.get("attempt", 0) + 1
+        directory = self.root / "workers" / f"{task['id']}-{attempt}"
+        branch = f"vanguard/{self.state['run_id']}/{task['id']}-{attempt}"
+        git(self.repo, "worktree", "add", "-b", branch, str(directory), self.state["integration_head"])
+        record.update(status="running", attempt=attempt, path=str(directory), branch=branch)
+        self.persist()
+        self.event("task_started", task=task["id"], attempt=attempt)
+        return directory
+
+    def perform(self, task, directory):
+        base = git(directory, "rev-parse", "HEAD")
+        evidence = {"base": base}
+        if "red" in task:
+            red = run(task["checks"][task["red"]["check"]], directory, self.timeout)
+            evidence["red"] = red
+            save_json(self.root / "evidence" / f"red-{task['id']}.json", red)
+            if red["code"] == 0 or red["timeout"] or task["red"]["contains"] not in red["output"]:
+                raise ValueError("RED gate did not reproduce the expected failing behavior")
+        context = {"spec": self.plan["spec"], "run_dir": str(self.root),
+                   "attempt": self.state["tasks"][task["id"]]["attempt"],
+                   "skills_root": str(self.skills_root) if self.skills_root else None,
+                   "timeout": self.timeout, "memory": self.memory.search(str(self.repo), limit=3)}
+        result = self.worker(task, directory, context)
+        evidence["worker"] = result
+        assert_scope(directory, task["paths"], base)
+        checks = [run(argv, directory, self.timeout) for argv in task["checks"]]
+        evidence["checks"] = checks
+        save_json(self.root / "evidence" / f"{task['id']}-{self.state['tasks'][task['id']]['attempt']}.json", evidence)
+        if any(c["code"] != 0 for c in checks):
+            raise ValueError("Task acceptance check failed; inspect evidence")
+        assert_scope(directory, task["paths"], base)
+        if changed_paths(directory):
+            git(directory, "add", "-A")
+            git(directory, "diff", "--cached", "--check")
+            commit(directory, f"feat: {task['title']}")
+        evidence["commit"] = git(directory, "rev-parse", "HEAD")
+        return evidence
+
+    def integrate(self, task, evidence):
+        directory = Path(self.state["integration_path"])
+        tip = self.state["integration_head"]
+        try:
+            git(directory, "-c", "core.hooksPath=", "merge", "--no-ff", "--no-commit", evidence["commit"])
+            staged_tree = git(directory, "write-tree")
+            # Recheck earlier tasks too: a worker may have started from an older tip.
+            selected = [t for t in self.plan["tasks"] if t["id"] == task["id"]
+                        or self.state["tasks"][t["id"]]["status"] == "merged"]
+            checks = [{"task": t["id"], **run(argv, directory, self.timeout)}
+                      for t in selected for argv in t["checks"]]
+            save_json(self.root / "evidence" / f"merge-{task['id']}.json", checks)
+            if any(c["code"] for c in checks):
+                raise ValueError("Merged task regressed acceptance checks")
+            if git(directory, "write-tree") != staged_tree:
+                raise ValueError("Acceptance checks changed staged merge content")
+            git(directory, "diff", "--check")
+            # merge --no-commit leaves the intended changes staged. Checks must not edit them.
+            if git(directory, "diff", "--name-only") or git(directory, "ls-files", "--others", "--exclude-standard"):
+                raise ValueError("Acceptance checks modified the integration worktree")
+            merge = run(["git", "rev-parse", "-q", "--verify", "MERGE_HEAD"], directory)
+            if merge["code"] == 0:
+                commit(directory, f"merge: {task['title']}")
+        except BaseException:
+            self.abort_merge(directory, tip)
+            raise
+        self.state["integration_head"] = git(directory, "rev-parse", "HEAD")
+        record = self.state["tasks"][task["id"]]
+        record.update(evidence, status="merged")
+        self.persist()
+        self.event("task_merged", task=task["id"], commit=record["commit"])
+        self.memory.put(f"{self.state['run_id']}:{task['id']}", str(self.repo),
+                        f"{task['title']}: merged {record['commit']}; acceptance checks passed",
+                        str(self.root / "evidence" / f"merge-{task['id']}.json"))
+
+    def abort_merge(self, directory, tip):
+        # Only our own dedicated integration worktree, never the user's worktree.
+        if Path(directory).resolve() != (self.root / "integration").resolve():
+            raise RuntimeError("Refusing rollback outside the dedicated integration worktree")
+        result = run(["git", "merge", "--abort"], directory)
+        if result["code"]:
+            if git(directory, "status", "--porcelain"):
+                raise RuntimeError(f"Integration needs inspection at {directory}; merge abort failed: {result['output']}")
+        if git(directory, "rev-parse", "HEAD") != tip:
+            raise RuntimeError("Unexpected HEAD after merge abort")
+
+    def execute(self):
+        self.root.mkdir(parents=True, exist_ok=True)
+        with RunLock(self.root / "run.lock"):
+            self.initialize()
+            self.memory = Memory(self.root.parent.parent / "memory.sqlite3")
+            self.state["status"] = "running"
+            self.persist()
+            active = {}
+            try:
+                with ThreadPoolExecutor(max_workers=self.max_workers) as pool:
+                    while True:
+                        merged = {k for k, v in self.state["tasks"].items() if v["status"] == "merged"}
+                        failed = {k for k, v in self.state["tasks"].items() if v["status"] in ("failed", "blocked")}
+                        for task in self.plan["tasks"]:
+                            record = self.state["tasks"][task["id"]]
+                            if record["status"] != "pending":
+                                continue
+                            deps = set(task.get("depends_on", []))
+                            if deps & failed:
+                                record.update(status="blocked", error="Dependency failed")
+                                continue
+                            if len(active) >= self.max_workers or not deps <= merged:
+                                continue
+                            if any(overlap(task["paths"], other["paths"]) for other in active.values()):
+                                continue
+                            directory = self.prepare(task)
+                            active[pool.submit(self.perform, task, directory)] = task
+                        self.persist()
+                        if not active:
+                            # Plans need not be stored in topological order. Propagate all failures.
+                            while True:
+                                failed = {k for k, v in self.state["tasks"].items()
+                                          if v["status"] in ("failed", "blocked")}
+                                blocked = [t for t in self.plan["tasks"]
+                                           if self.state["tasks"][t["id"]]["status"] == "pending"
+                                           and set(t.get("depends_on", [])) & failed]
+                                if not blocked:
+                                    break
+                                for t in blocked:
+                                    self.state["tasks"][t["id"]].update(status="blocked", error="Dependency failed")
+                            break
+                        complete, _ = wait(active, return_when=FIRST_COMPLETED)
+                        for future in complete:
+                            task = active.pop(future)
+                            try:
+                                self.integrate(task, future.result())
+                            except Exception as error:
+                                self.state["tasks"][task["id"]].update(status="failed", error=str(error))
+                                self.event("task_failed", task=task["id"], error=str(error))
+                                self.persist()
+                if all(t["status"] == "merged" for t in self.state["tasks"].values()):
+                    checks = [run(argv, self.state["integration_path"], self.timeout)
+                              for argv in self.plan["integration_checks"]]
+                    self.state["integration_checks"] = checks
+                    clean = not git(self.state["integration_path"], "status", "--porcelain")
+                    self.state["status"] = "complete" if clean and all(c["code"] == 0 for c in checks) else "failed"
+                    if not clean:
+                        self.state["error"] = "Final checks modified the integration worktree"
+                else:
+                    self.state["status"] = "failed"
+            except BaseException:
+                self.state["status"] = "interrupted"
+                self.persist()
+                raise
+            self.persist()
+            self.event("run_finished", status=self.state["status"])
+            return self.state

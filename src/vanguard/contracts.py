@@ -1,0 +1,94 @@
+"""Validate untrusted model output before creating any process or worktree."""
+
+import json
+import re
+from pathlib import Path, PurePosixPath
+
+
+class ContractError(ValueError):
+    pass
+
+
+def safe_relative(value):
+    if not isinstance(value, str) or not value or "\\" in value or ":" in value:
+        raise ContractError(f"Expected a relative POSIX path: {value!r}")
+    p = PurePosixPath(value)
+    if p.is_absolute() or ".." in p.parts or any(x.rstrip(" .").casefold() == ".git" for x in p.parts):
+        raise ContractError(f"Unsafe path: {value!r}")
+    if str(p) == "." or any(x in value for x in "*?[]\x00\n\r"):
+        raise ContractError(f"Use a literal file or directory prefix: {value!r}")
+    return value
+
+
+def owns(path, prefixes):
+    return any(path == p.rstrip("/") or (p.endswith("/") and path.startswith(p)) for p in prefixes)
+
+
+def overlap(left, right):
+    return any(owns(a.rstrip("/"), [b]) or owns(b.rstrip("/"), [a]) for a in left for b in right)
+
+
+def commands(value, label):
+    if not isinstance(value, list) or not value:
+        raise ContractError(f"{label} must contain at least one argv array")
+    for argv in value:
+        if not isinstance(argv, list) or not argv or any(not isinstance(a, str) or not a or "\x00" in a for a in argv):
+            raise ContractError(f"{label}: commands must be nonempty argv arrays, never shell strings")
+
+
+def validate(plan):
+    if not isinstance(plan, dict) or plan.get("version") != 1:
+        raise ContractError("Expected plan version 1")
+    if not isinstance(plan.get("name"), str) or not plan["name"].strip():
+        raise ContractError("Plan name is required")
+    if not isinstance(plan.get("spec"), str) or not plan["spec"].strip():
+        raise ContractError("Write a spec with observable acceptance criteria first")
+    tasks = plan.get("tasks")
+    if not isinstance(tasks, list) or not 1 <= len(tasks) <= 32:
+        raise ContractError("Expected 1..32 tasks; split larger work into milestones")
+    ids = set()
+    for t in tasks:
+        if not isinstance(t, dict):
+            raise ContractError("Task must be an object")
+        tid = t.get("id", "")
+        if not isinstance(tid, str) or not re.fullmatch(r"[a-z][a-z0-9-]{0,39}", tid) or tid in ids:
+            raise ContractError(f"Invalid or duplicate task id: {tid!r}")
+        ids.add(tid)
+        if t.get("role", "implementer") not in ("implementer", "reviewer", "researcher"):
+            raise ContractError(f"{tid}: unknown worker role")
+        for key in ("title", "prompt"):
+            if not isinstance(t.get(key), str) or not t[key].strip():
+                raise ContractError(f"{tid}: missing {key}")
+        if not isinstance(t.get("paths"), list) or not t["paths"]:
+            raise ContractError(f"{tid}: declare exclusive writable paths")
+        for p in t["paths"]:
+            safe_relative(p)
+        deps = t.get("depends_on", [])
+        if not isinstance(deps, list) or any(not isinstance(d, str) for d in deps):
+            raise ContractError(f"{tid}: depends_on must be a list of ids")
+        if not isinstance(t.get("skills", []), list) or any(
+            not isinstance(s, str) or not re.fullmatch(r"[a-z0-9-]+", s) for s in t.get("skills", [])
+        ):
+            raise ContractError(f"{tid}: invalid skill names")
+        commands(t.get("checks"), f"{tid}.checks")
+        if "red" in t:
+            r = t["red"]
+            if (not isinstance(r, dict) or type(r.get("check")) is not int
+                    or not 0 <= r["check"] < len(t["checks"])
+                    or not isinstance(r.get("contains"), str) or not r["contains"].strip()):
+                raise ContractError(f"{tid}: red needs a check index and expected failure text")
+    for t in tasks:
+        if any(d not in ids or d == t["id"] for d in t.get("depends_on", [])):
+            raise ContractError(f"{t['id']}: unknown dependency or self-dependency")
+    done = set()
+    while len(done) != len(tasks):
+        ready = {t["id"] for t in tasks if t["id"] not in done and set(t.get("depends_on", [])) <= done}
+        if not ready:
+            raise ContractError("Dependency cycle")
+        done.update(ready)
+    commands(plan.get("integration_checks"), "integration_checks")
+    return plan
+
+
+def load(path):
+    return validate(json.loads(Path(path).read_text(encoding="utf-8-sig")))

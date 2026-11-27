@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "name": "Repair an existing subtotal implementation",
+  "spec": "In the supplied demo project, shop.subtotal accepts integer price/quantity pairs, returns 0 for an empty list, 1100 for [(300,2),(500,1)], and rejects negative values. Preserve supplied tests and signatures.",
+  "tasks": [
+    {
+      "id": "subtotal",
+      "title": "Calculate the order subtotal",
+      "prompt": "Read shop.py and tests/test_subtotal.py. Implement the specified behavior. Change only shop.py; run the supplied check.",
+      "role": "implementer",
+      "depends_on": [],
+      "paths": ["shop.py"],
+      "skills": [],
+      "checks": [["{python}", "-m", "unittest", "tests.test_subtotal"]],
+      "red": {"check": 0, "contains": "NotImplementedError"}
+    }
+  ],
+  "integration_checks": [["{python}", "-m", "unittest", "tests.test_subtotal", "-v"]]
+}

@@ -1,0 +1,65 @@
+{
+  "algorithm": "sha256 with CRLF normalized to LF",
+  "files": [
+    {
+      "path": "AGENTS.md",
+      "sha256_lf": "11c0511c27a291ce9f5c8ff9a140fd1dd71930237e638e28408d26459f0ffa06"
+    },
+    {
+      "path": "docs/LM-STUDIO.md",
+      "sha256_lf": "f0a9b2e5c5bd50495f63ed400f2226ad2c9d753c6fac963e17d2603e064917db"
+    },
+    {
+      "path": "docs/RESEARCH.md",
+      "sha256_lf": "dfc8038ffc6e143014e58c62c159744ac50cf3bcd972ea3ee69eedf68f2a2c7e"
+    },
+    {
+      "path": "eval/CASES.md",
+      "sha256_lf": "1e62b0107903b0b4d844ebaa160bec9308b9f71fdc474873368825e1b92a0d8d"
+    },
+    {
+      "path": "eval/fixtures/average.mjs",
+      "sha256_lf": "e879bf17b56479ac7343ff5a0f07935785552034b32e40805e0a5f20265c2b59"
+    },
+    {
+      "path": "eval/fixtures/average.test.mjs",
+      "sha256_lf": "ab96f3dd0bb12a6db0d9ab8b562dcd1de0962b3891e5d8c91f5d18fab63b4c2a"
+    },
+    {
+      "path": "eval/README.md",
+      "sha256_lf": "9f0c62cce0100a8a09f14c684f7bb5b9bca81742c43b4c2c2b9de0abb489f0e0"
+    },
+    {
+      "path": "examples/quick-start.md",
+      "sha256_lf": "04200c25e6a5ba3867dd9edbac3495f53a8d0f93c281eef428c0c810b7ca8a52"
+    },
+    {
+      "path": "examples/resume.md",
+      "sha256_lf": "6342cec00943ed6797ba5b585fa66b244d8a0dc3c50cc2bb957fef3927c962de"
+    },
+    {
+      "path": "README.md",
+      "sha256_lf": "d3a5015e0f171319988acdf63496bd507d45e26ed5ea8a1e25690ecea2ed260a"
+    },
+    {
+      "path": "templates/STATE.md",
+      "sha256_lf": "968faf06823408c039737dedfc2c24b97b65627fa1f379c96d3dfd114198ac24"
+    },
+    {
+      "path": "templates/TASK.md",
+      "sha256_lf": "d1255f541a62285d59c45bdd55d92a56d160cba1ace12f3dff461e8798f286d2"
+    },
+    {
+      "path": "tools/pack.mjs",
+      "sha256_lf": "77a94f8ad3484ebe31a291670ba9d50d0b3eec7e0d85dabc3b9b6dca4b7217da"
+    },
+    {
+      "path": "tools/probe-lmstudio.mjs",
+      "sha256_lf": "289647f9aaf5120194c1718ad26599ad5853f05f3282a27880d8e300b3760de9"
+    },
+    {
+      "path": "workflows/ROUTES.md",
+      "sha256_lf": "fe49dcf482c0ab2d678dfe02475fc26b1d7f7d1dc98570b7c5dc4b06fa639845"
+    }
+  ]
+}

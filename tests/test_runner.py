@@ -1,0 +1,209 @@
+"""Public runner behavior using real disposable Git repositories and fixture workers."""
+import json
+import threading
+import time
+from pathlib import Path
+
+import pytest
+
+from vanguard.process import git
+from vanguard.runner import Orchestrator
+
+
+@pytest.fixture
+def repo(tmp_path):
+    p = tmp_path / "user-repo"
+    p.mkdir()
+    git(p, "init", "-b", "main")
+    (p / "README.md").write_text("User's original project\n", encoding="utf-8")
+    git(p, "add", ".")
+    git(p, "-c", "user.name=Test", "-c", "user.email=test@localhost", "commit", "-m", "initial")
+    return p
+
+
+def task(tid, deps=(), paths=None, checks=None):
+    return {"id": tid, "title": tid, "prompt": f"Create {tid}.txt", "depends_on": list(deps),
+            "paths": paths or [f"{tid}.txt"],
+            "checks": checks or [["{python}", "-c", f"from pathlib import Path; assert Path('{tid}.txt').read_text()=='ok'"]]}
+
+
+def contract(tasks):
+    return {"version": 1, "name": "Fixture", "spec": "Combine independently verified changes.",
+            "tasks": tasks, "integration_checks": [["{python}", "-c", "print('integration ok')"]]}
+
+
+def worker(t, directory, context):
+    if t.get("depends_on"):
+        assert (directory / (t["depends_on"][0] + ".txt")).exists()
+    (directory / f"{t['id']}.txt").write_text("ok", encoding="utf-8")
+    return {"summary": "fixture worker; no LLM"}
+
+
+def test_dependency_receives_merged_result_and_user_tree_stays_clean(repo, tmp_path):
+    head = git(repo, "rev-parse", "HEAD")
+    o = Orchestrator(repo, contract([task("one"), task("two", ["one"])]),
+                     tmp_path / "run", worker=worker, max_workers=2)
+    result = o.execute()
+    assert result["status"] == "complete"
+    assert result["tasks"]["two"]["status"] == "merged"
+    assert (Path(result["integration_path"]) / "two.txt").read_text() == "ok"
+    assert git(repo, "rev-parse", "HEAD") == head
+    assert git(repo, "status", "--porcelain") == ""
+    assert not (repo / "one.txt").exists()
+
+
+def test_failed_task_blocks_dependents(repo, tmp_path):
+    def broken(t, directory, context):
+        raise RuntimeError("fixture failure")
+    o = Orchestrator(repo, contract([task("one"), task("two", ["one"])]), tmp_path / "run", worker=broken)
+    r = o.execute()
+    assert r["status"] == "failed"
+    assert r["tasks"]["one"]["status"] == "failed"
+    assert r["tasks"]["two"]["status"] == "blocked"
+
+
+def test_green_exit_without_passing_checks_is_failure(repo, tmp_path):
+    def liar(t, directory, context):
+        return {"summary": "done!"}
+    o = Orchestrator(repo, contract([task("one")]), tmp_path / "run", worker=liar)
+    assert o.execute()["status"] == "failed"
+
+
+def test_out_of_scope_changes_are_rejected(repo, tmp_path):
+    def rogue(t, directory, context):
+        worker(t, directory, context)
+        (directory / "README.md").write_text("clobber", encoding="utf-8")
+        return {}
+    o = Orchestrator(repo, contract([task("one")]), tmp_path / "run", worker=rogue)
+    r = o.execute()
+    assert r["status"] == "failed"
+    assert "scope" in r["tasks"]["one"]["error"].lower()
+    assert (repo / "README.md").read_text().startswith("User's")
+
+
+def test_dirty_user_repo_is_rejected_before_worktrees(repo, tmp_path):
+    (repo / "README.md").write_text("Uncommitted user work", encoding="utf-8")
+    with pytest.raises(ValueError, match="clean"):
+        Orchestrator(repo, contract([task("one")]), tmp_path / "run", worker=worker).execute()
+    assert (repo / "README.md").read_text() == "Uncommitted user work"
+
+
+def test_red_gate_requires_expected_failure_and_green_after_worker(repo, tmp_path):
+    t = task("one")
+    t["red"] = {"check": 0, "contains": "FileNotFoundError"}
+    o = Orchestrator(repo, contract([t]), tmp_path / "run", worker=worker)
+    r = o.execute()
+    assert r["status"] == "complete"
+    assert r["tasks"]["one"]["red"]["code"] != 0
+    assert r["tasks"]["one"]["checks"][0]["code"] == 0
+
+
+def test_bad_integration_gate_prevents_complete(repo, tmp_path):
+    p = contract([task("one")])
+    p["integration_checks"] = [["{python}", "-c", "raise SystemExit(9)"]]
+    r = Orchestrator(repo, p, tmp_path / "run", worker=worker).execute()
+    assert r["status"] == "failed"
+    assert r["integration_checks"][0]["code"] == 9
+
+
+def test_resume_does_not_repeat_merged_worker(repo, tmp_path):
+    calls = []
+    def counted(t, directory, context):
+        calls.append(t["id"])
+        return worker(t, directory, context)
+    run = tmp_path / "run"
+    p = contract([task("one")])
+    Orchestrator(repo, p, run, worker=counted).execute()
+    assert Orchestrator(repo, p, run, worker=counted, resume=True).execute()["status"] == "complete"
+    assert calls == ["one"]
+    assert json.loads((run / "state.json").read_text())["status"] == "complete"
+
+
+def test_worker_committing_out_of_scope_still_gets_rejected(repo, tmp_path):
+    def rogue_commit(t, directory, context):
+        worker(t, directory, context)
+        (directory / "README.md").write_text("Unauthorized edit", encoding="utf-8")
+        git(directory, "add", "-A")
+        git(directory, "-c", "user.name=Test", "-c", "user.email=test@localhost", "commit", "-m", "oops")
+        return {}
+    r = Orchestrator(repo, contract([task("one")]), tmp_path / "run", worker=rogue_commit).execute()
+    assert r["status"] == "failed"
+    assert "scope" in r["tasks"]["one"]["error"].lower()
+
+
+def test_transitive_failed_dependencies_never_remain_pending(repo, tmp_path):
+    def broken(t, directory, context):
+        raise RuntimeError("failed upstream")
+    tasks = [task("three", ["two"]), task("two", ["one"]), task("one")]
+    r = Orchestrator(repo, contract(tasks), tmp_path / "run", worker=broken).execute()
+    assert r["tasks"]["three"]["status"] == "blocked"
+
+
+def test_check_that_changes_staged_merge_content_is_rejected(repo, tmp_path):
+    # A check must observe behavior; it cannot quietly change the merge being verified.
+    t = task("one")
+    p = contract([t])
+    p["integration_checks"] = [["{python}", "-c",
+                                "from pathlib import Path; Path('one.txt').write_text('tampered')"]]
+    r = Orchestrator(repo, p, tmp_path / "run", worker=worker).execute()
+    assert r["status"] == "failed"
+
+
+def test_independent_tasks_really_run_concurrently(repo, tmp_path):
+    barrier = threading.Barrier(2)
+    def parallel(t, directory, context):
+        barrier.wait(timeout=5)
+        return worker(t, directory, context)
+    r = Orchestrator(repo, contract([task("one"), task("two")]), tmp_path / "run",
+                     worker=parallel, max_workers=2).execute()
+    assert r["status"] == "complete"
+    assert all(v["status"] == "merged" for v in r["tasks"].values())
+
+
+def test_overlapping_scopes_are_serialized_without_declared_dependencies(repo, tmp_path):
+    lock = threading.Lock()
+    counter = {"active": 0, "peak": 0}
+    def append(t, directory, context):
+        with lock:
+            counter["active"] += 1
+            counter["peak"] = max(counter["peak"], counter["active"])
+        time.sleep(0.05)
+        path = directory / "shared.txt"
+        text = path.read_text() if path.exists() else ""
+        path.write_text(text + t["id"] + "\n", encoding="utf-8")
+        with lock:
+            counter["active"] -= 1
+        return {}
+    tasks = [task(tid, paths=["shared.txt"], checks=[["{python}", "-c",
+              f"from pathlib import Path; assert '{tid}' in Path('shared.txt').read_text()"]])
+             for tid in ("one", "two")]
+    r = Orchestrator(repo, contract(tasks), tmp_path / "run", worker=append, max_workers=2).execute()
+    assert r["status"] == "complete"
+    assert counter["peak"] == 1
+    assert (Path(r["integration_path"]) / "shared.txt").read_text().splitlines() == ["one", "two"]
+
+
+def test_merge_check_cannot_silently_stage_an_unrequested_edit(repo, tmp_path):
+    code = ("from pathlib import Path; import subprocess; "
+            "p=Path.cwd(); "
+            "exec(\"if p.name == 'integration':\\n "
+            "Path('README.md').write_text('unrequested')\\n "
+            "subprocess.run(['git','add','README.md'],check=True)\"); "
+            "assert Path('one.txt').read_text() == 'ok'")
+    t = task("one", checks=[["{python}", "-c", code]])
+    r = Orchestrator(repo, contract([t]), tmp_path / "run", worker=worker).execute()
+    assert r["status"] == "failed"
+    assert "staged" in r["tasks"]["one"]["error"]
+    assert (Path(r["integration_path"]) / "README.md").read_text().startswith("User's")
+
+
+def test_successful_retry_replaces_current_error_and_keeps_history(repo, tmp_path):
+    def broken(t, directory, context):
+        raise RuntimeError("first attempt failed")
+    p = contract([task("one")])
+    run_dir = tmp_path / "run"
+    Orchestrator(repo, p, run_dir, worker=broken).execute()
+    result = Orchestrator(repo, p, run_dir, worker=worker, resume=True, retry_failed=True).execute()
+    assert result["status"] == "complete"
+    assert "error" not in result["tasks"]["one"]
+    assert "first attempt failed" in (run_dir / "events.jsonl").read_text()

@@ -1,0 +1,61 @@
+import copy
+
+import pytest
+
+from vanguard.contracts import ContractError, overlap, validate
+
+
+def plan():
+    return {"version": 1, "name": "Checkout", "spec": "Cart can be checked out once.",
+            "tasks": [{"id": "cart", "title": "Cart", "prompt": "Implement the cart.",
+                       "paths": ["src/"], "checks": [["{python}", "-c", "print('ok')"]]}],
+            "integration_checks": [["{python}", "-c", "print('ok')"]]}
+
+
+def test_accepts_dependency_graph():
+    p = plan()
+    t = copy.deepcopy(p["tasks"][0])
+    t.update(id="checkout", depends_on=["cart"], paths=["api/"])
+    p["tasks"].append(t)
+    assert validate(p) is p
+
+
+@pytest.mark.parametrize("path", ["../other", "/root", "C:/secret", ".git/config", "src/../secret", "src/*.py"])
+def test_rejects_escaping_or_ambiguous_write_scope(path):
+    p = plan()
+    p["tasks"][0]["paths"] = [path]
+    with pytest.raises(ContractError):
+        validate(p)
+
+
+def test_rejects_cycle_and_unknown_blocker():
+    p = plan()
+    p["tasks"][0]["depends_on"] = ["missing"]
+    with pytest.raises(ContractError):
+        validate(p)
+    p["tasks"][0]["depends_on"] = ["cart"]
+    with pytest.raises(ContractError):
+        validate(p)
+
+
+def test_scope_conflict_is_file_or_directory_aware():
+    assert overlap(["src/"], ["src/cart.py"])
+    assert overlap(["src/cart.py"], ["src/cart.py"])
+    assert not overlap(["src/cart.py"], ["src/cart_test.py"])
+    assert not overlap(["src/a/"], ["src/b/"])
+
+
+def test_shell_string_is_not_an_argv():
+    p = plan()
+    p["tasks"][0]["checks"] = ["python test.py && echo done"]
+    with pytest.raises(ContractError):
+        validate(p)
+
+
+def test_ci_and_gitignore_are_normal_project_files_but_git_metadata_is_not():
+    p = plan()
+    p["tasks"][0]["paths"] = [".gitignore", ".github/workflows/"]
+    assert validate(p) is p
+    p["tasks"][0]["paths"] = [".GIT/config"]
+    with pytest.raises(ContractError):
+        validate(p)

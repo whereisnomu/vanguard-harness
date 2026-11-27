@@ -1,0 +1,41 @@
+{
+  "sources": [
+    {
+      "project": "hermes-agent",
+      "repository": "https://github.com/NousResearch/hermes-agent",
+      "tag": "v0.23.4",
+      "commit": "8fc0374447313e276f6b9a2764bfc750190c966a"
+    },
+    {
+      "project": "mattpocock-skills",
+      "repository": "https://github.com/mattpocock/skills",
+      "commit": "6f7f7831a625f040a8e06a0e7954826b87ce775a",
+      "installed_project_skills": 25
+    },
+    {
+      "project": "honcho-hermes-plugin",
+      "repository": "https://github.com/plastic-labs/honcho",
+      "commit": "894b88321872e01702a1aa638ddfdde6ad60f173",
+      "subdir": "hermes-plugin-honcho",
+      "catalog_version": "1.2.0",
+      "enabled": false
+    },
+    {
+      "project": "ouroboros-ai",
+      "package": "ouroboros-ai[mcp]",
+      "version": "0.65.7",
+      "lock": "integrations/ouroboros.requirements.txt"
+    },
+    {
+      "project": "codex-cli",
+      "package": "@openai/codex",
+      "version": "0.172.0",
+      "lock": "integrations/codex.package-lock.json"
+    },
+    {
+      "project": "honcho-sdk",
+      "package": "honcho-ai",
+      "version": "2.9.0"
+    }
+  ]
+}
