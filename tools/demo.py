@@ -36,6 +36,9 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--profile", help="Use a real configured worker instead of deterministic fixtures")
     parser.add_argument("--model", help="Override model id for a real API/agent run")
+    parser.add_argument("--max-turns", type=int)
+    parser.add_argument("--max-sessions", type=int)
+    parser.add_argument("--context-tokens", type=int)
     args = parser.parse_args()
     root = ROOT / ".vanguard/demo" / uuid.uuid4().hex[:10]
     repo = root / "project"
@@ -88,16 +91,26 @@ class ReceiptTests(unittest.TestCase):
     selected = dict(cfg["profiles"][args.profile]) if args.profile else {}
     if args.model:
         selected["model"] = args.model
-    worker = worker_for(selected, cfg, base) if args.profile else fixture_worker
+    worker = worker_for(selected, cfg, base, args.max_turns, args.max_sessions,
+                        args.context_tokens) if args.profile else fixture_worker
+    continuation = dict(cfg.get("continuation", {}))
+    if args.max_sessions is not None:
+        continuation["max_sessions"] = args.max_sessions
+    if args.context_tokens is not None:
+        continuation["context_tokens"] = args.context_tokens
+    runtime = {"selected": selected, "routes": {r: selected for r in ("implementer", "reviewer", "researcher")},
+               "continuation": continuation} if args.profile else None
     runner = Orchestrator(repo, plan, ROOT / ".vanguard/runs" / ("demo-" + root.name),
-                          worker=worker, max_workers=2, skills_root=ROOT / ".agents/skills")
+                          worker=worker, max_workers=2, skills_root=ROOT / ".agents/skills", runtime=runtime,
+                          on_event=lambda event, fields: print(event, fields.get("task", ""),
+                                                               fields.get("session", ""), flush=True))
     state = runner.execute()
     result = {"status": state["status"], "backend": args.profile or "fixture (NO AI)",
               "project": str(repo), "integration": state["integration_path"],
               "run_dir": str(runner.root), "branch": state["integration_branch"],
               "tasks": {k: v["status"] for k, v in state["tasks"].items()}}
     print(json.dumps(result, ensure_ascii=False, indent=2))
-    return 0 if state["status"] == "complete" else 1
+    return 0 if state["status"] == "complete" else 75 if state["status"] == "paused" else 1
 
 
 if __name__ == "__main__":

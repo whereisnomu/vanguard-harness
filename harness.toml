@@ -6,6 +6,11 @@ max_tokens = 3072
 check_timeout = 120
 api_timeout = 120
 
+[continuation]
+# Context is discovered from the loaded LM Studio instance; fallback: 16384.
+# Set context_tokens to impose a smaller cap. Generation/tool reserves are separate.
+max_sessions = 8
+
 # Explicit routes. Scheduler, Git, checks, status and memory need no model at all.
 [roles]
 planner = "lmstudio"

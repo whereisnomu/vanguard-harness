@@ -40,7 +40,7 @@ def client_for(p, cfg):
                       timeout=cfg.get("api_timeout", 120), max_tokens=cfg.get("max_tokens", 3072))
 
 
-def worker_for(selected, cfg, root, max_turns=None):
+def worker_for(selected, cfg, root, max_turns=None, max_sessions=None, context_tokens=None):
     backend = selected["backend"]
     if backend == "hermes":
         exe = (root / selected["executable"]).resolve()
@@ -53,7 +53,11 @@ def worker_for(selected, cfg, root, max_turns=None):
             executable = str((root / executable).resolve())
         return CodexWorker(executable, selected.get("model"),
                            selected.get("worker_timeout", 900))
-    return LocalWorker(client_for(selected, cfg), max_turns=max_turns or cfg.get("max_turns", 24))
+    continuation = cfg.get("continuation", {})
+    return LocalWorker(client_for(selected, cfg),
+                       max_turns=max_turns if max_turns is not None else cfg.get("max_turns", 24),
+                       max_sessions=max_sessions if max_sessions is not None else continuation.get("max_sessions", 8),
+                       context_tokens=context_tokens if context_tokens is not None else continuation.get("context_tokens"))
 
 
 def usage_report(directory):
@@ -138,6 +142,7 @@ def parser():
     sub = p.add_subparsers(dest="command", required=True)
     sub.add_parser("doctor", help="Inspect installed tools and the local API; no inference")
     sub.add_parser("models", help="List models exposed by the selected API")
+    sub.add_parser("start", help="Open the interactive local-agent launcher")
     v = sub.add_parser("validate", help="Validate a task plan without executing commands")
     v.add_argument("plan")
     plan = sub.add_parser("plan", help="Draft and validate a JSON plan; does not execute it")
@@ -155,6 +160,9 @@ def parser():
             r.add_argument("--retry-failed", action="store_true", help="Retry failed tasks in new worktrees")
         r.add_argument("--workers", type=int)
         r.add_argument("--max-turns", type=int)
+        r.add_argument("--max-sessions", type=int, help="Fresh contexts per invocation; then pause durably")
+        r.add_argument("--context-tokens", type=int, help="Cap context budget; LM Studio loaded limit also applies")
+        r.add_argument("--progress", action="store_true", help="Print task/tool/context progress to stderr")
     s = sub.add_parser("status")
     s.add_argument("run_dir")
     u = sub.add_parser("usage", help="Summarize observed worker calls and API usage; no model call")
@@ -182,6 +190,9 @@ def main(argv=None):
         command = args.command
         if command == "doctor":
             result = doctor(cfg, root)
+        elif command == "start":
+            from .launcher import menu
+            return menu(cfg, root)
         elif command == "validate":
             plan = load(args.plan)
             result = {"valid": True, "name": plan["name"], "tasks": len(plan["tasks"])}
@@ -202,26 +213,56 @@ def main(argv=None):
             run_dir = Path(args.run_dir).resolve() if args.run_dir else root / ".vanguard/runs" / uuid.uuid4().hex[:12]
             plan = load(run_dir / "plan.json" if resume else args.plan)
             repo = json.loads((run_dir / "state.json").read_text(encoding="utf-8"))["repo"] if resume else args.repo
-            selected = profile(args, cfg)
+            runtime_path = run_dir / "runtime.json"
+            saved_runtime = json.loads(runtime_path.read_text(encoding="utf-8")) if resume and runtime_path.exists() else {}
+            selected = (dict(saved_runtime["selected"]) if saved_runtime and not args.profile
+                        else profile(args, cfg))
+            for field in ("model", "base_url", "key_env"):
+                if getattr(args, field):
+                    selected[field] = getattr(args, field)
+            if saved_runtime:
+                cfg = {**cfg, "continuation": saved_runtime.get("continuation", cfg.get("continuation", {}))}
+            routes = saved_runtime.get("routes", {}) if saved_runtime and not args.profile else {}
+            for role in ("implementer", "reviewer", "researcher"):
+                if role not in routes:
+                    routes[role] = (selected if args.profile or args.model or args.base_url or args.key_env
+                                    else cfg["profiles"][cfg.get("roles", {}).get(
+                        role, cfg.get("default_profile", "lmstudio"))])
+            continuation = dict(cfg.get("continuation", {}))
+            if args.max_sessions is not None:
+                continuation["max_sessions"] = args.max_sessions
+            if args.context_tokens is not None:
+                continuation["context_tokens"] = args.context_tokens
+            cfg = {**cfg, "continuation": continuation}
+            runtime = {"selected": selected, "routes": routes, "continuation": continuation}
             def worker(task, directory, context):
                 role = task.get("role", "implementer")
-                route = selected if args.profile else cfg["profiles"][cfg.get("roles", {}).get(
-                    role, cfg.get("default_profile", "lmstudio"))]
+                route = selected if args.profile else routes[role]
                 # CLI endpoint overrides are intentional and take precedence over configured roles.
                 if args.base_url or args.model or args.key_env:
                     route = selected
                 return worker_for(route, cfg, root, args.max_turns)(task, directory, context)
+            def progress(event, fields):
+                tid = fields.get("task", "")
+                if event == "context_rollover":
+                    message = f"{tid}: сохранена контрольная точка, новый контекст {fields['session']}"
+                elif event == "tool_completed":
+                    message = f"{tid}: {fields['tool']}" + (" — ошибка" if fields["error"] else "")
+                else:
+                    message = f"{tid}: {event}"
+                print(message, file=sys.stderr, flush=True)
             runner = Orchestrator(repo, plan, run_dir, worker=worker,
-                                  max_workers=args.workers or cfg.get("max_workers", 1),
+                                  max_workers=args.workers if args.workers is not None else cfg.get("max_workers", 1),
                                   timeout=cfg.get("check_timeout", 120), resume=resume,
                                   retry_failed=getattr(args, "retry_failed", False),
-                                  skills_root=root / ".agents/skills")
+                                  skills_root=root / ".agents/skills", runtime=runtime,
+                                  on_event=progress if args.progress else None)
             result = runner.execute()
             print(json.dumps({"status": result["status"], "run_dir": str(run_dir),
                               "integration_branch": result["integration_branch"],
                               "integration_path": result["integration_path"],
                               "tasks": {k: v["status"] for k, v in result["tasks"].items()}}, ensure_ascii=False, indent=2))
-            return 0 if result["status"] == "complete" else 1
+            return 0 if result["status"] == "complete" else 75 if result["status"] == "paused" else 1
         elif command == "status":
             result = json.loads((Path(args.run_dir) / "state.json").read_text(encoding="utf-8"))
         elif command == "usage":

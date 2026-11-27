@@ -11,7 +11,7 @@ from pathlib import Path
 
 def run(argv, cwd, timeout=120, env=None, input_text=None):
     argv = [sys.executable if a == "{python}" else a for a in argv]
-    variables = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", PYTHONUTF8="1")
+    variables = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", PYTHONUTF8="1", PYTHONIOENCODING="utf-8")
     variables.update(env or {})
     started = time.monotonic()
     # A file prevents deadlock and unbounded RAM from noisy check commands.

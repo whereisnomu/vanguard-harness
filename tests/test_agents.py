@@ -109,7 +109,7 @@ def test_missing_final_text_after_a_real_check_defers_to_outer_verification(tmp_
     task = {"id": "check", "paths": ["hello.txt"], "checks": [["{python}", "-c", "print('ok')"]]}
     result = LocalWorker(Client())(task, tmp_path, {"spec": "Check existing behavior", "run_dir": str(tmp_path),
                                                   "timeout": 3})
-    assert result["final_text_missing"] is True
+    assert result["auto_finalized_on_checks"] is True
 
 
 def test_empty_first_completion_is_not_a_result(tmp_path):
@@ -146,3 +146,38 @@ def test_whitespace_feedback_reaches_worker_before_final_acceptance(tmp_path):
                                    {"spec": "Print hello", "run_dir": str(tmp_path), "timeout": 3})
     assert (repo / "hello.py").read_text() == "print('hello')\n"
     assert result["turns"] == 4
+
+
+def test_fragment_edit_preserves_bom_crlf_and_unseen_content(tmp_path):
+    path = tmp_path / "large.py"
+    original = b'\xef\xbb\xbf# header\r\nvalue = 1\r\n# unchanged\r\n'
+    path.write_bytes(original)
+    LocalWorker(None).dispatch("edit_file", {"path": "large.py", "old_text": "value = 1\n",
+                                            "new_text": "value = 2\n"},
+                               {"paths": ["large.py"]}, tmp_path, {})
+    assert path.read_bytes() == b'\xef\xbb\xbf# header\r\nvalue = 2\r\n# unchanged\r\n'
+
+
+def test_large_file_can_be_edited_by_one_fragment_without_rewriting_it(tmp_path):
+    path = tmp_path / "large.txt"
+    lines = [f"line {i:04d}: " + "x" * 70 + "\n" for i in range(2000)]
+    path.write_text("".join(lines), encoding="utf-8")
+    worker, task = LocalWorker(None), {"paths": ["large.txt"]}
+    worker.dispatch("edit_file", {"path": "large.txt", "old_text": lines[700],
+                                  "new_text": "line 0700: corrected\n"}, task, tmp_path, {})
+    actual = path.read_text().splitlines()
+    assert actual[700] == "line 0700: corrected"
+    assert actual[:700] == [s.rstrip("\n") for s in lines[:700]]
+    assert actual[701:] == [s.rstrip("\n") for s in lines[701:]]
+    with pytest.raises(ValueError, match="edit_file"):
+        worker.dispatch("write_file", {"path": "large.txt", "content": "partial"}, task, tmp_path, {})
+
+
+def test_oversized_single_line_is_readable_in_columns_without_data_loss(tmp_path):
+    path = tmp_path / "minified.txt"
+    text = "ж" * 10000 + "\n"
+    path.write_text(text, encoding="utf-8")
+    first = read_window(path)
+    assert first["more"]
+    second = read_window(path, first["next_line"], 1, first["next_column"])
+    assert first["content"] + second["content"] == text

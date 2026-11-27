@@ -1,0 +1,201 @@
+"""Durable tool boundaries and bounded handoffs between fresh model contexts."""
+import hashlib
+import json
+from pathlib import Path
+
+from .contracts import safe_relative
+from .storage import save_json, write_bytes
+
+
+class WorkPaused(RuntimeError):
+    """Progress is durable and the same attempt can be continued with resume."""
+
+
+class UncertainAction(RuntimeError):
+    """A process died during a check; its external effects cannot be inferred safely."""
+
+
+def checkpoint_path(root, task_id, attempt):
+    return Path(root) / "checkpoints" / f"{task_id}-{attempt}" / "state.json"
+
+
+def digest(path):
+    path = Path(path)
+    return hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else None
+
+
+class Session:
+    def __init__(self, task, directory, context, seed):
+        self.task = task
+        self.directory = Path(directory).resolve()
+        self.path = checkpoint_path(context["run_dir"], task["id"], context.get("attempt", 1))
+        self.root = self.path.parent
+        signature = hashlib.sha256(json.dumps({"task": task, "spec": context["spec"]},
+                                              sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+        if self.path.exists():
+            self.data = json.loads(self.path.read_text(encoding="utf-8"))
+            if self.data["fingerprint"] != signature or self.data["directory"] != str(self.directory):
+                raise ValueError("Checkpoint does not belong to this task/worktree")
+        else:
+            self.data = {"version": 1, "fingerprint": signature, "directory": str(self.directory),
+                         "task_id": task["id"], "phase": "active", "session": 1, "window_turns": 0,
+                         "messages": seed, "events": [], "usage": [], "pending": [], "inflight": None,
+                         "files": {}, "notes": {}, "stagnant_sessions": 0, "progress_signature": None,
+                         "generation": 0, "tool_failures": 0, "preflight_failures": 0, "result": None}
+            write_bytes(self.root / "SPEC.md", context["spec"].encode())
+            self.save()
+
+    def save(self):
+        save_json(self.path, self.data)
+        text = (f"# Task {self.data['task_id']}\n\nPhase: {self.data['phase']}\n"
+                f"Context session: {self.data['session']}\nWorktree: {self.directory}\n\n"
+                "## Progress notes (agent observations, verify against files)\n\n"
+                + json.dumps(self.data["notes"], ensure_ascii=False, indent=2)
+                + "\n\n## Observed files\n\n" + "\n".join(self.data["files"])
+                + "\n\nFull actions: journal.jsonl. Previous windows: windows/.\n")
+        write_bytes(self.root / "CHECKPOINT.md", text.encode())
+
+    def track(self, relative):
+        safe_relative(relative)
+        path = (self.directory / relative).resolve()
+        if not path.is_relative_to(self.directory):
+            raise ValueError("Checkpoint file outside worktree")
+        self.data["files"][relative] = digest(path)
+
+    def verify_files(self):
+        for relative, expected in self.data["files"].items():
+            path = (self.directory / relative).resolve()
+            if not path.is_relative_to(self.directory) or digest(path) != expected:
+                raise ValueError(f"Checkpoint conflict: file changed outside the recorded tools: {relative}")
+
+    def journal(self, value):
+        with (self.root / "journal.jsonl").open("a", encoding="utf-8") as out:
+            out.write(json.dumps(value, ensure_ascii=False) + "\n")
+
+    def start_tool(self, call, before=None, after=None):
+        self.data["inflight"] = {"call": call, "before": before, "after": after}
+        self.save()
+        self.journal({"phase": "intent", "session": self.data["session"], "call": call})
+
+    def finish_tool(self, call, value, error=False, args=None):
+        name = call["function"]["name"]
+        event = {"tool": name, "error": error, "result": value, "args": args or {}}
+        if not error and name in ("write_file", "edit_file"):
+            self.data["generation"] = self.data.get("generation", 0) + 1
+        if not error and name == "run_check" and isinstance(value, dict) and value.get("code") == 0:
+            event["checked_generation"] = self.data.get("generation", 0)
+        self.data["events"].append(event)
+        self.data["messages"].append({"role": "tool", "tool_call_id": call["id"],
+                                      "content": json.dumps(value, ensure_ascii=False)[:16000]})
+        if error:
+            self.data["tool_failures"] += 1
+        if self.data["pending"]:
+            self.data["pending"].pop(0)
+        self.data["inflight"] = None
+        self.save()
+        self.journal({"phase": "result", "session": self.data["session"], **event})
+
+    def checks_current(self, count):
+        if count < 1:
+            return False
+        self.verify_files()
+        passed = {e.get("args", {}).get("index"): e.get("checked_generation")
+                  for e in self.data["events"] if e["tool"] == "run_check" and not e["error"]
+                  and isinstance(e["result"], dict) and e["result"].get("code") == 0}
+        generation = self.data.get("generation", 0)
+        return all(passed.get(index) == generation for index in range(count))
+
+    def recover(self):
+        """Reconcile a write that finished before its result was checkpointed."""
+        pending = self.data["inflight"]
+        if pending:
+            call = pending["call"]
+            name = call["function"]["name"]
+            if name == "run_check":
+                raise UncertainAction("Interrupted run_check has unknown outcome; inspect it before retrying")
+            if name in ("write_file", "edit_file"):
+                args = json.loads(call["function"]["arguments"])
+                safe_relative(args["path"])
+                path = (self.directory / args["path"]).resolve()
+                if not path.is_relative_to(self.directory):
+                    raise ValueError("Unsafe pending write path")
+                current = digest(path)
+                expected = pending.get("after") or hashlib.sha256(args["content"].encode()).hexdigest()
+                if current == expected:
+                    self.track(args["path"])
+                    self.finish_tool(call, {"written" if name == "write_file" else "edited": args["path"],
+                                            "recovered": True}, args=args)
+                elif current != pending["before"]:
+                    raise ValueError("Pending write conflicts with current file content")
+            self.data["inflight"] = None
+        self.verify_files()
+        self.data["phase"] = "active" if self.data["phase"] == "paused" else self.data["phase"]
+        self.save()
+
+    def progress(self, args):
+        for key in ("done", "next_step"):
+            if not isinstance(args.get(key), str) or len(args[key]) > 1800:
+                raise ValueError(f"{key} must be text up to 1800 characters")
+        for key in ("decisions", "open_questions"):
+            value = args.get(key, [])
+            if not isinstance(value, list) or len(value) > 8 or any(
+                    not isinstance(x, str) or len(x) > 500 for x in value):
+                raise ValueError(f"{key} must be up to eight short strings")
+        self.data["notes"] = args
+        return {"saved": True, "next_step": args["next_step"]}
+
+    def handoff(self):
+        recent = []
+        for e in self.data["events"][-8:]:
+            value = e["result"]
+            recent.append({"tool": e["tool"], "error": e["error"], "path": e.get("args", {}).get("path"),
+                           "code": value.get("code") if isinstance(value, dict) else None,
+                           "observation": str(value)[-240:]})
+        failures = []
+        for e in self.data["events"]:
+            if e["error"]:
+                args = {key: value[:300] if isinstance(value, str) else value
+                        for key, value in e.get("args", {}).items()
+                        if key not in ("content", "old_text", "new_text")}
+                failures.append({"tool": e["tool"], "args": args,
+                                 "error": str(e["result"])[:500]})
+        return {"context_session": self.data["session"], "notes": self.data["notes"],
+                "assigned_task": {"id": self.task["id"], "title": self.task["title"],
+                                  "writable_paths": self.task["paths"]},
+                "recent_failures": failures[-6:],
+                "observed_files": list(self.data["files"])[-24:], "recent_actions": recent,
+                "instructions": "Continue only the assigned task in the same worktree. Its writable paths are "
+                "the exclusive scope; use no files from sibling tasks. Recent failed actions must not be repeated "
+                "unless the arguments or observed state change. Inspect existing files before editing. "
+                "Use read_context to retrieve full specification/progress/history. Earlier checks are "
+                "observations, not acceptance of the current files; rerun checks before finishing."}
+
+    def rollover(self, seed, reason):
+        if self.data["pending"]:
+            raise RuntimeError("Cannot change context inside a tool batch")
+        observed = {"files": self.data["files"], "actions": sorted({
+            json.dumps({"tool": e["tool"], "args": {k: v for k, v in e.get("args", {}).items()
+                        if k != "content"}, "code": e["result"].get("code") if isinstance(e["result"], dict) else None},
+                       sort_keys=True) for e in self.data["events"]
+                        if e["tool"] != "save_progress" and not (
+                            e["tool"] == "read_context" and e.get("args", {}).get("document") == "progress")})}
+        signature = hashlib.sha256(json.dumps(observed, sort_keys=True).encode()).hexdigest()
+        self.data["stagnant_sessions"] = (self.data["stagnant_sessions"] + 1
+                                          if signature == self.data["progress_signature"] else 0)
+        self.data["progress_signature"] = signature
+        save_json(self.root / "windows" / f"{self.data['session']:06}.json", self.data["messages"])
+        self.data["session"] += 1
+        self.data["window_turns"] = 0
+        self.data["messages"] = seed + [{"role": "user", "content":
+            "Durable handoff (observations; original task remains authoritative):\n"
+            + json.dumps(self.handoff(), ensure_ascii=False)}]
+        self.data["last_rollover_reason"] = reason
+        self.save()
+        self.journal({"phase": "context_rollover", "session": self.data["session"], "reason": reason})
+        if self.data["stagnant_sessions"] >= 2:
+            self.pause("No observed progress across repeated contexts; inspect the task before continuing")
+
+    def pause(self, reason):
+        self.data.update(phase="paused", pause_reason=reason)
+        self.save()
+        raise WorkPaused(reason)

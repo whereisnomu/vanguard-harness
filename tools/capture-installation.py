@@ -38,8 +38,10 @@ def main():
         "ruff": ["{python}", "-m", "ruff", "check", "src", "tests", "tools"],
         "example_contract": [str(ROOT / ".venv/Scripts/vanguard.exe"), "validate", "examples/plan.json"],
         "pinned_source": ["{python}", "tools/fetch-upstream.py", "--verify-only"],
+        "launcher_menu": ["cmd.exe", "/d", "/c", str(ROOT / "Start Vanguard.cmd")],
     }.items():
-        checks[name] = run(argv, ROOT, timeout=120)
+        checks[name] = run(argv, ROOT, timeout=120,
+                           input_text="0\n" if name == "launcher_menu" else None)
     versions = {}
     for package in ("vanguard-harness", "honcho-ai", "pytest", "ruff"):
         versions[package] = importlib.metadata.version(package)
@@ -58,11 +60,24 @@ def main():
         {"project": "honcho-sdk", "package": "honcho-ai", "version": versions["honcho-ai"]}]
     save_json(ROOT / "upstream.lock.json", {"sources": sources})
     demos = []
-    for state in sorted((ROOT / ".vanguard/runs").glob("*/state.json")):
+    for state in sorted((ROOT / ".vanguard").rglob("state.json")):
         data = json.loads(state.read_text(encoding="utf-8"))
-        worker_types = sorted({t.get("worker", {}).get("backend", "unknown") for t in data["tasks"].values()})
-        demos.append({"run": state.parent.name, "status": data["status"], "worker_types": worker_types,
+        if "run_id" not in data or not isinstance(data.get("tasks"), dict):
+            continue
+        tasks = {}
+        for task_id, record in data["tasks"].items():
+            evidence_path = state.parent / "evidence" / f"{task_id}-{record.get('attempt', 0)}.json"
+            evidence = json.loads(evidence_path.read_text(encoding="utf-8")) if evidence_path.exists() else {}
+            worker = evidence.get("worker", {})
+            tasks[task_id] = {"status": record["status"], "attempt": record.get("attempt", 0),
+                              "continued": record.get("continued", False), "error": record.get("error"),
+                              "worker": {k: worker[k] for k in ("model", "backend", "context_sessions",
+                                                                "auto_finalized_on_checks") if k in worker}}
+        worker_types = sorted({t["worker"].get("backend", "unknown") for t in tasks.values()})
+        demos.append({"run": state.parent.name, "path": state.parent.relative_to(ROOT).as_posix(),
+                      "status": data["status"], "worker_types": worker_types,
                       "tasks": {k: v["status"] for k, v in data["tasks"].items()},
+                      "task_details": tasks,
                       "integration_checks": data.get("integration_checks", [])})
     report = {"captured_at": datetime.now(timezone.utc).astimezone(timezone(timedelta(hours=3))).isoformat(),
               "versions": versions, "checks": checks, "legacy": legacy_manifest(),
@@ -72,6 +87,11 @@ def main():
     mcp = ROOT / ".vanguard/verification/ouroboros-mcp.json"
     if mcp.exists():
         report["ouroboros_mcp"] = json.loads(mcp.read_text(encoding="utf-8"))
+    live_resume = ROOT / ".vanguard/live-resume-smoke/83a59c78/run/state.json"
+    if live_resume.exists():
+        report["live_qwen_context_resume"] = next((item for item in demos
+                                                   if item["path"] == live_resume.parent.relative_to(ROOT).as_posix()),
+                                                  None)
     live = ROOT / ".vanguard/runs/demo-460ad72128"
     if live.exists():
         report["local_model_demo_usage_including_failed_attempts"] = usage_report(live)

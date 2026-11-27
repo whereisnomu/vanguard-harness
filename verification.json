@@ -1,7 +1,7 @@
 {
-  "captured_at": "2026-11-27T11:00:56.233282+03:00",
+  "captured_at": "2026-11-27T12:28:03.786251+03:00",
   "versions": {
-    "vanguard-harness": "0.1.0",
+    "vanguard-harness": "0.2.0",
     "honcho-ai": "2.9.0",
     "pytest": "9.2.0",
     "ruff": "0.17.6"
@@ -15,9 +15,9 @@
         "-q"
       ],
       "code": 0,
-      "output": "...................................                                      [100%]\r\n35 passed in 19.26s\r\n",
+      "output": ".....................................................                    [100%]\r\n53 passed in 29.10s\r\n",
       "timeout": false,
-      "seconds": 21.078
+      "seconds": 29.453
     },
     "ruff": {
       "argv": [
@@ -32,7 +32,7 @@
       "code": 0,
       "output": "All checks passed!\n",
       "timeout": false,
-      "seconds": 0.156
+      "seconds": 0.094
     },
     "example_contract": {
       "argv": [
@@ -54,7 +54,19 @@
       "code": 0,
       "output": "{\r\n  \"repo\": \"NousResearch/hermes-agent\",\r\n  \"tag\": \"v0.23.4\",\r\n  \"commit\": \"8fc0374447313e276f6b9a2764bfc750190c966a\",\r\n  \"source\": \"C:\\\\Users\\\\admin\\\\Desktop\\\\projects\\\\vanguard-harness\\\\.tools\\\\sources\\\\hermes-release\",\r\n  \"verified\": true\r\n}\r\n",
       "timeout": false,
-      "seconds": 0.11
+      "seconds": 0.109
+    },
+    "launcher_menu": {
+      "argv": [
+        "cmd.exe",
+        "/d",
+        "/c",
+        "C:\\Users\\admin\\Desktop\\projects\\vanguard-harness\\Start Vanguard.cmd"
+      ],
+      "code": 0,
+      "output": "\r\nVANGUARD — локальные агенты\r\n1. Новая задача\r\n2. Продолжить сохранённую работу\r\n3. Проверить / загрузить модель\r\n4. Проверочный пример с реальным агентом\r\n0. Выход\r\nВыбор [1]: ",
+      "timeout": false,
+      "seconds": 0.172
     }
   },
   "legacy": {
@@ -64,21 +76,12 @@
   },
   "doctor": {
     "python": "3.12.10",
-    "harness": "0.1.0",
+    "harness": "0.2.0",
     "git": "C:\\Program Files\\Git\\cmd\\git.EXE",
     "uv": "C:\\Users\\admin\\.local\\bin\\uv.EXE",
     "model_api": {
-      "reachable": true,
-      "models": [
-        "vanguard-hermes-smoke",
-        "qwen3.8-9b-abliterated-25",
-        "whisper-large-v3-turbo",
-        "flux.2-klein-4b",
-        "omnicoder-2-9b-i1",
-        "translategemma-4b-it",
-        "qwen/qwen3.5-9b",
-        "text-embedding-nomic-embed-text-v1.5"
-      ]
+      "reachable": false,
+      "reason": "<urlopen error [WinError 10061] No connection could be made because the target machine actively refused it>"
     },
     "hermes_installed": true,
     "hermes_executable": "C:\\Users\\admin\\Desktop\\projects\\vanguard-harness\\.tools\\hermes-env\\Scripts\\hermes.exe",
@@ -117,7 +120,89 @@
   },
   "demo_runs": [
     {
+      "run": "run",
+      "path": ".vanguard/live-qwen/34c63bbc/run",
+      "status": "complete",
+      "worker_types": [
+        "openai-compatible"
+      ],
+      "tasks": {
+        "format-label": "merged"
+      },
+      "task_details": {
+        "format-label": {
+          "status": "merged",
+          "attempt": 1,
+          "continued": false,
+          "error": null,
+          "worker": {
+            "model": "vanguard-local-smoke",
+            "backend": "openai-compatible",
+            "context_sessions": 1
+          }
+        }
+      },
+      "integration_checks": [
+        {
+          "argv": [
+            "C:\\Users\\admin\\Desktop\\projects\\vanguard-harness\\.venv\\Scripts\\python.exe",
+            "-m",
+            "unittest",
+            "discover",
+            "-s",
+            "tests"
+          ],
+          "code": 0,
+          "output": "...\r\n----------------------------------------------------------------------\r\nRan 3 tests in 0.000s\r\n\r\nOK\r\n",
+          "timeout": false,
+          "seconds": 0.125
+        }
+      ]
+    },
+    {
+      "run": "run",
+      "path": ".vanguard/live-resume-smoke/83a59c78/run",
+      "status": "complete",
+      "worker_types": [
+        "openai-compatible"
+      ],
+      "tasks": {
+        "format-label": "merged"
+      },
+      "task_details": {
+        "format-label": {
+          "status": "merged",
+          "attempt": 1,
+          "continued": true,
+          "error": null,
+          "worker": {
+            "model": "vanguard-local-smoke",
+            "backend": "openai-compatible",
+            "context_sessions": 8,
+            "auto_finalized_on_checks": true
+          }
+        }
+      },
+      "integration_checks": [
+        {
+          "argv": [
+            "C:\\Users\\admin\\Desktop\\projects\\vanguard-harness\\.venv\\Scripts\\python.exe",
+            "-m",
+            "unittest",
+            "discover",
+            "-s",
+            "tests"
+          ],
+          "code": 0,
+          "output": "..\r\n----------------------------------------------------------------------\r\nRan 2 tests in 0.000s\r\n\r\nOK\r\n",
+          "timeout": false,
+          "seconds": 0.093
+        }
+      ]
+    },
+    {
       "run": "demo-19f48c866e",
+      "path": ".vanguard/runs/demo-19f48c866e",
       "status": "complete",
       "worker_types": [
         "fixture"
@@ -125,6 +210,26 @@
       "tasks": {
         "subtotal": "merged",
         "receipt": "merged"
+      },
+      "task_details": {
+        "subtotal": {
+          "status": "merged",
+          "attempt": 1,
+          "continued": false,
+          "error": null,
+          "worker": {
+            "backend": "fixture"
+          }
+        },
+        "receipt": {
+          "status": "merged",
+          "attempt": 1,
+          "continued": false,
+          "error": null,
+          "worker": {
+            "backend": "fixture"
+          }
+        }
       },
       "integration_checks": [
         {
@@ -146,6 +251,7 @@
     },
     {
       "run": "demo-460ad72128",
+      "path": ".vanguard/runs/demo-460ad72128",
       "status": "complete",
       "worker_types": [
         "openai-compatible"
@@ -153,6 +259,28 @@
       "tasks": {
         "subtotal": "merged",
         "receipt": "merged"
+      },
+      "task_details": {
+        "subtotal": {
+          "status": "merged",
+          "attempt": 3,
+          "continued": false,
+          "error": "git diff --cached --check: shop.py:3: trailing whitespace.\n+    \nshop.py:6: trailing whitespace.\n+        \nshop.py:9: trailing whitespace.\n+        \n",
+          "worker": {
+            "model": "vanguard-smoke",
+            "backend": "openai-compatible"
+          }
+        },
+        "receipt": {
+          "status": "merged",
+          "attempt": 1,
+          "continued": false,
+          "error": "Dependency failed",
+          "worker": {
+            "model": "vanguard-smoke",
+            "backend": "openai-compatible"
+          }
+        }
       },
       "integration_checks": [
         {
@@ -174,6 +302,7 @@
     },
     {
       "run": "demo-7ff0a30c13",
+      "path": ".vanguard/runs/demo-7ff0a30c13",
       "status": "complete",
       "worker_types": [
         "hermes"
@@ -181,6 +310,26 @@
       "tasks": {
         "subtotal": "merged",
         "receipt": "merged"
+      },
+      "task_details": {
+        "subtotal": {
+          "status": "merged",
+          "attempt": 1,
+          "continued": false,
+          "error": null,
+          "worker": {
+            "backend": "hermes"
+          }
+        },
+        "receipt": {
+          "status": "merged",
+          "attempt": 2,
+          "continued": false,
+          "error": "Write scope violation: ['test_check.py']",
+          "worker": {
+            "backend": "hermes"
+          }
+        }
       },
       "integration_checks": [
         {
@@ -201,16 +350,114 @@
       ]
     },
     {
+      "run": "demo-8395db17f6",
+      "path": ".vanguard/runs/demo-8395db17f6",
+      "status": "paused",
+      "worker_types": [
+        "unknown"
+      ],
+      "tasks": {
+        "subtotal": "paused",
+        "receipt": "pending"
+      },
+      "task_details": {
+        "subtotal": {
+          "status": "paused",
+          "attempt": 1,
+          "continued": true,
+          "error": "No observed progress across repeated contexts; inspect the task before continuing",
+          "worker": {}
+        },
+        "receipt": {
+          "status": "pending",
+          "attempt": 0,
+          "continued": false,
+          "error": null,
+          "worker": {}
+        }
+      },
+      "integration_checks": []
+    },
+    {
       "run": "demo-ab9edd6fd7",
+      "path": ".vanguard/runs/demo-ab9edd6fd7",
       "status": "failed",
       "worker_types": [
+        "codex",
         "unknown"
       ],
       "tasks": {
         "subtotal": "failed",
         "receipt": "blocked"
       },
+      "task_details": {
+        "subtotal": {
+          "status": "failed",
+          "attempt": 3,
+          "continued": false,
+          "error": "Task acceptance check failed; inspect evidence",
+          "worker": {
+            "backend": "codex"
+          }
+        },
+        "receipt": {
+          "status": "blocked",
+          "attempt": 0,
+          "continued": false,
+          "error": "Dependency failed",
+          "worker": {}
+        }
+      },
       "integration_checks": []
+    },
+    {
+      "run": "demo-c40164a2d4",
+      "path": ".vanguard/runs/demo-c40164a2d4",
+      "status": "complete",
+      "worker_types": [
+        "fixture"
+      ],
+      "tasks": {
+        "subtotal": "merged",
+        "receipt": "merged"
+      },
+      "task_details": {
+        "subtotal": {
+          "status": "merged",
+          "attempt": 1,
+          "continued": false,
+          "error": null,
+          "worker": {
+            "backend": "fixture"
+          }
+        },
+        "receipt": {
+          "status": "merged",
+          "attempt": 1,
+          "continued": false,
+          "error": null,
+          "worker": {
+            "backend": "fixture"
+          }
+        }
+      },
+      "integration_checks": [
+        {
+          "argv": [
+            "C:\\Users\\admin\\Desktop\\projects\\vanguard-harness\\.venv\\Scripts\\python.exe",
+            "-m",
+            "unittest",
+            "discover",
+            "-s",
+            "tests",
+            "-v"
+          ],
+          "code": 0,
+          "output": "test_receipt (test_receipt.ReceiptTests.test_receipt) ... ok\r\ntest_empty (test_subtotal.SubtotalTests.test_empty) ... ok\r\ntest_negative_quantity (test_subtotal.SubtotalTests.test_negative_quantity) ... ok\r\ntest_two_lines (test_subtotal.SubtotalTests.test_two_lines) ... ok\r\n\r\n----------------------------------------------------------------------\r\nRan 4 tests in 0.000s\r\n\r\nOK\r\n",
+          "timeout": false,
+          "seconds": 0.094
+        }
+      ]
     }
   ],
   "external_services": {
@@ -262,6 +509,47 @@
     ],
     "model_invoked": false
   },
+  "live_qwen_context_resume": {
+    "run": "run",
+    "path": ".vanguard/live-resume-smoke/83a59c78/run",
+    "status": "complete",
+    "worker_types": [
+      "openai-compatible"
+    ],
+    "tasks": {
+      "format-label": "merged"
+    },
+    "task_details": {
+      "format-label": {
+        "status": "merged",
+        "attempt": 1,
+        "continued": true,
+        "error": null,
+        "worker": {
+          "model": "vanguard-local-smoke",
+          "backend": "openai-compatible",
+          "context_sessions": 8,
+          "auto_finalized_on_checks": true
+        }
+      }
+    },
+    "integration_checks": [
+      {
+        "argv": [
+          "C:\\Users\\admin\\Desktop\\projects\\vanguard-harness\\.venv\\Scripts\\python.exe",
+          "-m",
+          "unittest",
+          "discover",
+          "-s",
+          "tests"
+        ],
+        "code": 0,
+        "output": "..\r\n----------------------------------------------------------------------\r\nRan 2 tests in 0.000s\r\n\r\nOK\r\n",
+        "timeout": false,
+        "seconds": 0.093
+      }
+    ]
+  },
   "local_model_demo_usage_including_failed_attempts": {
     "status": "complete",
     "tasks": {
@@ -287,11 +575,5 @@
     },
     "recorded_api_calls": 24,
     "note": "Missing usage is unknown, not zero. Saved failed attempts are included; requests without a returned usage record remain unknown. Token counts are not subscription limits or monetary cost."
-  },
-  "environment_after_tests": {
-    "lm_studio_server": "OFF, original state restored",
-    "loaded_test_models": [],
-    "hermes_gateway": "stopped for isolated test profile",
-    "autostart_installed": false
   }
 }

@@ -12,14 +12,8 @@ from pathlib import Path
 from .contracts import overlap, owns, validate
 from .memory import Memory
 from .process import git, run
-
-
-def save_json(path, value):
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_text(json.dumps(value, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    tmp.replace(path)
+from .storage import save_json
+from .sessions import WorkPaused, checkpoint_path
 
 
 class RunLock:
@@ -72,7 +66,7 @@ def commit(directory, message):
 
 class Orchestrator:
     def __init__(self, repo, plan, run_dir, worker, max_workers=1, timeout=120,
-                 resume=False, retry_failed=False, skills_root=None):
+                 resume=False, retry_failed=False, skills_root=None, runtime=None, on_event=None):
         self.repo = Path(repo).resolve()
         self.plan = validate(plan)
         self.root = Path(run_dir).resolve()
@@ -82,7 +76,9 @@ class Orchestrator:
         self.max_workers, self.timeout = max_workers, timeout
         self.resume, self.retry_failed = resume, retry_failed
         self.skills_root = skills_root
+        self.runtime, self.on_event = runtime, on_event
         self.event_lock = threading.Lock()
+        self.cancel = threading.Event()
         self.fingerprint = hashlib.sha256(json.dumps(self.plan, sort_keys=True).encode()).hexdigest()
 
     def event(self, name, **fields):
@@ -90,6 +86,8 @@ class Orchestrator:
         with self.event_lock:
             with (self.root / "events.jsonl").open("a", encoding="utf-8") as out:
                 out.write(json.dumps(value, ensure_ascii=False) + "\n")
+        if self.on_event:
+            self.on_event(name, fields)
 
     def persist(self):
         save_json(self.root / "state.json", self.state)
@@ -112,11 +110,17 @@ class Orchestrator:
                 raise ValueError("Integration worktree has uncommitted changes; inspect it before resuming")
             if git(integration, "rev-parse", "HEAD") != self.state["integration_head"]:
                 raise ValueError("Integration HEAD changed outside the runner; inspect state before resuming")
-            for t in self.state["tasks"].values():
+            for tid, t in self.state["tasks"].items():
+                saved = checkpoint_path(self.root, tid, t.get("attempt", 0))
+                if t["status"] in ("running", "paused") and saved.exists() and not self.retry_failed:
+                    t.update(status="pending", continue_worktree=True)
+                    t.pop("error", None)
+                    continue
                 if t["status"] == "running":
                     t.update(status="failed", error="Interrupted; inspect saved worktree then resume --retry-failed")
-                if self.retry_failed and t["status"] in ("failed", "blocked"):
+                if self.retry_failed and t["status"] in ("failed", "blocked", "paused"):
                     t.update(status="pending")
+                    t.pop("continue_worktree", None)
                     t.pop("error", None)
             self.persist()
             return
@@ -138,26 +142,44 @@ class Orchestrator:
 
     def prepare(self, task):
         record = self.state["tasks"][task["id"]]
+        if record.pop("continue_worktree", False):
+            directory = Path(record["path"])
+            if not directory.resolve().is_relative_to(self.root / "workers"):
+                raise ValueError("Saved worker path is outside this run")
+            if git(directory, "branch", "--show-current") != record["branch"]:
+                raise ValueError("Worker branch changed outside the runner")
+            assert_scope(directory, task["paths"], record["base_head"])
+            record.update(status="running", continued=True)
+            self.persist()
+            self.event("task_continued", task=task["id"], attempt=record["attempt"])
+            return directory
         attempt = record.get("attempt", 0) + 1
         directory = self.root / "workers" / f"{task['id']}-{attempt}"
         branch = f"vanguard/{self.state['run_id']}/{task['id']}-{attempt}"
         git(self.repo, "worktree", "add", "-b", branch, str(directory), self.state["integration_head"])
-        record.update(status="running", attempt=attempt, path=str(directory), branch=branch)
+        record.update(status="running", attempt=attempt, path=str(directory), branch=branch,
+                      base_head=self.state["integration_head"], continued=False)
         self.persist()
         self.event("task_started", task=task["id"], attempt=attempt)
         return directory
 
     def perform(self, task, directory):
-        base = git(directory, "rev-parse", "HEAD")
+        record = self.state["tasks"][task["id"]]
+        base = record.get("base_head") or git(directory, "rev-parse", "HEAD")
         evidence = {"base": base}
-        if "red" in task:
+        red_file = self.root / "evidence" / f"red-{task['id']}-{record['attempt']}.json"
+        if record.get("continued") and red_file.exists():
+            evidence["red"] = json.loads(red_file.read_text(encoding="utf-8"))
+        elif "red" in task:
             red = run(task["checks"][task["red"]["check"]], directory, self.timeout)
             evidence["red"] = red
-            save_json(self.root / "evidence" / f"red-{task['id']}.json", red)
+            save_json(red_file, red)
             if red["code"] == 0 or red["timeout"] or task["red"]["contains"] not in red["output"]:
                 raise ValueError("RED gate did not reproduce the expected failing behavior")
         context = {"spec": self.plan["spec"], "run_dir": str(self.root),
                    "attempt": self.state["tasks"][task["id"]]["attempt"],
+                   "cancel": self.cancel,
+                   "report": lambda event, **fields: self.event(event, task=task["id"], **fields),
                    "skills_root": str(self.skills_root) if self.skills_root else None,
                    "timeout": self.timeout, "memory": self.memory.search(str(self.repo), limit=3)}
         result = self.worker(task, directory, context)
@@ -226,6 +248,8 @@ class Orchestrator:
         self.root.mkdir(parents=True, exist_ok=True)
         with RunLock(self.root / "run.lock"):
             self.initialize()
+            if self.runtime is not None:
+                save_json(self.root / "runtime.json", self.runtime)
             self.memory = Memory(self.root.parent.parent / "memory.sqlite3")
             self.state["status"] = "running"
             self.persist()
@@ -263,11 +287,19 @@ class Orchestrator:
                                 for t in blocked:
                                     self.state["tasks"][t["id"]].update(status="blocked", error="Dependency failed")
                             break
-                        complete, _ = wait(active, return_when=FIRST_COMPLETED)
+                        try:
+                            complete, _ = wait(active, return_when=FIRST_COMPLETED)
+                        except KeyboardInterrupt:
+                            self.cancel.set()
+                            raise
                         for future in complete:
                             task = active.pop(future)
                             try:
                                 self.integrate(task, future.result())
+                            except WorkPaused as error:
+                                self.state["tasks"][task["id"]].update(status="paused", error=str(error))
+                                self.event("task_paused", task=task["id"], reason=str(error))
+                                self.persist()
                             except Exception as error:
                                 self.state["tasks"][task["id"]].update(status="failed", error=str(error))
                                 self.event("task_failed", task=task["id"], error=str(error))
@@ -281,7 +313,8 @@ class Orchestrator:
                     if not clean:
                         self.state["error"] = "Final checks modified the integration worktree"
                 else:
-                    self.state["status"] = "failed"
+                    self.state["status"] = ("paused" if any(t["status"] == "paused"
+                                            for t in self.state["tasks"].values()) else "failed")
             except BaseException:
                 self.state["status"] = "interrupted"
                 self.persist()

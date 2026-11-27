@@ -27,8 +27,10 @@ def main():
         if archive.testzip() is not None:
             raise RuntimeError("Archive CRC verification failed")
         names = set(archive.namelist())
-        for required in ("README.md", "src/vanguard/runner.py", "uv.lock", "verification.json",
-                         "legacy.manifest.json", ".agents/skills/vanguard-build/SKILL.md"):
+        for required in ("README.md", "START-HERE-RU.md", "Start Vanguard.cmd", "src/vanguard/runner.py",
+                         "src/vanguard/sessions.py", "src/vanguard/launcher.py", "docs/specs/durable-local-workers.md",
+                         "tests/test_continuation.py", "uv.lock", "verification.json", "legacy.manifest.json",
+                         ".agents/skills/vanguard-build/SKILL.md"):
             if "vanguard-harness/" + required not in names:
                 raise RuntimeError("Missing required artifact: " + required)
     print(f"Packaged {len(names)} files: {output} ({output.stat().st_size:,} bytes); CRC verified")
