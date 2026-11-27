@@ -11,7 +11,7 @@ import tomllib
 import uuid
 from pathlib import Path
 
-from .agents import ChatClient, CodexWorker, HermesWorker, LocalWorker, make_plan, read_bounded
+from .agents import ChatClient, CodexClient, CodexWorker, HermesWorker, LocalWorker, make_plan, read_bounded
 from .contracts import load
 from .memory import Memory
 from .process import git
@@ -38,6 +38,17 @@ def client_for(p, cfg):
     return ChatClient(base_url=p.get("base_url", "http://127.0.0.1:1234/v1"), model=p.get("model"),
                       key_env=p.get("key_env", "LM_STUDIO_API_TOKEN"),
                       timeout=cfg.get("api_timeout", 120), max_tokens=cfg.get("max_tokens", 3072))
+
+
+def planner_for(selected, cfg, root, cwd):
+    if selected["backend"] != "codex":
+        return client_for(selected, cfg)
+    executable = selected.get("executable", "codex")
+    if "/" in executable or "\\" in executable:
+        executable = str((root / executable).resolve())
+    elif not shutil.which(executable):
+        raise ValueError(f"Codex CLI is not on PATH: {executable}")
+    return CodexClient(executable, cwd, selected.get("model"), selected.get("worker_timeout", 300))
 
 
 def worker_for(selected, cfg, root, max_turns=None, max_sessions=None, context_tokens=None):
@@ -204,7 +215,8 @@ def main(argv=None):
             files = git(args.repo, "ls-files").splitlines()
             from .agents import private
             files = [f for f in files if not private(f)]
-            result = make_plan(client_for(profile(args, cfg), cfg), read_bounded(args.request_file), files)
+            result = make_plan(planner_for(profile(args, cfg), cfg, root, args.repo),
+                               read_bounded(args.request_file), files)
             save_json(args.out, result)
             result = {"plan": str(Path(args.out).resolve()), "tasks": len(result["tasks"]),
                       "next": "Read the spec, scopes and executable check commands, then run this plan"}

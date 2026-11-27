@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from vanguard.launcher import create_project, ensure_model, execute_request, local_resumable_runs
+from vanguard.launcher import create_project, ensure_model, execute_request, resumable_runs
 from vanguard.process import git
 
 
@@ -74,4 +74,4 @@ def test_menu_resume_hides_disposable_fixture_projects(tmp_path):
         run.mkdir(parents=True)
         (run / "runtime.json").write_text(json.dumps({"selected": {"backend": "local"}}), encoding="utf-8")
         (run / "state.json").write_text(json.dumps({"status": "paused", "repo": str(repo)}), encoding="utf-8")
-    assert [row[0].parent.name for row in local_resumable_runs(root)] == ["user-run"]
+    assert [row[0].parent.name for row in resumable_runs(root)] == ["user-run"]

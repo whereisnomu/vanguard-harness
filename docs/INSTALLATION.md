@@ -1,13 +1,13 @@
 # Установка и проверка
 
-Актуальная проверенная версия: **0.2.0**, 27.11.2026. Среда: Windows x64, PowerShell.
+Актуальная версия: **0.2.1**, 27.11.2026. Среда: Windows x64, PowerShell.
 Каталог: `C:/Users/admin/Desktop/projects/vanguard-harness`.
 
 ## Установлено локально
 
 | Компонент | Версия / источник | Расположение |
 | --- | --- | --- |
-| Vanguard | 0.2.0, editable | `.venv/`, `src/vanguard/` |
+| Vanguard | 0.2.1, editable | `.venv/`, `src/vanguard/` |
 | Python для Vanguard | 3.12.10 | `.venv/Scripts/python.exe` |
 | Hermes Agent | tag v0.23.4, commit 8fc0374447313e276f6b9a2764bfc750190c966a | `.tools/sources/hermes-release`, `.tools/hermes-env/` |
 | Python для Hermes | 3.14.10, установлен через uv | `.tools/hermes-env/Scripts/python.exe` |
@@ -31,6 +31,17 @@
 проектного каталога `.agents/skills/`; глобальная установка не обязательна.
 
 ## Фактические проверки
+
+- В версии 0.2.1 меню по умолчанию отправляет создание плана и задачи в Codex CLI, авторизованный
+  через ChatGPT; локальная LM Studio выбирается вторым вариантом. `codex login status` на этой
+  машине сообщает `Logged in using ChatGPT`. Для режима Plus Harness отклоняет CLI, вошедший через
+  API key. Маршрут планирования использует read-only sandbox; реализация идёт в отдельном worktree.
+- Обвязка Codex проверена модульными тестами и fake CLI. Полный живой запуск Codex worker из
+  текущей среды не подтверждён: вложенный CLI ранее блокировал исполнение команд политикой/runtime.
+  Мы не обходили этот запрет; поэтому не заявляем здесь живую проверку Codex-исполнителя.
+- Повторная проверка после подключения меню Codex: **58 pytest-тестов**, Ruff, синхронизация
+  `.venv` на 0.2.1; `Start Vanguard.cmd` с выбором `0` корректно завершился; `codex login status`
+  подтвердил `Logged in using ChatGPT`.
 
 - Финальная проверка версии 0.2.0: **53 pytest-теста**, Ruff, проверка примера контракта,
   SHA pin upstream и запуск/выход из Windows CLI-меню прошли с кодом 0. Команда для повтора:
@@ -79,9 +90,9 @@
 
 LM Studio был установлен до задачи; новые веса не скачивались. Для явного тестового запуска:
 
-Для обычной работы используйте интерактивный сценарий из [START-HERE-RU.md](../START-HERE-RU.md)
-или запустите `Start Vanguard.cmd`. Меню подберёт установленную модель и при необходимости
-загрузит её из локального кэша LM Studio. Оно не скачивает веса.
+Для режима LM Studio используйте интерактивный сценарий из [START-HERE-RU.md](../START-HERE-RU.md)
+или запустите `Start Vanguard.cmd` и выберите локального исполнителя `2`. Меню подберёт модель и
+при необходимости загрузит её из локального кэша LM Studio. Оно не скачивает веса.
 
 ```powershell
 lms load qwen3.8-9b-abliterated-25 --identifier vanguard-local --context-length 16384 --ttl 300 --yes

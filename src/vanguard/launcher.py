@@ -29,7 +29,8 @@ def create_project(path):
     return path
 
 
-def execute_request(repo, request, jobs_dir, planner, model, approve, config_file=None, max_sessions=None):
+def execute_request(repo, request, jobs_dir, planner, model, approve, config_file=None, max_sessions=None,
+                    worker_profile="lmstudio"):
     from .cli import main as cli_main
     repo = Path(repo).resolve()
     if not request.strip():
@@ -58,7 +59,9 @@ def execute_request(repo, request, jobs_dir, planner, model, approve, config_fil
     run_dir = job.parent.parent / "runs" / job.name
     argv = (["--config", str(config_file)] if config_file else []) + [
         "run", str(plan_path), "--repo", str(repo), "--run-dir", str(run_dir),
-        "--profile", "lmstudio", "--model", model, "--progress"]
+        "--profile", worker_profile, "--progress"]
+    if model:
+        argv.extend(["--model", model])
     if max_sessions is not None:
         argv.extend(["--max-sessions", str(max_sessions)])
     with contextlib.redirect_stdout(io.StringIO()):
@@ -128,7 +131,32 @@ def ensure_model(cfg, root, preferred=None):
     return selected["id"]
 
 
-def local_resumable_runs(root):
+def codex_executable(cfg, root):
+    executable = cfg["profiles"]["codex"].get("executable", "codex")
+    if "/" in executable or "\\" in executable:
+        path = (Path(root) / executable).resolve()
+        if not path.is_file():
+            raise ValueError(f"Codex CLI не найден: {path}")
+        return str(path)
+    resolved = shutil.which(executable)
+    if not resolved:
+        raise ValueError(f"Codex CLI не найден в PATH: {executable}")
+    return resolved
+
+
+def codex_account_status(cfg, root, require_chatgpt=False):
+    executable = codex_executable(cfg, root)
+    result = run([executable, "login", "status"], root, 30)
+    status = result["output"].lower()
+    identity = "chatgpt" if result["code"] == 0 and "logged in using chatgpt" in status else (
+        "api-key" if result["code"] == 0 and "api key" in status else "signed-out")
+    if require_chatgpt and identity != "chatgpt":
+        raise ValueError("Для расхода лимита ChatGPT Plus нужен Codex CLI, авторизованный через ChatGPT. "
+                         "В PowerShell выполните: codex login, выберите Sign in with ChatGPT, затем повторите.")
+    return identity
+
+
+def resumable_runs(root):
     root = Path(root).resolve()
     fixtures = (root / ".vanguard/demo").resolve()
     saved = []
@@ -138,7 +166,8 @@ def local_resumable_runs(root):
             continue
         data = json.loads(state_path.read_text(encoding="utf-8"))
         routing = json.loads(runtime_path.read_text(encoding="utf-8"))
-        if data.get("status") == "complete" or routing.get("selected", {}).get("backend") != "local":
+        if data.get("status") == "complete" or routing.get("selected", {}).get("backend") not in (
+                "local", "codex"):
             continue
         if Path(data["repo"]).resolve().is_relative_to(fixtures):
             continue
@@ -159,11 +188,12 @@ def show_result(result):
 
 
 def menu(cfg, root):
-    from .cli import client_for, main as cli_main
+    from .cli import client_for, main as cli_main, planner_for
     root = Path(root)
     while True:
-        print("\nVANGUARD — локальные агенты\n1. Новая задача\n2. Продолжить сохранённую работу\n"
-              "3. Проверить / загрузить модель\n4. Проверочный пример с реальным агентом\n0. Выход")
+        print("\nVANGUARD — агенты\n1. Новая задача\n2. Продолжить сохранённую работу\n"
+              "3. Проверить / загрузить LM Studio\n4. Проверочный пример с реальным локальным агентом\n"
+              "5. Проверить вход Codex / ChatGPT\n0. Выход")
         try:
             option = input("Выбор [1]: ").strip() or "1"
             if option == "0":
@@ -178,10 +208,17 @@ def menu(cfg, root):
                              root, 1800)
                 print(result["output"])
                 continue
+            if option == "5":
+                identity = codex_account_status(cfg, root)
+                labels = {"chatgpt": "выполнен вход через ChatGPT; Codex будет расходовать лимит плана",
+                          "api-key": "вход через API key; это отдельный API-биллинг",
+                          "signed-out": "вход в Codex не выполнен"}
+                print("Codex:", labels[identity])
+                continue
             if option == "2":
-                saved = local_resumable_runs(root)
+                saved = resumable_runs(root)
                 if not saved:
-                    print("Незавершённых локальных запусков нет.")
+                    print("Незавершённых пользовательских запусков нет.")
                     continue
                 for i, (path, state, _) in enumerate(saved[:12], 1):
                     print(f"{i}. {path.parent.name}: {state['status']} — {state['repo']}")
@@ -189,17 +226,25 @@ def menu(cfg, root):
                 if not 0 <= index < min(12, len(saved)):
                     raise ValueError("Нет такого запуска")
                 path, state, routing = saved[index]
-                model = ensure_model(cfg, root, routing["selected"].get("model"))
                 if state["status"] == "failed":
                     print("Этот запуск завершился ошибкой. Сначала изучите state.json; "
                           "явный --retry-failed начинает новую попытку и сохраняет старую.")
                     continue
-                code = cli_main(["--config", str(root / "harness.toml"), "resume", str(path.parent),
-                                 "--profile", "lmstudio", "--model", model, "--progress"])
+                backend = routing["selected"]["backend"]
+                argv = ["--config", str(root / "harness.toml"), "resume", str(path.parent),
+                        "--profile", "codex" if backend == "codex" else "lmstudio", "--progress"]
+                if backend == "codex":
+                    codex_account_status(cfg, root, require_chatgpt=True)
+                    if routing["selected"].get("model"):
+                        argv.extend(["--model", routing["selected"]["model"]])
+                else:
+                    model = ensure_model(cfg, root, routing["selected"].get("model"))
+                    argv.extend(["--model", model])
+                code = cli_main(argv)
                 print("Продолжение завершилось с кодом", code)
                 continue
             if option != "1":
-                print("Выберите пункт 0–4.")
+                print("Выберите пункт 0–5.")
                 continue
             raw_path = input("Папка проекта (существующий Git-проект или новая пустая папка): ").strip().strip('"')
             if not raw_path:
@@ -217,9 +262,20 @@ def menu(cfg, root):
             while (line := input()) != ".":
                 lines.append(line)
             request = "\n".join(lines).strip()
-            model = ensure_model(cfg, root)
-            selected = {**cfg["profiles"]["lmstudio"], "model": model}
-            planner = client_for(selected, cfg)
+            engine = input("Исполнитель [1=Codex с ChatGPT Plus, 2=LM Studio]: ").strip() or "1"
+            if engine == "1":
+                codex_account_status(cfg, root, require_chatgpt=True)
+                selected = cfg["profiles"]["codex"]
+                model = selected.get("model")
+                planner = planner_for(selected, cfg, root, repo)
+                worker_profile = "codex"
+            elif engine == "2":
+                model = ensure_model(cfg, root)
+                selected = {**cfg["profiles"]["lmstudio"], "model": model}
+                planner = client_for(selected, cfg)
+                worker_profile = "lmstudio"
+            else:
+                raise ValueError("Выберите 1 для Codex или 2 для LM Studio")
             def approve(plan, path):
                 print("\n" + plan["name"] + "\n" + plan["spec"])
                 for i, task in enumerate(plan["tasks"], 1):
@@ -230,7 +286,7 @@ def menu(cfg, root):
                 return input("Enter — запустить этот план; n — только сохранить: ").strip().lower() not in ("n", "нет")
             print("Готовлю спецификацию и небольшие задачи…")
             result = execute_request(repo, request, root / ".vanguard/jobs", planner, model, approve,
-                                     config_file=root / "harness.toml")
+                                     config_file=root / "harness.toml", worker_profile=worker_profile)
             show_result(result)
         except (EOFError, KeyboardInterrupt):
             print("\nВыход. Уже записанные контрольные точки остаются на диске.")

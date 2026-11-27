@@ -4,6 +4,7 @@ import json
 import hashlib
 import os
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.parse
@@ -484,6 +485,34 @@ class CodexWorker:
         if result["code"]:
             raise RuntimeError(f"Codex exited with code {result['code']}; inspect saved evidence")
         return {"summary": result["output"][-6000:], "backend": "codex", "seconds": result["seconds"]}
+
+
+class CodexClient:
+    """Use Codex CLI's existing ChatGPT sign-in for a read-only planning request."""
+
+    def __init__(self, executable, cwd, model=None, timeout=300):
+        self.executable, self.cwd, self.model, self.timeout = str(executable), str(cwd), model, timeout
+
+    def complete(self, messages, tools=None):
+        if tools:
+            raise ValueError("Codex planning client does not expose API tool schemas")
+        prompt = "\n\n".join(m.get("content", "") for m in messages)
+        with tempfile.TemporaryDirectory(prefix="vanguard-codex-plan-") as temporary:
+            output = Path(temporary) / "last-message.txt"
+            argv = [self.executable, "exec", "--ignore-user-config", "--ephemeral", "--sandbox", "read-only",
+                    "--output-last-message", str(output)]
+            if self.model:
+                argv.extend(["--model", self.model])
+            argv.append("-")
+            result = run(argv, self.cwd, self.timeout, input_text=prompt)
+            if result["code"]:
+                raise RuntimeError(f"Codex planner exited with code {result['code']}; inspect terminal output")
+            if not output.is_file():
+                raise RuntimeError("Codex planner did not produce its final message")
+            content = output.read_text(encoding="utf-8").strip()
+            if not content:
+                raise RuntimeError("Codex planner returned an empty final message")
+            return {"role": "assistant", "content": content}, {}
 
 
 def make_plan(client, request, project_files=()):
