@@ -65,3 +65,24 @@ No findings recorded yet.
 Никакие результаты этого исследования не меняют доверенные правила автоматически. Следующий
 эксперимент должен иметь baseline, фиксированный набор задач, явный rollback и отдельную
 приёмку внешним контроллером.
+
+## Model routing and one-day pilot
+
+Hermes documentation separates the OpenAI Codex route from AWS Bedrock. Codex lists GPT-6.2
+Astra/Sol and `gpt-6-sol` as its fallback, while the Bedrock table lists
+`openai.gpt-6-luna` and `openai.gpt-5.6-luna` [C-017]. Therefore “GPT Luna 5/6” is not a
+single interchangeable provider setting: the provider, model ID, credentials, region, runtime
+version and route must be recorded in the benchmark manifest.
+
+The current environment has a confirmed Hermes OpenAI Codex credential but no AWS CLI and no
+AWS/BEDROCK credential environment names. The Bedrock Luna arm is consequently classified
+`provider-unavailable`; the Codex arm remains separately classified `timeout`/`provider-unavailable`
+after the bounded observations. Neither result is a model-quality score.
+
+The frozen fixture contract is now present in `proposals/benchmark-manifest.json`, with four
+scenarios covering reordered cues, stale evidence, unknown side effects and cross-project context.
+`proposals/verify_benchmark.py` checks project isolation, immutable fixture/prompt hashes, typed
+uncertainty, evidence presence, outcome taxonomy and the human review gate. It passes the valid
+fixture and rejects cross-project data, an unknown uncertainty mode and promotion without review.
+This contract is deployable as a test artifact; Luna live comparison remains pilot-only until a
+permitted Bedrock route is configured.

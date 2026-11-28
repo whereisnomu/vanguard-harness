@@ -3,19 +3,26 @@
   "id": "brain-inspired-agents",
   "repo": "C:\\Users\\admin\\Desktop\\projects\\vanguard-harness",
   "question": "Какие проверенные механизмы нейробиологии, нейрофизики и нейрохимии можно безопасно перенести в архитектуру агентного harness для лучшей памяти, планирования, контроля, неопределённости, обучения и восстановления, и что из этого следует интегрировать в Vanguard?",
-  "phase": "review",
+  "phase": "searching",
   "created_at": "2026-11-28T10:37:44.420550+00:00",
-  "updated_at": "2026-11-28T10:51:07.440731+00:00",
-  "next_action": "Человеческий review synthesis и pilot-only кандидатов selective replay/uncertainty; после frozen benchmark можно открыть отдельную implementation-задачу",
+  "updated_at": "2026-11-28T15:58:00.000000+00:00",
+  "next_action": "Просмотреть diff benchmark contract и synthesis; не открывать Luna live arm без явного разрешённого Bedrock provider, а Hermes Codex arm оставить timeout/unavailable",
   "done": [
-    "Quality gate завершён: 154 теста passed, 3 skipped, Ruff, demo, diff-check и research validate зелёные; код и research records зафиксированы коммитом 4352d4f"
+    "Quality gate завершён: 154 теста passed, 3 skipped, Ruff, demo, diff-check и research validate зелёные; код и research records зафиксированы коммитом 4352d4f",
+    "Дневной план materialized: exact Luna IDs and provider split recorded; Codex OAuth and Bedrock routes are not conflated; timeboxed live, fixture and review phases defined",
+    "Bedrock readiness checked without exposing secrets: AWS CLI and AWS/BEDROCK credential environment names are absent, so Luna live arm is provider-unavailable",
+    "Frozen benchmark contract validated: valid fixture passes; cross-project data, unknown uncertainty mode, and promotion without review are rejected; live quality claims remain disabled"
   ],
   "open_questions": [
-    "Какой frozen benchmark и telemetry schema нужны для selective replay и typed uncertainty modes?"
+    "Какой frozen benchmark и telemetry schema нужны для selective replay и typed uncertainty modes?",
+    "Есть ли в рабочем окружении разрешённый AWS Bedrock route для openai.gpt-5.6-luna и openai.gpt-6-luna без раскрытия credentials?",
+    "Когда Hermes gateway будет доступен для bounded Codex probes после WinError 10061 и timeout 124?",
+    "Какая локальная fixture-проверка должна быть выполнена до открытия Luna live arm?",
+    "Какой human-reviewed provider setup и region policy разрешают Bedrock Luna live pilot?"
   ],
   "budget": {
-    "max_sessions": null,
-    "max_minutes": null,
-    "max_model_calls": null
+    "max_sessions": 8,
+    "max_minutes": 480,
+    "max_model_calls": 20
   }
 }
