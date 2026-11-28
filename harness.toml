@@ -33,6 +33,42 @@ provider = "openai-codex"
 model = "gpt-6.2-sol"
 worker_timeout = 900
 
+[profiles.hermes_luna_5]
+backend = "hermes"
+home = ".tools/hermes-home"
+executable = ".tools/hermes-env/Scripts/hermes.exe"
+# AWS credentials/region and Hermes Bedrock support are required before selecting this profile.
+provider = "bedrock"
+model = "openai.gpt-5.6-luna"
+worker_timeout = 900
+
+[profiles.hermes_luna_6]
+backend = "hermes"
+home = ".tools/hermes-home"
+executable = ".tools/hermes-env/Scripts/hermes.exe"
+# AWS credentials/region and Hermes Bedrock support are required before selecting this profile.
+provider = "bedrock"
+model = "openai.gpt-6-luna"
+worker_timeout = 900
+
+[profiles.hermes_luna_5_codex]
+backend = "hermes"
+home = ".tools/hermes-home"
+executable = ".tools/hermes-env/Scripts/hermes.exe"
+# Candidate only: use this when the authenticated Codex account catalog exposes the exact ID.
+provider = "openai-codex"
+model = "gpt-5.6-luna"
+worker_timeout = 900
+
+[profiles.hermes_luna_6_codex]
+backend = "hermes"
+home = ".tools/hermes-home"
+executable = ".tools/hermes-env/Scripts/hermes.exe"
+# Candidate only: use this when the authenticated Codex account catalog exposes the exact ID.
+provider = "openai-codex"
+model = "gpt-6-luna"
+worker_timeout = 900
+
 [profiles.codex]
 backend = "codex"
 executable = ".tools/codex/node_modules/@openai/codex-win32-x64/vendor/x86_64-pc-windows-msvc/bin/codex.exe"

@@ -36,6 +36,18 @@
       "version": "unresolved-live-version"
     },
     {
+      "id": "codex-gpt-5.6-luna",
+      "provider": "openai-codex",
+      "model": "gpt-5.6-luna",
+      "version": "unresolved-live-version"
+    },
+    {
+      "id": "codex-gpt-6-luna",
+      "provider": "openai-codex",
+      "model": "gpt-6-luna",
+      "version": "unresolved-live-version"
+    },
+    {
       "id": "bedrock-gpt-5.6-luna",
       "provider": "aws-bedrock",
       "model": "openai.gpt-5.6-luna",

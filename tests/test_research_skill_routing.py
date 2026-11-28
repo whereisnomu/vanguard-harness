@@ -59,3 +59,24 @@ def test_meta_api_is_not_a_runtime_profile():
     assert settings["default_profile"] == "lmstudio"
     assert settings["roles"]["planner"] == "lmstudio"
     assert "codex" in settings["profiles"]
+
+
+def test_luna_profiles_use_explicit_bedrock_models_without_becoming_default():
+    config = Path(__file__).resolve().parents[1] / "harness.toml"
+    settings = tomllib.loads(config.read_text(encoding="utf-8"))
+
+    assert settings["default_profile"] == "lmstudio"
+    assert settings["profiles"]["hermes_luna_5"] == {
+        "backend": "hermes",
+        "home": ".tools/hermes-home",
+        "executable": ".tools/hermes-env/Scripts/hermes.exe",
+        "provider": "bedrock",
+        "model": "openai.gpt-5.6-luna",
+        "worker_timeout": 900,
+    }
+    assert settings["profiles"]["hermes_luna_6"]["provider"] == "bedrock"
+    assert settings["profiles"]["hermes_luna_6"]["model"] == "openai.gpt-6-luna"
+    assert settings["profiles"]["hermes_luna_5_codex"]["provider"] == "openai-codex"
+    assert settings["profiles"]["hermes_luna_5_codex"]["model"] == "gpt-5.6-luna"
+    assert settings["profiles"]["hermes_luna_6_codex"]["provider"] == "openai-codex"
+    assert settings["profiles"]["hermes_luna_6_codex"]["model"] == "gpt-6-luna"

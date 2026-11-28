@@ -32,6 +32,27 @@ checks, merge и resume. В поставляемом `harness.toml` для Herme
 раздельно; при недоступном провайдере задача должна остаться диагностируемой/возобновляемой, а не
 считаться выполненной.
 
+Для GPT Luna добавлены отдельные, не являющиеся default, профили `hermes_luna_5` и
+`hermes_luna_6`. Они используют официальный Hermes provider `bedrock` и точные IDs
+`openai.gpt-5.6-luna` / `openai.gpt-6-luna`. Это только готовый маршрут конфигурации: нужны AWS
+credentials, регион, boto3/Bedrock support Hermes и IAM-доступ; отсутствие этих условий должно
+классифицироваться как `provider-unavailable`. Профиль выбирается явно после review, например:
+
+```powershell
+vanguard plan --profile hermes_luna_5 --request-file request.md --repo C:/path/to/project --out plan.json
+vanguard plan --profile hermes_luna_6 --request-file request.md --repo C:/path/to/project --out plan.json
+```
+
+Luna-профили не подменяют OpenAI Codex OAuth и не включаются автоматически. Сравнение моделей
+проводится только на frozen tasks с одинаковыми fixture/prompt hashes и раздельными outcome-классами.
+
+Если Bedrock не нужен, есть два non-Bedrock пути. Профили `hermes_luna_5_codex` и
+`hermes_luna_6_codex` пробуют те же Luna IDs через уже выполненный `openai-codex` OAuth, но
+являются candidate-only: Hermes должен увидеть эти IDs в каталоге аккаунта. Второй путь —
+`openai-api` с отдельным `OPENAI_API_KEY`, если прямой API-каталог разрешает нужные модели. Ни один
+вариант не доказывает доступность до bounded smoke-теста; при отсутствии ID результат должен быть
+`provider-unavailable`, а не fallback на другую модель.
+
 Codex просит подтвердить запуск или продолжение. Высокий либо неоценённый риск отдельно показывается
 в плане и требует явного согласия пользователя. Запуск использует установленный CLI профиль Codex;
 для использования ChatGPT Plus в Codex CLI должна быть активна авторизация **Sign in with ChatGPT**.

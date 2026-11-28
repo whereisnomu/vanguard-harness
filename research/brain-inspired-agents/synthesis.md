@@ -86,3 +86,17 @@ uncertainty, evidence presence, outcome taxonomy and the human review gate. It p
 fixture and rejects cross-project data, an unknown uncertainty mode and promotion without review.
 This contract is deployable as a test artifact; Luna live comparison remains pilot-only until a
 permitted Bedrock route is configured.
+
+Two independent model-specific reviews reached the same bounded conclusion: GPT-5.6 Luna and
+GPT-6 Luna are `unavailable` in the current environment and `pilot-only` after a permitted
+Bedrock setup. Neither review claimed live capability, latency, calibration, recovery, or cost;
+both explicitly separated fixture/controller evidence from model evidence. The notes are
+`notes/model-luna-5.6-agent.md` and `notes/model-luna-6-agent.md`.
+
+Bedrock is not a hard architectural dependency. Two candidate profiles now cover a non-Bedrock
+experiment through the existing `openai-codex` OAuth (`hermes_luna_5_codex` and
+`hermes_luna_6_codex`), but they remain catalog-gated and unverified. A direct `openai-api` route
+is also possible with a separately managed API key. Neither route may silently substitute a
+different model; readiness must be proven by a bounded smoke test. The first such smoke ended in
+`timeout` for both candidate IDs after 45 seconds, so non-Bedrock availability is still unproven
+and the result is not a semantic-quality score.

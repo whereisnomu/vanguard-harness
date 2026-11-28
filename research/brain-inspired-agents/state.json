@@ -5,20 +5,26 @@
   "question": "Какие проверенные механизмы нейробиологии, нейрофизики и нейрохимии можно безопасно перенести в архитектуру агентного harness для лучшей памяти, планирования, контроля, неопределённости, обучения и восстановления, и что из этого следует интегрировать в Vanguard?",
   "phase": "searching",
   "created_at": "2026-11-28T10:37:44.420550+00:00",
-  "updated_at": "2026-11-28T15:58:00.000000+00:00",
-  "next_action": "Просмотреть diff benchmark contract и synthesis; не открывать Luna live arm без явного разрешённого Bedrock provider, а Hermes Codex arm оставить timeout/unavailable",
+  "updated_at": "2026-11-28T13:25:00.000000+00:00",
+  "next_action": "Проверить сохранённый diff и Hermes gateway/runtime diagnostics; не повторять Luna smoke без конкретного изменения, поскольку оба Codex candidate arm дали timeout",
   "done": [
     "Quality gate завершён: 154 теста passed, 3 skipped, Ruff, demo, diff-check и research validate зелёные; код и research records зафиксированы коммитом 4352d4f",
     "Дневной план materialized: exact Luna IDs and provider split recorded; Codex OAuth and Bedrock routes are not conflated; timeboxed live, fixture and review phases defined",
     "Bedrock readiness checked without exposing secrets: AWS CLI and AWS/BEDROCK credential environment names are absent, so Luna live arm is provider-unavailable",
-    "Frozen benchmark contract validated: valid fixture passes; cross-project data, unknown uncertainty mode, and promotion without review are rejected; live quality claims remain disabled"
+    "Frozen benchmark contract validated: valid fixture passes; cross-project data, unknown uncertainty mode, and promotion without review are rejected; live quality claims remain disabled",
+    "Independent GPT-5.6 Luna and GPT-6 Luna reviews completed with the same verdict: current provider-unavailable, future Bedrock route pilot-only; no live quality claims made",
+    "Non-Bedrock candidate profiles added for existing openai-codex OAuth; direct openai-api remains a separately keyed option, with no silent model fallback",
+    "Bounded 45-second Codex smoke for gpt-5.6-luna and gpt-6-luna completed with timeout for both; no semantic quality claim made"
   ],
   "open_questions": [
     "Какой frozen benchmark и telemetry schema нужны для selective replay и typed uncertainty modes?",
     "Есть ли в рабочем окружении разрешённый AWS Bedrock route для openai.gpt-5.6-luna и openai.gpt-6-luna без раскрытия credentials?",
     "Когда Hermes gateway будет доступен для bounded Codex probes после WinError 10061 и timeout 124?",
     "Какая локальная fixture-проверка должна быть выполнена до открытия Luna live arm?",
-    "Какой human-reviewed provider setup и region policy разрешают Bedrock Luna live pilot?"
+    "Какой human-reviewed provider setup и region policy разрешают Bedrock Luna live pilot?",
+    "Какой Hermes/Boto3 dependency and region preflight should gate selecting the Luna profiles?",
+    "Does the authenticated Codex account catalog expose gpt-5.6-luna or gpt-6-luna?",
+    "What concrete Hermes gateway/runtime change is needed before repeating the Luna smoke?"
   ],
   "budget": {
     "max_sessions": 8,

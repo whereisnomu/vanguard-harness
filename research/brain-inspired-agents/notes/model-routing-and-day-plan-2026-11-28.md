@@ -45,6 +45,24 @@
    evidence completeness и human-review cost отдельно. Не строить общий score поверх разных
    provider routes.
 
+## Non-Bedrock варианты
+
+- `openai-codex` OAuth уже настроен. Профили `hermes_luna_5_codex` и
+  `hermes_luna_6_codex` добавлены как candidate-only и сработают только если текущий Codex
+  account catalog реально выдаёт эти точные IDs. Они не имеют права молча откатываться на другую
+  модель.
+- `openai-api` возможен при отдельном `OPENAI_API_KEY` и наличии Luna IDs в прямом API-каталоге;
+  ключ не добавляется в репозиторий и не настраивается автоматически.
+- Nous Portal/OpenCode могут быть отдельными Hermes providers, но их catalog/access/quota для
+  Luna в этом окружении не проверены; их нельзя считать готовым маршрутом.
+- LM Studio/local Qwen остаётся fixture/контрольной веткой и не является Luna-маршрутом.
+
+Bounded follow-up smoke 2026-11-28 через уже авторизованный `openai-codex` с таймаутом 45 секунд
+дал `timeout` для `gpt-5.6-luna` и `gpt-6-luna`. Это подтверждает, что Bedrock не является
+единственным потенциальным маршрутом конфигурационно, но текущая live availability обоих
+non-Bedrock candidate arms не доказана. Результат не является semantic-failure и не оценивает
+качество моделей.
+
 ## Конечное решение дня
 
 - `deploy`: только детерминированные контракты, telemetry и reversible checks, прошедшие fixture
