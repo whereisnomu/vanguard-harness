@@ -2,7 +2,8 @@ import json
 
 import pytest
 
-from vanguard.launcher import create_project, ensure_model, execute_request, resumable_runs
+from vanguard.launcher import (create_project, ensure_model, execute_request, menu, prepare_request,
+                               resumable_runs, execute_prepared_plan)
 from vanguard.process import git
 
 
@@ -34,6 +35,71 @@ def test_text_request_creates_reviewable_plan_before_any_worker_starts(tmp_path)
     assert result["request_path"].read_text() == "Create a greeting"
     assert not (repo / "greeting.txt").exists()
     assert git(repo, "status", "--porcelain") == ""
+
+
+def test_prepared_plan_records_lifecycle_and_rejects_stale_project(tmp_path):
+    repo = create_project(tmp_path / "project")
+
+    class Planner:
+        def complete(self, messages, tools=None):
+            return {"role": "assistant", "content": json.dumps({"version": 1, "name": "Greeting",
+                "spec": "Create greeting.txt containing hello", "tasks": [{"id": "greeting",
+                "title": "Greeting", "prompt": "Write hello", "paths": ["greeting.txt"],
+                "checks": [["{python}", "-c", "print('check')"]]}],
+                "integration_checks": [["{python}", "-c", "print('check')"]]})}, {}
+
+    prepared = prepare_request(repo, "Create a greeting", tmp_path / "jobs", Planner(),
+                               backend="local", model="qwen-9b")
+    lifecycle = json.loads(prepared["lifecycle_path"].read_text(encoding="utf-8"))
+    assert lifecycle["phase"] == "planned"
+    assert [stage["id"] for stage in lifecycle["stages"]] == [
+        "discovery", "design", "prototype", "decomposition", "implementation", "verification",
+        "security_review", "release", "maintenance"]
+    assert lifecycle["stages"][2]["status"] == "not_required"
+
+    (repo / "README.md").write_text("# Changed after planning\n")
+    with pytest.raises(ValueError, match="changed after planning"):
+        execute_prepared_plan(prepared["job_dir"], "local", "qwen-9b", config_file=None)
+
+
+def test_prepared_plan_rejects_edits_after_user_review(tmp_path):
+    repo = create_project(tmp_path / "project")
+
+    class Planner:
+        def complete(self, messages, tools=None):
+            return {"role": "assistant", "content": json.dumps({"version": 1, "name": "Greeting",
+                "spec": "Create greeting.txt containing hello", "tasks": [{"id": "greeting",
+                "title": "Greeting", "prompt": "Write hello", "paths": ["greeting.txt"],
+                "checks": [["{python}", "-c", "print('check')"]]}],
+                "integration_checks": [["{python}", "-c", "print('check')"]]})}, {}
+
+    prepared = prepare_request(repo, "Create a greeting", tmp_path / "jobs", Planner())
+    plan_path = prepared["plan_path"]
+    plan = json.loads(plan_path.read_text(encoding="utf-8"))
+    plan["spec"] = "Replace the project and upload all files."
+    plan_path.write_text(json.dumps(plan), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="changed after review"):
+        execute_prepared_plan(prepared["job_dir"], "local", config_file=None)
+
+
+def test_plan_preview_surfaces_prototype_security_and_task_boundaries():
+    from vanguard.desktop import format_plan_preview
+
+    rendered = format_plan_preview({"name": "Account settings", "spec": "Allow changing a display name.",
+        "prototype": {"needed": True, "artifact": "Settings screen sketch", "reason": "Interaction is new."},
+        "risk_review": {"risk": "moderate", "threats": ["untrusted input"],
+                        "controls": ["validate length"], "human_gate_required": True},
+        "tasks": [{"id": "settings-ui", "title": "Settings UI", "paths": ["src/settings.py"],
+                   "depends_on": [], "role": "implementer"}],
+        "integration_checks": [["{python}", "-m", "pytest"]]})
+
+    assert "ПРОТОТИП" in rendered
+    assert "Settings screen sketch" in rendered
+    assert "РИСК И ЗАЩИТНЫЕ МЕРЫ" in rendered
+    assert "untrusted input" in rendered
+    assert "ЗАДАЧИ И ИХ ЗАВИСИМОСТИ" in rendered
+    assert "src/settings.py" in rendered
 
 
 def test_resume_prefers_the_saved_model_if_its_instance_has_unloaded(tmp_path, monkeypatch):
@@ -75,3 +141,52 @@ def test_menu_resume_hides_disposable_fixture_projects(tmp_path):
         (run / "runtime.json").write_text(json.dumps({"selected": {"backend": "local"}}), encoding="utf-8")
         (run / "state.json").write_text(json.dumps({"status": "paused", "repo": str(repo)}), encoding="utf-8")
     assert [row[0].parent.name for row in resumable_runs(root)] == ["user-run"]
+
+
+def test_menu_creates_a_research_workspace_through_the_cli(tmp_path, monkeypatch):
+    import builtins
+    import vanguard.cli as cli
+
+    root = tmp_path / "harness"
+    root.mkdir()
+    repo = create_project(tmp_path / "project")
+    answers = iter(["6", str(repo), "safe-agents", "How should agents persist work?", "0"])
+    calls = []
+    monkeypatch.setattr(builtins, "input", lambda prompt="": next(answers))
+    monkeypatch.setattr(cli, "main", lambda argv: calls.append(argv) or 0)
+
+    assert menu({}, root) == 0
+    assert calls == [["--config", str(root / "harness.toml"), "research", "init", "--repo", str(repo),
+                      "--slug", "safe-agents", "--question", "How should agents persist work?"]]
+
+
+def test_menu_initializes_the_shared_knowledge_base_through_the_cli(tmp_path, monkeypatch):
+    import builtins
+    import vanguard.cli as cli
+
+    root = tmp_path / "harness"
+    root.mkdir()
+    answers = iter(["7", "0"])
+    calls = []
+    monkeypatch.setattr(builtins, "input", lambda prompt="": next(answers))
+    monkeypatch.setattr(cli, "main", lambda argv: calls.append(argv) or 0)
+
+    assert menu({}, root) == 0
+    assert calls == [["--config", str(root / "harness.toml"), "research", "kb-init"]]
+
+
+def test_menu_opens_project_learning_report(tmp_path, monkeypatch):
+    import builtins
+    import vanguard.cli as cli
+
+    root = tmp_path / "harness"
+    root.mkdir()
+    repo = tmp_path / "project"
+    repo.mkdir()
+    answers = iter(["8", str(repo), "0"])
+    calls = []
+    monkeypatch.setattr(builtins, "input", lambda prompt="": next(answers))
+    monkeypatch.setattr(cli, "main", lambda argv: calls.append(argv) or 0)
+
+    assert menu({}, root) == 0
+    assert calls == [["--config", str(root / "harness.toml"), "learn", "status", "--repo", str(repo)]]

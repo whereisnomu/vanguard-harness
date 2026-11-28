@@ -1,0 +1,373 @@
+"""Local stdio MCP adapter for client-agnostic Vanguard workflows."""
+
+import asyncio
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+import tomllib
+from datetime import datetime, timezone
+from pathlib import Path
+
+from mcp.server.fastmcp import FastMCP
+from mcp.types import ToolAnnotations
+
+from .cli import ROOT, planner_for, usage_report as build_usage_report
+from .launcher import codex_account_status, prepare_request
+from .process import git
+from .research import init_workspace, status as research_status, validate_workspace
+from .runner import save_json
+
+JOB_ID_RE = re.compile(r"^[a-f0-9]{12}$")
+READ_ONLY = ToolAnnotations(read_only_hint=True, destructive_hint=False, open_world_hint=False)
+WRITES = ToolAnnotations(read_only_hint=False, destructive_hint=False, idempotent_hint=False,
+                         open_world_hint=False)
+
+
+class VanguardMCPService:
+    """Bounded operations over the installed Harness and caller-selected Git projects."""
+
+    def __init__(self, root=ROOT, config_file=None, popen_factory=None):
+        self.root = Path(root).expanduser().resolve()
+        self.config_file = Path(config_file).resolve() if config_file else self.root / "harness.toml"
+        self.cfg = tomllib.loads(self.config_file.read_text(encoding="utf-8"))
+        self.popen_factory = popen_factory or subprocess.Popen
+
+    def project_status(self, repo_path):
+        repo = _git_root(repo_path)
+        head = git(repo, "rev-parse", "HEAD")
+        branch = git(repo, "branch", "--show-current")
+        changes = git(repo, "status", "--porcelain=v1").splitlines()
+        return {"repo": str(repo), "branch": branch or "(detached)", "head": head,
+                "clean": not changes, "uncommitted_entries": len(changes)}
+
+    def list_tasks(self, repo_path, limit=20):
+        repo = _git_root(repo_path)
+        if not 1 <= limit <= 50:
+            raise ValueError("limit must be between 1 and 50")
+        rows = []
+        jobs_root = self.root / ".vanguard" / "jobs"
+        if not jobs_root.is_dir():
+            return {"repo": str(repo), "tasks": []}
+        jobs = sorted(jobs_root.glob("*/lifecycle.json"), key=lambda path: path.stat().st_mtime, reverse=True)
+        for manifest in jobs:
+            lifecycle = _read_json(manifest)
+            try:
+                task_repo = Path(lifecycle.get("repo", "")).resolve()
+            except (OSError, ValueError):
+                continue
+            if task_repo != repo:
+                continue
+            rows.append(self.task_status(manifest.parent.name))
+            if len(rows) >= limit:
+                break
+        return {"repo": str(repo), "tasks": rows}
+
+    def prepare_task(self, repo_path, request, profile="codex"):
+        repo = _git_root(repo_path)
+        if not isinstance(request, str) or not request.strip() or len(request) > 12_000:
+            raise ValueError("request must contain 1..12000 characters")
+        if profile not in self.cfg.get("profiles", {}):
+            raise ValueError(f"Unknown agent profile: {profile}")
+        if profile == "codex":
+            codex_account_status(self.cfg, self.root, require_chatgpt=True)
+        selected = dict(self.cfg["profiles"][profile])
+        planner = planner_for(selected, self.cfg, self.root, repo)
+        prepared = prepare_request(repo, request, self.root / ".vanguard" / "jobs", planner,
+                                  backend=profile, model=selected.get("model"))
+        return {"task_id": prepared["job_dir"].name, "status": "planned",
+                "repo": str(repo), "profile": profile,
+                "plan": _plan_summary(prepared["plan"]),
+                "plan_path": str(prepared["plan_path"]),
+                "lifecycle_path": str(prepared["lifecycle_path"]),
+                "next": "Review the spec, task scopes and risk. Then call vanguard_run_task with this task_id."}
+
+    def run_task(self, task_id, approved=False):
+        job = job_directory(self.root, task_id)
+        plan_path = job / "plan.json"
+        lifecycle_path = job / "lifecycle.json"
+        plan_bytes = plan_path.read_bytes()
+        lifecycle = _read_json(lifecycle_path)
+        if hashlib.sha256(plan_bytes).hexdigest() != lifecycle.get("plan_sha256"):
+            raise ValueError("Saved plan changed after review. Prepare a fresh task.")
+        plan = json.loads(plan_bytes.decode("utf-8-sig"))
+        risk = plan.get("risk_review") or {"risk": "unassessed", "human_gate_required": True}
+        if requires_user_approval(plan) and not approved:
+            return {"task_id": task_id, "status": "approval_required", "risk_review": risk,
+                    "plan": _plan_summary(plan),
+                    "next": "Show this plan and ask the user before calling vanguard_run_task with approved=true."}
+        phase = lifecycle.get("phase")
+        if phase not in ("planned",):
+            current = self.task_status(task_id)
+            if current["status"] == "running":
+                return {"task_id": task_id, "status": "running", "run_dir": current.get("run_dir")}
+            if current["status"] in ("paused", "failed", "interrupted"):
+                return {"task_id": task_id, "status": current["status"],
+                        "next": "Use vanguard_resume_task to continue the saved run."}
+            raise ValueError(f"Task cannot start from lifecycle phase {phase!r}")
+        repo = _git_root(lifecycle["repo"])
+        if git(repo, "rev-parse", "HEAD") != lifecycle.get("base_head") or git(repo, "status", "--porcelain"):
+            raise ValueError("Project changed after planning. Save/commit the changes and prepare a new task.")
+        return self._launch(task_id, ["worker-run", str(job)], mode="run")
+
+    def task_status(self, task_id):
+        job = job_directory(self.root, task_id)
+        lifecycle = _read_json(job / "lifecycle.json")
+        run_dir = self.root / ".vanguard" / "runs" / task_id
+        state_path = run_dir / "state.json"
+        state = _read_json(state_path) if state_path.is_file() else {}
+        status = state.get("status", lifecycle.get("phase", "unknown"))
+        if status == "running" and not _pid_is_running(job / "worker.json"):
+            status = "interrupted"
+        return {"task_id": task_id, "status": status,
+                "repo": lifecycle.get("repo"), "profile": lifecycle.get("backend"),
+                "run_dir": str(run_dir.resolve()) if run_dir.exists() else None,
+                "tasks": {key: value.get("status", "unknown")
+                          for key, value in state.get("tasks", {}).items()},
+                "integration_path": state.get("integration_path"),
+                "plan_path": str((job / "plan.json").resolve())}
+
+    def usage_report(self, repo_path, task_id):
+        repo = _git_root(repo_path)
+        job = job_directory(self.root, task_id)
+        lifecycle = _read_json(job / "lifecycle.json")
+        try:
+            task_repo = Path(lifecycle.get("repo", "")).resolve()
+        except (OSError, ValueError):
+            raise ValueError("Vanguard task has an invalid project path.") from None
+        if task_repo != repo:
+            raise ValueError("Vanguard task belongs to another Git project.")
+        run_dir = (self.root / ".vanguard" / "runs" / task_id).resolve()
+        runs_root = (self.root / ".vanguard" / "runs").resolve()
+        if not run_dir.is_relative_to(runs_root) or not (run_dir / "state.json").is_file():
+            raise FileNotFoundError(f"Vanguard run not found for task: {task_id}")
+        state = _read_json(run_dir / "state.json")
+        try:
+            run_repo = Path(state.get("repo", "")).resolve()
+        except (OSError, ValueError):
+            raise ValueError("Vanguard run has an invalid project path.") from None
+        if run_repo != repo:
+            raise ValueError("Vanguard run belongs to another Git project.")
+        report = build_usage_report(run_dir)
+        return {"repo": str(repo), "task_id": task_id, **report}
+
+    def resume_task(self, task_id, retry_failed=False, approved=False):
+        job = job_directory(self.root, task_id)
+        lifecycle = _read_json(job / "lifecycle.json")
+        plan_bytes = (job / "plan.json").read_bytes()
+        if hashlib.sha256(plan_bytes).hexdigest() != lifecycle.get("plan_sha256"):
+            raise ValueError("Saved plan changed after review. Prepare a fresh task.")
+        plan = json.loads(plan_bytes.decode("utf-8-sig"))
+        if requires_user_approval(plan) and not approved:
+            return {"task_id": task_id, "status": "approval_required",
+                    "risk_review": plan.get("risk_review"),
+                    "next": "Ask the user before resuming this high-risk or unassessed plan."}
+        run_dir = self.root / ".vanguard" / "runs" / task_id
+        state_path = run_dir / "state.json"
+        if not state_path.is_file():
+            return self.run_task(task_id, approved=approved)
+        state = _read_json(state_path)
+        status = state.get("status")
+        if status == "running":
+            current = self.task_status(task_id)
+            if current["status"] == "running":
+                return current
+        if status not in ("paused", "failed", "interrupted", "blocked"):
+            raise ValueError(f"Run cannot resume from status {status!r}")
+        args = ["resume", str(run_dir)]
+        if retry_failed:
+            args.append("--retry-failed")
+        return self._launch(task_id, args, mode="resume")
+
+    def research_init(self, repo_path, slug, question):
+        repo = _git_root(repo_path)
+        workspace = init_workspace(repo, slug, question)
+        return {"repo": str(repo), "slug": slug, "workspace": str(workspace),
+                "status": "chartered", "question": question.strip(),
+                "next": "Use the vanguard-research skill to scope the question, collect sources and save checkpoints."}
+
+    def research_status(self, repo_path, slug):
+        workspace = _research_workspace(repo_path, slug)
+        return research_status(workspace)
+
+    def research_validate(self, repo_path, slug):
+        workspace = _research_workspace(repo_path, slug)
+        return validate_workspace(workspace)
+
+    def _launch(self, task_id, command, *, mode):
+        job = job_directory(self.root, task_id)
+        cli_python = Path(sys.executable).resolve()
+        argv = [str(cli_python), "-m", "vanguard.cli", "--config", str(self.config_file), *command]
+        output_path = job / "worker.log"
+        environment = dict(os.environ, PYTHONUTF8="1", PYTHONIOENCODING="utf-8")
+        creationflags = 0
+        options = {"cwd": str(self.root), "env": environment, "stdin": subprocess.DEVNULL,
+                   "shell": False, "close_fds": True}
+        if os.name == "nt":
+            creationflags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
+            options["creationflags"] = creationflags
+        else:
+            options["start_new_session"] = True
+        with output_path.open("ab") as output:
+            options["stdout"] = output
+            options["stderr"] = subprocess.STDOUT
+            process = self.popen_factory(argv, **options)
+        now = datetime.now(timezone.utc).isoformat()
+        save_json(job / "worker.json", {"pid": process.pid, "mode": mode, "started_at": now,
+                                         "log": str(output_path.resolve())})
+        lifecycle_path = job / "lifecycle.json"
+        lifecycle = _read_json(lifecycle_path)
+        lifecycle["phase"] = "running"
+        lifecycle["updated_at"] = now
+        save_json(lifecycle_path, lifecycle)
+        return {"task_id": task_id, "status": "running", "worker_pid": process.pid,
+                "run_dir": str((self.root / ".vanguard" / "runs" / task_id).resolve()),
+                "next": "Poll vanguard_task_status for a compact checkpoint; full evidence stays on disk."}
+
+
+def job_directory(root, task_id):
+    if not isinstance(task_id, str) or not JOB_ID_RE.fullmatch(task_id):
+        raise ValueError("Invalid task ID; pass the 12-character Vanguard task ID returned by prepare_task.")
+    root = Path(root).expanduser().resolve()
+    job = (root / ".vanguard" / "jobs" / task_id).resolve()
+    jobs_root = (root / ".vanguard" / "jobs").resolve()
+    if not job.is_relative_to(jobs_root) or not (job / "lifecycle.json").is_file():
+        raise FileNotFoundError(f"Vanguard task not found: {task_id}")
+    return job
+
+
+def requires_user_approval(plan):
+    risk = plan.get("risk_review") if isinstance(plan, dict) else None
+    if not isinstance(risk, dict):
+        return True
+    return risk.get("risk") in ("high", "unassessed") or risk.get("human_gate_required") is not False
+
+
+def create_server(service=None):
+    service = service or VanguardMCPService()
+    server = FastMCP("Vanguard Harness",
+                     instructions="Use Vanguard for durable, multi-step research and software work. "
+                     "Pass the active Git project root and keep the task ID for status or resume.")
+
+    @server.tool(annotations=READ_ONLY)
+    async def vanguard_project_status(repo_path: str) -> str:
+        """Read the selected Git project's branch, HEAD and working-tree cleanliness."""
+        return await _async_json_result(service.project_status, repo_path)
+
+    @server.tool(annotations=READ_ONLY)
+    async def vanguard_list_tasks(repo_path: str, limit: int = 20) -> str:
+        """List recent saved Vanguard tasks for one Git project."""
+        return await _async_json_result(service.list_tasks, repo_path, limit)
+
+    @server.tool(annotations=WRITES)
+    async def vanguard_prepare_task(repo_path: str, request: str, profile: str = "codex") -> str:
+        """Inspect a Git project and persist a validated spec, task DAG, risk review and lifecycle."""
+        return await _async_json_result(service.prepare_task, repo_path, request, profile)
+
+    @server.tool(annotations=WRITES)
+    async def vanguard_run_task(task_id: str, approved: bool = False) -> str:
+        """Run a saved plan as a detached job; high-risk plans need explicit user approval first."""
+        return await _async_json_result(service.run_task, task_id, approved)
+
+    @server.tool(annotations=READ_ONLY)
+    async def vanguard_task_status(task_id: str) -> str:
+        """Read a compact task/checkpoint summary without loading the full run log."""
+        return await _async_json_result(service.task_status, task_id)
+
+    @server.tool(annotations=READ_ONLY)
+    async def vanguard_usage_report(repo_path: str, task_id: str) -> str:
+        """Read saved usage counters for one project run; Codex counters are not a subscription meter."""
+        return await _async_json_result(service.usage_report, repo_path, task_id)
+
+    @server.tool(annotations=WRITES)
+    async def vanguard_resume_task(task_id: str, retry_failed: bool = False, approved: bool = False) -> str:
+        """Resume a saved task from its last durable checkpoint."""
+        return await _async_json_result(service.resume_task, task_id, retry_failed, approved)
+
+    @server.tool(annotations=WRITES)
+    async def vanguard_research_init(repo_path: str, slug: str, question: str) -> str:
+        """Create a project-local research workspace with charter, protocol and durable state."""
+        return await _async_json_result(service.research_init, repo_path, slug, question)
+
+    @server.tool(annotations=READ_ONLY)
+    async def vanguard_research_status(repo_path: str, slug: str) -> str:
+        """Read the checkpoint for one research workspace."""
+        return await _async_json_result(service.research_status, repo_path, slug)
+
+    @server.tool(annotations=READ_ONLY)
+    async def vanguard_research_validate(repo_path: str, slug: str) -> str:
+        """Validate source and claim provenance in one project-local research workspace."""
+        return await _async_json_result(service.research_validate, repo_path, slug)
+
+    return server
+
+
+def _json_result(function, *args):
+    try:
+        return json.dumps(function(*args), ensure_ascii=False, indent=2, default=str)
+    except Exception as error:
+        return json.dumps({"error": type(error).__name__, "message": str(error)},
+                          ensure_ascii=False, indent=2)
+
+
+async def _async_json_result(function, *args):
+    """Run filesystem, Git, CLI and planning work off the MCP event loop."""
+    return await asyncio.to_thread(_json_result, function, *args)
+
+
+def _git_root(repo_path):
+    repo = Path(repo_path).expanduser().resolve()
+    if not repo.is_dir():
+        raise ValueError(f"Git project directory does not exist: {repo}")
+    top = Path(git(repo, "rev-parse", "--show-toplevel")).resolve()
+    if not top.is_dir():
+        raise ValueError(f"Could not resolve Git project root: {repo}")
+    return top
+
+
+def _research_workspace(repo_path, slug):
+    repo = _git_root(repo_path)
+    if not isinstance(slug, str) or not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+){0,7}", slug):
+        raise ValueError("Research slug must be lowercase words separated by single hyphens.")
+    workspace = (repo / "research" / slug).resolve()
+    if not workspace.is_relative_to(repo / "research") or not workspace.is_dir():
+        raise FileNotFoundError(f"Research workspace not found: {slug}")
+    state = _read_json(workspace / "state.json")
+    if Path(state.get("repo", "")).resolve() != repo:
+        raise ValueError("Research workspace belongs to another Git project.")
+    return workspace
+
+
+def _read_json(path):
+    return json.loads(Path(path).read_text(encoding="utf-8-sig"))
+
+
+def _plan_summary(plan):
+    return {"name": plan.get("name", ""), "spec": plan.get("spec", "")[:8_000],
+            "prototype": plan.get("prototype"), "risk_review": plan.get("risk_review"),
+            "tasks": [{"id": task["id"], "title": task["title"], "role": task.get("role", "implementer"),
+                       "depends_on": task.get("depends_on", []), "paths": task["paths"],
+                       "checks": len(task["checks"])} for task in plan.get("tasks", [])]}
+
+
+def _pid_is_running(path):
+    if not Path(path).is_file():
+        return False
+    try:
+        pid = _read_json(path).get("pid")
+        if not isinstance(pid, int) or pid <= 0:
+            return False
+        os.kill(pid, 0)
+        return True
+    except (OSError, ValueError, TypeError, KeyError):
+        return False
+
+
+def main():
+    create_server().run()
+
+
+if __name__ == "__main__":
+    main()

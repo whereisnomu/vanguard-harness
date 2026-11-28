@@ -1,0 +1,208 @@
+import asyncio
+import hashlib
+import json
+import sys
+
+import pytest
+from mcp import ClientSession, StdioServerParameters
+from mcp.client.stdio import stdio_client
+
+from vanguard.mcp_server import VanguardMCPService, create_server, job_directory, requires_user_approval
+from vanguard.launcher import create_project
+from vanguard.process import git
+
+
+def test_high_and_unassessed_plans_require_user_approval():
+    assert requires_user_approval({})
+    assert requires_user_approval({"risk_review": {"risk": "unassessed", "human_gate_required": False}})
+    assert requires_user_approval({"risk_review": {"risk": "high", "human_gate_required": True}})
+
+
+def test_moderate_plan_without_human_gate_can_run_from_explicit_user_request():
+    plan = {"risk_review": {"risk": "moderate", "human_gate_required": False}}
+    assert not requires_user_approval(plan)
+
+
+def test_job_lookup_accepts_only_existing_ids_below_the_vanguard_root(tmp_path):
+    jobs = tmp_path / ".vanguard" / "jobs"
+    job = jobs / "a1b2c3d4e5f6"
+    job.mkdir(parents=True)
+    (job / "lifecycle.json").write_text("{}", encoding="utf-8")
+
+    assert job_directory(tmp_path, "a1b2c3d4e5f6") == job.resolve()
+    with pytest.raises(ValueError, match="task ID"):
+        job_directory(tmp_path, "../secrets")
+    with pytest.raises(ValueError, match="task ID"):
+        job_directory(tmp_path, "../../a1b2c3d4e5f6")
+
+
+def test_mcp_catalog_exposes_client_agnostic_task_and_research_tools():
+    server = create_server(VanguardMCPService(root="."))
+    catalog = asyncio.run(server.list_tools())
+
+    names = {tool.name for tool in catalog}
+    assert names == {
+        "vanguard_project_status",
+        "vanguard_list_tasks",
+        "vanguard_prepare_task",
+        "vanguard_run_task",
+        "vanguard_task_status",
+        "vanguard_resume_task",
+        "vanguard_research_init",
+        "vanguard_research_status",
+        "vanguard_research_validate",
+        "vanguard_usage_report",
+    }
+
+
+def test_stdio_server_executes_git_tools_without_blocking_its_transport(tmp_path):
+    repo = create_project(tmp_path / "project")
+
+    async def status():
+        parameters = StdioServerParameters(command=sys.executable, args=["-m", "vanguard.mcp_server"],
+                                           cwd=str(tmp_path))
+        async with stdio_client(parameters) as (reader, writer):
+            async with ClientSession(reader, writer) as session:
+                await session.initialize()
+                result = await session.list_tools()
+                assert "vanguard_project_status" in {tool.name for tool in result.tools}
+                assert "vanguard_usage_report" in {tool.name for tool in result.tools}
+                response = await asyncio.wait_for(
+                    session.call_tool("vanguard_project_status", {"repo_path": str(repo)}), timeout=5,
+                )
+                return json.loads(response.content[0].text)
+
+    result = asyncio.run(status())
+
+    assert result["repo"] == str(repo.resolve())
+    assert result["branch"] == "main"
+    assert result["clean"] is True
+
+
+def test_risky_saved_plan_does_not_start_until_approved(tmp_path):
+    calls = []
+
+    class FakeProcess:
+        pid = 1234
+
+    def spawn(argv, **options):
+        calls.append((argv, options))
+        return FakeProcess()
+
+    service, job = _saved_job(tmp_path, risk="high", spawn=spawn)
+
+    result = service.run_task(job.name)
+
+    assert result["status"] == "approval_required"
+    assert result["task_id"] == job.name
+    assert calls == []
+
+
+def test_approved_plan_starts_a_detached_argv_worker_and_persists_pid(tmp_path):
+    calls = []
+
+    class FakeProcess:
+        pid = 4321
+
+    def spawn(argv, **options):
+        calls.append((argv, options))
+        return FakeProcess()
+
+    service, job = _saved_job(tmp_path, risk="high", spawn=spawn)
+
+    result = service.run_task(job.name, approved=True)
+
+    assert result["status"] == "running"
+    assert result["task_id"] == job.name
+    argv, options = calls[0]
+    assert argv[0].endswith("python.exe")
+    assert "-m" in argv and "vanguard.cli" in argv and "worker-run" in argv
+    assert options["shell"] is False
+    assert options["stdin"] is not None
+    assert (job / "worker.json").is_file()
+    assert json.loads((job / "worker.json").read_text(encoding="utf-8"))["pid"] == 4321
+
+
+def test_task_status_prefers_durable_run_state_over_stale_lifecycle_phase(tmp_path):
+    service, job = _saved_job(tmp_path, risk="low")
+    run_dir = tmp_path / ".vanguard" / "runs" / job.name
+    run_dir.mkdir(parents=True)
+    (run_dir / "state.json").write_text(json.dumps({
+        "status": "paused",
+        "tasks": {"spec": {"status": "complete"}, "tests": {"status": "paused"}},
+    }), encoding="utf-8")
+
+    result = service.task_status(job.name)
+
+    assert result["status"] == "paused"
+    assert result["tasks"] == {"spec": "complete", "tests": "paused"}
+    assert result["run_dir"] == str(run_dir.resolve())
+
+
+def test_usage_report_is_read_only_and_scoped_to_the_task_project(tmp_path):
+    service, job = _saved_job(tmp_path, risk="low")
+    repo = tmp_path / "project"
+    run_dir = tmp_path / ".vanguard" / "runs" / job.name
+    evidence = run_dir / "evidence"
+    evidence.mkdir(parents=True)
+    (run_dir / "state.json").write_text(json.dumps({
+        "status": "complete",
+        "repo": str(repo.resolve()),
+        "tasks": {"implementation": {"status": "merged", "worker": {"backend": "codex"}}},
+    }), encoding="utf-8")
+    usage = {"input_tokens": 90, "cached_input_tokens": 40, "output_tokens": 7,
+             "reasoning_output_tokens": 2}
+    event = {"type": "turn.completed", "usage": usage}
+    (evidence / "codex-implementation-1.json").write_text(
+        json.dumps({"code": 0, "output": json.dumps(event) + "\n"}), encoding="utf-8")
+
+    report = service.usage_report(str(repo), job.name)
+
+    assert report["status"] == "complete"
+    assert report["codex_cli_usage"]["total_tokens"] == 97
+    assert report["tasks"]["implementation"]["codex_cli_usage"]["cached_input_tokens"] == 40
+
+    from vanguard.launcher import create_project
+    other_repo = create_project(tmp_path / "other-project")
+    with pytest.raises(ValueError, match="another Git project"):
+        service.usage_report(str(other_repo), job.name)
+
+
+def test_resume_refuses_a_plan_changed_after_approval(tmp_path):
+    service, job = _saved_job(tmp_path, risk="low")
+    run_dir = tmp_path / ".vanguard" / "runs" / job.name
+    run_dir.mkdir(parents=True)
+    (run_dir / "state.json").write_text(json.dumps({"status": "paused", "tasks": {}}), encoding="utf-8")
+    (job / "plan.json").write_text('{"name":"changed","risk_review":{"risk":"low",'
+                                   '"human_gate_required":false}}', encoding="utf-8")
+
+    with pytest.raises(ValueError, match="changed after review"):
+        service.resume_task(job.name)
+
+
+def _saved_job(root, *, risk, spawn=None):
+    root.mkdir(parents=True, exist_ok=True)
+    (root / "harness.toml").write_text('[profiles.codex]\nbackend = "codex"\n', encoding="utf-8")
+    repo = root / "project"
+    repo.mkdir()
+    (repo / "README.md").write_text("# Fixture\n", encoding="utf-8")
+    git(repo, "init", "-b", "main")
+    git(repo, "add", "README.md")
+    git(repo, "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-m", "init")
+    jobs = root / ".vanguard" / "jobs"
+    job = jobs / "a1b2c3d4e5f6"
+    job.mkdir(parents=True)
+    plan = {"name": "Example", "risk_review": {
+        "risk": risk, "human_gate_required": risk in {"high", "unassessed"},
+    }}
+    plan_bytes = (json.dumps(plan) + "\n").encode()
+    (job / "plan.json").write_bytes(plan_bytes)
+    (job / "lifecycle.json").write_text(json.dumps({
+        "job_id": job.name,
+        "repo": str(repo.resolve()),
+        "plan_sha256": hashlib.sha256(plan_bytes).hexdigest(),
+        "base_head": git(repo, "rev-parse", "HEAD"),
+        "backend": "codex",
+        "phase": "planned",
+    }), encoding="utf-8")
+    return VanguardMCPService(root=root, popen_factory=spawn), job

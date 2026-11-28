@@ -36,6 +36,24 @@
       "project": "honcho-sdk",
       "package": "honcho-ai",
       "version": "2.9.0"
+    },
+    {
+      "project": "cli-anything",
+      "repository": "https://github.com/HKUDS/CLI-Anything",
+      "commit": "34f519533bc175d2fe287ab8316b0dd99bb9cc43",
+      "skill": ".agents/skills/cli-anything",
+      "license": "Apache-2.0"
+    },
+    {
+      "project": "cli-anything-hub",
+      "package": "cli-anything-hub",
+      "version": "0.4.1",
+      "license": "MIT",
+      "pypi_publish_commit": "b04a4ebe26fd354334c186d572d817550c045eba",
+      "wheel_sha256": "95c46b6121c4b784fdf71f5524003b0fa063291397d6b2614995215138b2534b",
+      "lock": "integrations/cli-anything/uv.lock",
+      "project_environment": ".vanguard/tools/cli-anything",
+      "analytics_disabled": true
     }
   ]
 }

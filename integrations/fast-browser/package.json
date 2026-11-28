@@ -1,0 +1,7 @@
+{
+  "name": "vanguard-fast-browser",
+  "version": "0.1.0",
+  "private": true,
+  "engines": { "node": ">=20" },
+  "dependencies": { "playwright-core": "1.65.1" }
+}

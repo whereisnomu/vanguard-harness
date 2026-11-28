@@ -1,4 +1,6 @@
 import json
+import os
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -29,6 +31,122 @@ def test_codex_planner_uses_cli_last_message_without_an_api_key(tmp_path, monkey
     assert "--ephemeral" in seen["argv"] and "--ignore-user-config" in seen["argv"]
     assert "OPENAI_API_KEY" not in seen["prompt"]
     assert "--model" in seen["argv"] and "gpt-6.2-sol" in seen["argv"]
+    assert not any("mcp_servers." in arg for arg in seen["argv"])
+
+
+def test_codex_worker_registers_browser_only_for_opted_in_task(tmp_path, monkeypatch):
+    import vanguard.agents as agents
+
+    install = tmp_path / "Vanguard's installation"
+    skills = install / ".agents" / "skills"
+    skill = skills / "vanguard-fast-browser"
+    skill.mkdir(parents=True)
+    (skill / "SKILL.md").write_text("Use browser_batch", encoding="utf-8")
+    server = install / "integrations" / "fast-browser" / "server.cjs"
+    dependency = server.parent / "node_modules" / "playwright-core" / "package.json"
+    dependency.parent.mkdir(parents=True)
+    dependency.touch()
+    server.touch()
+    node = str(install / 'Node "quoted" path' / "node")
+    monkeypatch.setattr("shutil.which", lambda _: node)
+    codex_home = tmp_path / "Codex home"
+    codex_home.mkdir()
+    config = codex_home / "config.toml"
+    config.write_text('model = "existing"\n', encoding="utf-8")
+    monkeypatch.setenv("CODEX_HOME", str(codex_home))
+    calls = []
+
+    def fake_run(argv, cwd, timeout, env=None, input_text=None):
+        calls.append((argv, env))
+        return {"code": 0, "output": "", "seconds": 0}
+
+    monkeypatch.setattr(agents, "run", fake_run)
+    run_dir = tmp_path / "run"
+    (run_dir / "evidence").mkdir(parents=True)
+    project = tmp_path / "target project"
+    project.mkdir()
+    context = {"run_dir": run_dir, "spec": "Local QA", "skills_root": str(skills)}
+    task = {"id": "qa", "prompt": "Inspect localhost UI", "paths": [], "checks": []}
+    worker = agents.CodexWorker("codex.exe", windows_sandbox="mxc")
+    worker(task, project, context)
+    worker(dict(task, skills=["vanguard-fast-browser"]), project, context)
+
+    ordinary, ordinary_env = calls[0]
+    opted_in, opted_in_env = calls[1]
+    expected = ["codex.exe", "exec", "--ignore-user-config", "--ephemeral",
+                "--sandbox", "workspace-write", "-c", 'approval_policy="never"', "--json"]
+    if os.name == "nt":
+        expected += ["-c", 'windows.sandbox="mxc"']
+    assert ordinary == expected + ["-"]
+    assert opted_in[:len(expected)] == expected
+    assert opted_in[-1] == "-"
+    overrides = opted_in[len(expected):-1]
+    assert overrides[::2] == ["-c", "-c", "-c"]
+    assert tomllib.loads("\n".join(overrides[1::2])) == {
+        "mcp_servers": {"vanguard_fast_browser": {
+            "command": node,
+            "args": [str(server)],
+            "tools": {"browser_batch": {"approval_mode": "approve"}},
+        }}
+    }
+    assert ordinary_env is opted_in_env is None
+    assert config.read_text(encoding="utf-8") == 'model = "existing"\n'
+    assert list(codex_home.iterdir()) == [config]
+
+    dependency.unlink()
+    with pytest.raises(ValueError, match="python tools/fast-browser-setup.py setup"):
+        worker(dict(task, skills=["vanguard-fast-browser"]), project, context)
+    assert len(calls) == 2
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows sandbox option is platform-specific")
+def test_codex_planner_applies_configured_windows_sandbox(tmp_path, monkeypatch):
+    import vanguard.agents as agents
+
+    seen = {}
+    def fake_run(argv, cwd, timeout, input_text=None):
+        seen["argv"] = argv
+        output = Path(argv[argv.index("--output-last-message") + 1])
+        output.write_text('{"name":"x"}', encoding="utf-8")
+        return {"code": 0, "output": "", "seconds": 1.0}
+
+    monkeypatch.setattr(agents, "run", fake_run)
+    client = CodexClient("codex.exe", tmp_path, windows_sandbox="mxc")
+    client.complete([{"role": "user", "content": "Return JSON"}])
+    index = seen["argv"].index('windows.sandbox="mxc"')
+    assert seen["argv"][index - 1] == "-c"
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows sandbox option is platform-specific")
+def test_codex_worker_applies_configured_windows_sandbox(tmp_path, monkeypatch):
+    import vanguard.agents as agents
+
+    seen = {}
+    def fake_run(argv, cwd, timeout, env=None, input_text=None):
+        seen["argv"] = argv
+        seen["prompt"] = input_text
+        return {"code": 0, "output": "done", "seconds": 1.0}
+
+    monkeypatch.setattr(agents, "run", fake_run)
+    run_dir = tmp_path / "run"
+    (run_dir / "evidence").mkdir(parents=True)
+    worker = agents.CodexWorker("codex.exe", windows_sandbox="mxc")
+    worker({"id": "slice", "role": "implementer", "prompt": "Do one thing", "paths": [], "checks": []},
+           tmp_path, {"run_dir": run_dir, "attempt": 1, "spec": "A small spec"})
+    index = seen["argv"].index('windows.sandbox="mxc"')
+    assert seen["argv"][index - 1] == "-c"
+    assert "git diff --check" in seen["prompt"]
+
+
+def test_codex_profile_passes_windows_sandbox_to_planner_and_worker(tmp_path, monkeypatch):
+    import vanguard.cli as cli
+
+    monkeypatch.setattr(cli.shutil, "which", lambda _: "codex.exe")
+    selected = {"backend": "codex", "executable": "codex.exe", "windows_sandbox": "mxc"}
+    planner = cli.planner_for(selected, {}, tmp_path, tmp_path)
+    worker = cli.worker_for(selected, {}, tmp_path)
+    assert planner.windows_sandbox == "mxc"
+    assert worker.windows_sandbox == "mxc"
 
 
 def test_codex_profile_rejects_non_chatgpt_auth_for_plus_mode(tmp_path, monkeypatch):

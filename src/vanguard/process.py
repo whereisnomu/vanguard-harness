@@ -9,9 +9,20 @@ import time
 from pathlib import Path
 
 
-def run(argv, cwd, timeout=120, env=None, input_text=None):
-    argv = [sys.executable if a == "{python}" else a for a in argv]
-    variables = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", PYTHONUTF8="1", PYTHONIOENCODING="utf-8")
+def python_executable():
+    """Use the console-capable interpreter when the desktop UI itself runs under pythonw."""
+    return os.environ.get("VANGUARD_PYTHON", sys.executable)
+
+
+def run(argv, cwd, timeout=120, env=None, input_text=None, inherit_env=True):
+    argv = [python_executable() if a == "{python}" else a for a in argv]
+    if inherit_env:
+        variables = dict(os.environ)
+    else:
+        allowed = {"PATH", "SYSTEMROOT", "WINDIR", "COMSPEC", "PATHEXT", "TEMP", "TMP", "TMPDIR",
+                   "USERPROFILE", "HOME", "APPDATA", "LOCALAPPDATA", "SYSTEMDRIVE", "HOMEDRIVE", "HOMEPATH"}
+        variables = {key: value for key, value in os.environ.items() if key.upper() in allowed}
+    variables.update(PYTHONDONTWRITEBYTECODE="1", PYTHONUTF8="1", PYTHONIOENCODING="utf-8")
     variables.update(env or {})
     started = time.monotonic()
     # A file prevents deadlock and unbounded RAM from noisy check commands.
@@ -46,7 +57,15 @@ def run(argv, cwd, timeout=120, env=None, input_text=None):
 
 
 def git(repo, *args):
-    result = run(["git", "-c", "core.quotePath=false", *args], Path(repo), timeout=120)
-    if result["code"]:
-        raise RuntimeError(f"git {' '.join(args[:3])}: {result['output']}")
-    return result["output"].strip()
+    try:
+        result = subprocess.run(["git", "-c", "core.quotePath=false", *args], cwd=Path(repo),
+                                stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                                encoding="utf-8", errors="replace",
+                                timeout=120, check=False)
+    except subprocess.TimeoutExpired as error:
+        output = "\n".join(part for part in (error.stdout, error.stderr) if part)
+        raise RuntimeError(f"git {' '.join(args[:3])} timed out: {output}") from None
+    if result.returncode:
+        detail = result.stderr or result.stdout
+        raise RuntimeError(f"git {' '.join(args[:3])}: {detail}")
+    return result.stdout.strip()

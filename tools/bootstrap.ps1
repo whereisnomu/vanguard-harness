@@ -8,7 +8,7 @@ function Invoke-Checked {
     if ($LASTEXITCODE -ne 0) { throw "$Executable failed with exit code $LASTEXITCODE" }
 }
 
-Invoke-Checked 'uv' @('sync', '--frozen', '--extra', 'dev', '--extra', 'honcho')
+Invoke-Checked 'uv' @('sync', '--frozen', '--extra', 'dev', '--extra', 'honcho', '--extra', 'voice', '--extra', 'clients')
 if ($WithAgents) {
     Invoke-Checked '.venv/Scripts/python.exe' @('tools/fetch-upstream.py')
     $previousEnvironment = $env:UV_PROJECT_ENVIRONMENT

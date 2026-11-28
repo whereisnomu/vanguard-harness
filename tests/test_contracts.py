@@ -38,6 +38,20 @@ def test_rejects_cycle_and_unknown_blocker():
         validate(p)
 
 
+@pytest.mark.parametrize("field,value", [
+    ("prototype", {"needed": "yes", "artifact": "", "reason": ""}),
+    ("risk_review", {"risk": "critical-but-unknown", "threats": [], "controls": [],
+                      "human_gate_required": True}),
+    ("risk_review", {"risk": "high", "threats": [7], "controls": [], "human_gate_required": True}),
+    ("risk_review", {"risk": "low", "threats": [], "controls": [], "human_gate_required": "no"}),
+])
+def test_rejects_malformed_lifecycle_review_metadata(field, value):
+    p = plan()
+    p[field] = value
+    with pytest.raises(ContractError):
+        validate(p)
+
+
 def test_scope_conflict_is_file_or_directory_aware():
     assert overlap(["src/"], ["src/cart.py"])
     assert overlap(["src/cart.py"], ["src/cart.py"])

@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from vanguard.process import git
+from vanguard.memory import Memory
 from vanguard.runner import Orchestrator
 
 
@@ -45,11 +46,32 @@ def test_dependency_receives_merged_result_and_user_tree_stays_clean(repo, tmp_p
                      tmp_path / "run", worker=worker, max_workers=2)
     result = o.execute()
     assert result["status"] == "complete"
+    assert Path(result["learning_report"]).is_file()
     assert result["tasks"]["two"]["status"] == "merged"
     assert (Path(result["integration_path"]) / "two.txt").read_text() == "ok"
     assert git(repo, "rev-parse", "HEAD") == head
     assert git(repo, "status", "--porcelain") == ""
     assert not (repo / "one.txt").exists()
+
+
+def test_reviewed_memory_is_only_injected_into_matching_project_task(repo, tmp_path):
+    harness_state = tmp_path / ".vanguard"
+    memory = Memory(harness_state / "memory.sqlite3")
+    memory.put("lesson:one", str(repo), "Previous runs: reviewed lesson for task one",
+               "learning/proposal.json", kind="approved-learning")
+    seen = {}
+
+    def recording_worker(t, directory, context):
+        seen[t["id"]] = context["memory"]
+        return worker(t, directory, context)
+
+    runs = harness_state / "runs"
+    one = Orchestrator(repo, contract([task("one")]), runs / "one", worker=recording_worker).execute()
+    two = Orchestrator(repo, contract([task("two")]), runs / "two", worker=recording_worker).execute()
+
+    assert one["status"] == two["status"] == "complete"
+    assert seen["one"] and seen["one"][0]["kind"] == "approved-learning"
+    assert seen["two"] == []
 
 
 def test_failed_task_blocks_dependents(repo, tmp_path):

@@ -1,0 +1,17 @@
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+[*.{png,jpg,jpeg,gif,ico,db,sqlite3,lock}]
+charset = unset
+trim_trailing_whitespace = false
+
+[*.cmd]
+end_of_line = crlf
+
+[*.ps1]
+end_of_line = lf

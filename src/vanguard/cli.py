@@ -14,7 +14,11 @@ from pathlib import Path
 from .agents import ChatClient, CodexClient, CodexWorker, HermesWorker, LocalWorker, make_plan, read_bounded
 from .contracts import load
 from .memory import Memory
+from .learning import project_learning_dir, refresh_project_learning, review_learning
 from .process import git
+from .research import checkpoint as research_checkpoint
+from .research import init_knowledge_base, init_workspace, propose_kb, status as research_status
+from .research import validate_workspace as validate_research_workspace
 from .runner import Orchestrator, save_json
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -48,7 +52,8 @@ def planner_for(selected, cfg, root, cwd):
         executable = str((root / executable).resolve())
     elif not shutil.which(executable):
         raise ValueError(f"Codex CLI is not on PATH: {executable}")
-    return CodexClient(executable, cwd, selected.get("model"), selected.get("worker_timeout", 300))
+    return CodexClient(executable, cwd, selected.get("model"), selected.get("worker_timeout", 300),
+                       selected.get("windows_sandbox"))
 
 
 def worker_for(selected, cfg, root, max_turns=None, max_sessions=None, context_tokens=None):
@@ -63,7 +68,7 @@ def worker_for(selected, cfg, root, max_turns=None, max_sessions=None, context_t
         if "/" in executable or "\\" in executable:
             executable = str((root / executable).resolve())
         return CodexWorker(executable, selected.get("model"),
-                           selected.get("worker_timeout", 900))
+                           selected.get("worker_timeout", 900), selected.get("windows_sandbox"))
     continuation = cfg.get("continuation", {})
     return LocalWorker(client_for(selected, cfg),
                        max_turns=max_turns if max_turns is not None else cfg.get("max_turns", 24),
@@ -74,6 +79,7 @@ def worker_for(selected, cfg, root, max_turns=None, max_sessions=None, context_t
 def usage_report(directory):
     state = json.loads((Path(directory) / "state.json").read_text(encoding="utf-8"))
     usages = []
+    codex_traces = {tid: [] for tid in state["tasks"]}
     tasks = {}
     for tid, record in state["tasks"].items():
         worker = record.get("worker", {})
@@ -81,18 +87,67 @@ def usage_report(directory):
         tasks[tid] = {"status": record["status"], "backend": worker.get("backend"),
                       "model": worker.get("model"), "seconds": worker.get("seconds"),
                       "calls": len(calls) if calls else None}
-    for trace in (Path(directory) / "evidence").glob("agent-*.json"):
+    evidence = Path(directory) / "evidence"
+    for trace in evidence.glob("agent-*.json"):
         data = json.loads(trace.read_text(encoding="utf-8"))
         usages.extend(data.get("usage_by_call", []))
+    codex_runs = 0
+    codex_turns = []
+    for trace in evidence.glob("codex-*.json"):
+        name = trace.stem.removeprefix("codex-")
+        task_id, separator, attempt = name.rpartition("-")
+        if not separator or not attempt.isdigit() or task_id not in codex_traces:
+            continue
+        try:
+            data = json.loads(trace.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        if not isinstance(data, dict) or not isinstance(data.get("output"), str):
+            continue
+        codex_runs += 1
+        turns = []
+        for line in data.get("output", "").splitlines():
+            try:
+                event = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if isinstance(event, dict) and event.get("type") == "turn.completed" \
+                    and isinstance(event.get("usage"), dict):
+                turns.append(event["usage"])
+        codex_traces[task_id].extend(turns)
+        codex_turns.extend(turns)
+    for tid, turns in codex_traces.items():
+        if tasks[tid]["backend"] == "codex":
+            tasks[tid]["codex_cli_usage"] = {
+                "reported_model_turns": len(turns) if turns else None,
+                **_codex_token_totals(turns),
+            }
     totals = {}
     for key in ("prompt_tokens", "completion_tokens", "total_tokens"):
         values = [u[key] for u in usages if isinstance(u.get(key), int)]
         totals[key] = sum(values) if values else None
+    codex_usage = {"worker_runs": codex_runs, "reported_model_turns": len(codex_turns),
+                   **_codex_token_totals(codex_turns)}
     return {"status": state["status"], "tasks": tasks, "tokens_reported_by_api": totals,
             "recorded_api_calls": len(usages),
+            "codex_cli_usage": codex_usage,
             "note": "Missing usage is unknown, not zero. Saved failed attempts are included; requests "
-                    "without a returned usage record remain unknown. "
+                    "without a returned usage record remain unknown. Codex CLI counters are reported by "
+                    "the CLI and are not a ChatGPT Plus quota meter. "
                     "Token counts are not subscription limits or monetary cost."}
+
+
+def _codex_token_totals(turns):
+    totals = {}
+    for key in ("input_tokens", "cached_input_tokens", "output_tokens", "reasoning_output_tokens"):
+        values = [turn.get(key) for turn in turns]
+        totals[key] = (sum(values) if values and all(type(value) is int and value >= 0 for value in values)
+                       else None)
+    totals["total_tokens"] = (
+        totals["input_tokens"] + totals["output_tokens"]
+        if totals["input_tokens"] is not None and totals["output_tokens"] is not None else None
+    )
+    return totals
 
 
 def installed(name):
@@ -154,6 +209,12 @@ def parser():
     sub.add_parser("doctor", help="Inspect installed tools and the local API; no inference")
     sub.add_parser("models", help="List models exposed by the selected API")
     sub.add_parser("start", help="Open the interactive local-agent launcher")
+    connect = sub.add_parser("connect", help="Connect a chat client to the persistent Vanguard MCP server")
+    connect_sub = connect.add_subparsers(dest="client", required=True)
+    connect_sub.add_parser("codex", help="Connect Codex CLI/Desktop and install the Vanguard skill")
+    connect_sub.add_parser("opencode", help="Connect OpenCode and install the Vanguard skill")
+    worker = sub.add_parser("worker-run", help=argparse.SUPPRESS)
+    worker.add_argument("job_dir")
     v = sub.add_parser("validate", help="Validate a task plan without executing commands")
     v.add_argument("plan")
     plan = sub.add_parser("plan", help="Draft and validate a JSON plan; does not execute it")
@@ -182,9 +243,46 @@ def parser():
     m.add_argument("--repo", required=True)
     m.add_argument("--query", default="")
     m.add_argument("--export")
+    learn = sub.add_parser("learn", help="Review evidence-backed learning across this project's runs")
+    learn_sub = learn.add_subparsers(dest="learn_command", required=True)
+    learn_status = learn_sub.add_parser("status", help="Refresh and show automatic run-quality observations")
+    learn_status.add_argument("--repo", required=True)
+    learn_status.add_argument("--runs-root", help="Defaults to this Vanguard installation's run directory")
+    learn_review = learn_sub.add_parser("review", help="Approve or reject one repeated-signal lesson")
+    learn_review.add_argument("--repo", required=True)
+    learn_review.add_argument("--proposal", required=True)
+    learn_review.add_argument("--decision", choices=("approve", "reject"), required=True)
     h = sub.add_parser("honcho-sync", help="Upload an explicit memory export to Honcho")
     h.add_argument("export_file")
     h.add_argument("--session", required=True)
+    research = sub.add_parser("research", help="Create and maintain durable research workspaces")
+    research_sub = research.add_subparsers(dest="research_command", required=True)
+    research_init = research_sub.add_parser("init", help="Create a project-local research workspace")
+    research_init.add_argument("--repo", required=True)
+    research_init.add_argument("--slug", required=True)
+    research_init.add_argument("--question", required=True)
+    research_state = research_sub.add_parser("status", help="Show a research workspace checkpoint")
+    research_state.add_argument("--workspace", required=True)
+    research_validate = research_sub.add_parser("validate", help="Validate source and claim provenance")
+    research_validate.add_argument("--workspace", required=True)
+    research_save = research_sub.add_parser("checkpoint", help="Save the next durable research handoff")
+    research_save.add_argument("--workspace", required=True)
+    research_save.add_argument("--done", required=True)
+    research_save.add_argument("--next-action", required=True)
+    research_save.add_argument("--phase", choices=("chartered", "searching", "extracting", "synthesizing",
+                                                    "review", "paused", "accepted", "stale", "failed"))
+    research_save.add_argument("--open-question", action="append", default=[])
+    research_propose = research_sub.add_parser("propose-kb", help="Create a review-only shared KB proposal")
+    research_propose.add_argument("--workspace", required=True)
+    research_propose.add_argument("--kb-root")
+    research_kb = research_sub.add_parser("kb-init", help="Initialize the separate shared knowledge-base Git repo")
+    research_kb.add_argument("--path")
+    anything = sub.add_parser("anything", help="Discover and use project-scoped CLI-Anything tools")
+    anything.add_argument("--repo", default=".", help="Git project (defaults to the current directory)")
+    anything.add_argument("--approve", action="store_true",
+                          help="Confirm a planned CLI-Hub install, update, removal or app launch")
+    anything.add_argument("hub_args", nargs=argparse.REMAINDER,
+                          help="CLI-Hub command: setup, doctor, list, search, info, install, ...")
     for command in ("models", "plan", "run", "resume"):
         cmd = sub.choices[command]
         cmd.add_argument("--profile")
@@ -204,6 +302,20 @@ def main(argv=None):
         elif command == "start":
             from .launcher import menu
             return menu(cfg, root)
+        elif command == "connect":
+            from .client_setup import connect_codex, connect_opencode
+            result = (connect_codex(root) if args.client == "codex" else connect_opencode(root))
+        elif command == "worker-run":
+            from .launcher import execute_prepared_plan
+            job_dir = Path(args.job_dir).expanduser().resolve()
+            lifecycle = json.loads((job_dir / "lifecycle.json").read_text(encoding="utf-8"))
+            config_file = Path(args.config).resolve() if args.config else root / "harness.toml"
+            result = execute_prepared_plan(job_dir, lifecycle["backend"], lifecycle.get("model"),
+                                           config_file=config_file, runner=main)
+            print(json.dumps({"status": result["status"], "run_dir": str(result["run_dir"]),
+                              "integration_path": str(result["integration_path"])
+                              if result["integration_path"] else None}, ensure_ascii=False, indent=2))
+            return result["exit_code"]
         elif command == "validate":
             plan = load(args.plan)
             result = {"valid": True, "name": plan["name"], "tasks": len(plan["tasks"])}
@@ -288,8 +400,46 @@ def main(argv=None):
                 result = {"exported": memory.export(project, args.export), "file": args.export}
             else:
                 result = memory.search(project, args.query)
+        elif command == "learn":
+            learning_root = root / ".vanguard/learning"
+            if args.learn_command == "status":
+                runs_root = Path(args.runs_root) if args.runs_root else root / ".vanguard/runs"
+                result = refresh_project_learning(runs_root, learning_root, args.repo)
+                result["report_file"] = str(project_learning_dir(learning_root, args.repo) / "REPORT.md")
+            else:
+                result = review_learning(learning_root, args.repo, root / ".vanguard/memory.sqlite3",
+                                         args.proposal, args.decision)
         elif command == "honcho-sync":
             result = honcho_sync(cfg, args.export_file, args.session)
+        elif command == "anything":
+            from .cli_anything import run_cli_anything
+            return run_cli_anything(args.repo, root, args.hub_args, args.approve)
+        elif command == "research":
+            if args.research_command == "init":
+                result = init_workspace(args.repo, args.slug, args.question)
+            elif args.research_command == "status":
+                result = research_status(args.workspace)
+            elif args.research_command == "validate":
+                result = validate_research_workspace(args.workspace)
+            elif args.research_command == "checkpoint":
+                result = research_checkpoint(args.workspace, args.done, args.next_action,
+                                             args.phase, args.open_question)
+            elif args.research_command == "propose-kb":
+                research_config = cfg.get("research", {})
+                kb_path = Path(args.kb_root) if args.kb_root else Path(research_config.get(
+                    "knowledge_base", "../vanguard-knowledge-base"))
+                if not kb_path.is_absolute():
+                    kb_path = root / kb_path
+                result = propose_kb(args.workspace, kb_path)
+            elif args.research_command == "kb-init":
+                research_config = cfg.get("research", {})
+                kb_path = Path(args.path) if args.path else Path(research_config.get(
+                    "knowledge_base", "../vanguard-knowledge-base"))
+                if not kb_path.is_absolute():
+                    kb_path = root / kb_path
+                result = {"knowledge_base": init_knowledge_base(kb_path)}
+            else:
+                raise ValueError("Unknown research command")
         else:
             raise ValueError("Unknown command")
         print(json.dumps(result, ensure_ascii=False, indent=2))

@@ -1,13 +1,15 @@
 # Установка и проверка
 
-Актуальная версия: **0.2.1**, 27.11.2026. Среда: Windows x64, PowerShell.
+Актуальная версия: **0.9.2**, 28.11.2026. Среда: Windows x64.
 Каталог: `C:/Users/admin/Desktop/projects/vanguard-harness`.
 
 ## Установлено локально
 
 | Компонент | Версия / источник | Расположение |
 | --- | --- | --- |
-| Vanguard | 0.2.1, editable | `.venv/`, `src/vanguard/` |
+| Vanguard | 0.9.2, editable | `.venv/`, `src/vanguard/` |
+| Команда `vanguard` | 0.9.2, uv tool editable install | `%USERPROFILE%/.local/bin/vanguard.exe` |
+| Локальный голосовой ввод | `sounddevice` 0.5.6 + `transcribe-cpp` 0.5.1 (native provider 0.5.1), локальный Whisper GGUF | `.venv/`; модель остаётся в `%USERPROFILE%/.lmstudio/models/` |
 | Python для Vanguard | 3.12.10 | `.venv/Scripts/python.exe` |
 | Hermes Agent | tag v0.23.4, commit 8fc0374447313e276f6b9a2764bfc750190c966a | `.tools/sources/hermes-release`, `.tools/hermes-env/` |
 | Python для Hermes | 3.14.10, установлен через uv | `.tools/hermes-env/Scripts/python.exe` |
@@ -17,20 +19,112 @@
 | Honcho Hermes Plugin | catalog 1.2.0, pin 894b88321872e01702a1aa638ddfdde6ad60f173 | профиль `.tools/hermes-home/`, отключён до настройки сервера |
 | Codex CLI | @openai/codex 0.172.0, side-by-side | `.tools/codex/` |
 | Навыки Matt Pocock | 25, commit 6f7f7831a625f040a8e06a0e7954826b87ce775a | `.agents/skills/` |
+| Modern Web Guidance | GoogleChrome, CLI 1.0.2, upstream commit 2b4aa13a72dd47cd135b06ce5abfccd92e19b24f, Apache-2.0 | `.agents/skills/modern-web-guidance/`; npm cache `.tools/npm-cache/` |
+| Node.js / npm | v26.5.0 / 11.17.0; Node.js 22+ required by the web guidance CLI | system install; package is fetched on first web lookup |
 | Собственный skill | vanguard-build | `.agents/skills/vanguard-build/` |
+| Собственный skill | vanguard-research | `.agents/skills/vanguard-research/`, `C:/Users/admin/.codex/skills/vanguard-research/` |
 | pytest / ruff | 9.2.0 / 0.17.6 | `.venv/` |
+| Python MCP SDK | 1.30.0, extra `clients` | `.venv/`, stdio server `vanguard.mcp_server` |
+| CLI-Hub | `cli-anything-hub` 0.4.1, exact versions and hashes in the integration lock | Per Git project: `.vanguard/tools/cli-anything/`; analytics disabled |
+| CLI-Anything skill | Upstream commit `34f519533bc175d2fe287ab8316b0dd99bb9cc43`, Apache-2.0 resources | `.agents/skills/cli-anything/` |
+| OpenCode | не установлен | setup command writes compatible global config; not live-tested here |
 
 У Hermes пакетная версия при source-install может показываться как `0.0.0`; проверенная
 версия определяется официальным Git-тегом/commit и `hermes --version`, а не этой заглушкой metadata.
 Его зависимости установлены через официальный `uv.lock`, с предусмотренными upstream overrides.
 Окружения разделены; зависимости Ouroboros MCP 2 и Hermes не смешивались с основным Python.
 
-23 навыка Pocock также добавлены в пользовательский `C:/Users/admin/.codex/skills/`.
+25 навыков Pocock также добавлены в пользовательский `C:/Users/admin/.codex/skills/`.
 Существующие `grill-me`/`grilling` сохранены, собственный `vanguard-build` добавлен отдельно.
 Новые пользовательские навыки доступны со следующего сообщения. Для нового checkout достаточно
 проектного каталога `.agents/skills/`; глобальная установка не обязательна.
 
+## Headless-подключение к Codex
+
+Основной интерфейс 0.9.2 — чат выбранного клиента. `Connect Vanguard to Codex.cmd` выполняет
+`vanguard connect codex`: Codex CLI добавляет локальный stdio MCP к существующему user config,
+в `~/.agents/skills/vanguard-orchestrator` устанавливается portable skill, а запуск/продолжение
+получают `approval_mode="prompt"`. Настройка не заменяет ранее зарегистрированные MCP-серверы.
+После неё Codex Desktop нужно перезапустить. Детали подключения приведены в
+[CLIENT-CONNECTIONS.md](CLIENT-CONNECTIONS.md).
+
+Дочерний Codex CLI настроен через ChatGPT авторизацию на этой машине. Живая многошаговая задача
+через прямой CLI Harness прошла в версии 0.9.1; полный вызов запуска/продолжения через чат Codex и MCP
+остаётся отдельной проверкой. Usage доступны через read-only MCP tool `vanguard_usage_report` в чате
+и CLI `vanguard usage <run_dir>`; counters Codex CLI не являются измерителем квоты Plus. Фактические
+ограничения проверяются в аккаунте ChatGPT/Codex.
+
 ## Фактические проверки
+
+- Версия 0.9.2 добавляет команду `vanguard anything`: pinned CLI-Hub bootstrap, поиск/информация о
+  готовых инструментах и управление ими в project-local virtualenv; `--approve` обязателен для
+  установки, обновления, удаления, запуска приложения и неизвестных команд. `CLI_HUB_NO_ANALYTICS=1`
+  выставляется автоматически. Codex skill подключается к задачам каталога и разработки CLI harness.
+  Реальный CLI-Hub установлен и вызван на локальном Git-проекте; подробный результат smoke-вызова
+  добавлен в `verification.json`. Системный Python и системные приложения интеграция не меняет.
+
+- Версия 0.9.1 исправляет usage report: он читает JSONL-события `turn.completed` Codex CLI
+  из сохранённых worker evidence и суммирует input/cached input/output/reasoning tokens отдельно
+  от прямых API calls. Проверен живой run `999d4087724d`: пять Codex worker runs и пять model turns,
+  1 262 654 input tokens (из них 1 133 184 cached), 8 781 output tokens, 1 271 435 всего по данным CLI.
+  Эти counters не показывают фактический лимит или стоимость Plus. Примерное исследование/разработка
+  разделились на пять задач и полностью прошло integration checks; семь тестов и CLI-демо прошли,
+  независимый reviewer не нашёл blockers. Артефакт сохранён в `examples/high-extension-loop-demo/`.
+  Отдельно: **152 pytest passed, 3 skipped**, Ruff без замечаний, fixture demo прошёл без AI.
+  После этого замера planner prompt уточнён в пользу минимального числа действительно независимых задач.
+  Это правило ещё требует следующей живой A/B-проверки; текущий пример показывает только baseline расхода
+  для пяти последовательных worker запусков. Первый RED worker теста ядра был `AttributeError` отсутствующей
+  функции, не поведенческим assertion; поэтому TDD-указание Codex worker дополнено требованием валидного
+  assertion-level RED. Это исправление пока не проверялось новым live model run.
+
+- Версия 0.8.0 добавляет запись голоса в desktop composer и локальное распознавание Whisper large-v3-turbo.
+  Модель автоматически находится в кэше LM Studio либо выбирается через окно файла. Аудио хранится в памяти
+  процесса, не записывается в проект и не отправляется провайдеру; в поле добавляется только проверяемый текст.
+  На этой машине найден файл `whisper-large-v3-turbo-F16.gguf` размером 1,625,935,520 байт. Установлен
+  Python binding `transcribe-cpp==0.5.1` с Windows CPU/Vulkan provider `0.5.1` и `sounddevice==0.5.6`.
+  Модель проверена на синтетической русской фразе: транскрипт получен через Vulkan1 на NVIDIA RTX 5070.
+  Полный прогон: **135 passed, 3 skipped**; `ruff check src tests tools` прошёл без замечаний.
+  Buzz также установлен и содержит отдельные веса `large-v3-turbo.pt` (~1.62 GB), но этот формат не
+  подходит текущему in-memory GGUF адаптеру; Vanguard использует уже имеющуюся GGUF-модель, а Buzz
+  остаётся самостоятельным приложением для распознавания аудиофайлов. Ничего не скачивали повторно.
+
+- Версия 0.7.0 подключает upstream Modern Web Guidance 1.0.2 и corpus `2026_11_16-268fb9ea`. Planner
+  назначает skill HTML/CSS/DOM/client-JS задачам; local worker получает только `search`/`retrieve`.
+  Наблюдаемый live CLI search вернул guide IDs, retrieve загрузил полный `dialog` guide (12 919 bytes,
+  233 lines). Child npm process работал с telemetry off, пустыми user/global npmrc и без наследования
+  API-токенов. Версионный ZIP шаблона: `../vanguard-harness-template-0.7.0-modern-web-guidance.zip`;
+  CRC и список вложенных runtime-файлов записаны в `verification.json`. Финальные проверки: **100 pytest**,
+  Ruff, fixture demo (`NO AI`), research validate (37 источников / 19 claims), CLI help и рендер/визуальная
+  проверка диаграммы 2200×1700. Живую задачу модели через LM Studio/Codex не запускал; нужен pilot на
+  пользовательских web-задачах для оценки качества и контекстной экономии.
+
+- Версия 0.6.0 добавляет desktop UI, жизненный цикл задачи в `lifecycle.json`, подтверждение сохранённого
+  плана с привязкой к SHA-256 и Git HEAD и кнопку продолжения исследования из `state.json`. Чистая установка
+  выполнена offline с extra-группами `dev` и `honcho`; проверены entrypoints CLI/UI. Полный прогон:
+  **88 pytest-тестов**, Ruff, fixture demo двух зависимых задач (NO AI), проверка research workspace —
+  34 источника / 16 claims, отрендерена архитектурная PNG. Живой Codex/LM Studio run этой версии не проводился;
+  worktrees не являются OS sandbox, а GUI ещё нужен пользовательский пилот.
+
+- Версия 0.5.0 добавляет автоматическую project-scoped сводку контекстов и исходов задач, стабильные
+  предложения при повторе категории сбоя в разных runs, меню/CLI review и внесение одобренного урока
+  в SQLite-память с evidence. Отчёт строится без дополнительного LLM-вызова; skills и код автоматически
+  не меняются. Проверены project isolation, отказ от автопродвижения после единичного сбоя, approve/reject,
+  проверка целостности proposal/evidence, передача только совпадающей задаче и автоматическое обновление
+  после run. Полный прогон: **80 pytest-тестов**, Ruff и детерминированный fixture demo без вызова модели;
+  новая архитектурная PNG визуально проверена на 2200×1700. Создан отдельный шаблонный архив на 155
+  файлов, CRC проверен; `.venv`, `.tools` и runtime-state не включались. Подробности в `verification.json`.
+
+- Версия 0.3.0 добавила исследовательский workspace в проектном Git, durable CLI checkpoint,
+  проверку связей claim→source и отдельную review-gated общую Knowledge Base. Проверены
+  `research init/status/checkpoint/validate`, создание KB, предложение без публикации и оба пункта меню.
+  Тогдашний прогон содержал 67 тестов; отчёт сохранён в `verification.json`.
+
+- Версия 0.4.0 автоматически подключает `vanguard-research` к worker-задачам роли `researcher`;
+  skill также установлен в пользовательский Codex, а общий `research` skill направляет durable
+  Vanguard studies к нему. Runtime-конфиг больше не содержит Meta API profile: исполнители — Codex
+  с ChatGPT или локальная LM Studio; Muse/Spark остаётся исследовательским источником идей.
+  Проверка 0.4.0: **71 pytest-тест**, Ruff, skill validation, маршрут Meta, рендер диаграммы и
+  CRC-шаблон; итог заносится в `verification.json`.
 
 - В версии 0.2.1 меню по умолчанию отправляет создание плана и задачи в Codex CLI, авторизованный
   через ChatGPT; локальная LM Studio выбирается вторым вариантом. `codex login status` на этой
@@ -136,8 +230,9 @@ Workspace получает суффикс от идентификатора пр
 Включённый plugin может отправлять разговоры по своей конфигурации; это отдельный режим
 от ограниченного экспорта Vanguard. Сейчас plugin оставлен отключённым.
 
-Meta API не тестировался без ключа. Профиль `meta` подготовлен, собственный доступ/`META_API_KEY`
-нужно настроить отдельно. Платные подписки, облачные машины и API-ключи не приобретались.
+Meta API не входит в конфигурацию рабочего маршрута и не используется. Muse/Spark остаётся
+исследовательским источником архитектурных идей; профиль Meta API удалён из `harness.toml`.
+Платные подписки, облачные машины и API-ключи для него не нужны.
 
 ## Ouroboros и MCP
 
@@ -151,6 +246,42 @@ Meta API не тестировался без ключа. Профиль `meta` 
 Это сгенерированный файл для текущего пути. После переноса каталога выполните
 `python tools/configure-integrations.py`. Файл не активирует сервер глобально во всех клиентах.
 Наличие MCP handshake не устраняет ограничения shell у выбранного Codex runtime.
+
+## Локальный браузер для Codex
+
+Нужны Node.js 20 или новее, npm, установленный Microsoft Edge и интерактивный рабочий стол.
+Из корня установки Vanguard выполните в PowerShell:
+
+```powershell
+.venv/Scripts/python.exe tools/fast-browser-setup.py setup
+.venv/Scripts/python.exe tools/fast-browser-setup.py doctor
+```
+
+`setup` запускает `npm ci` по lockfile в `integrations/fast-browser`. Первая установка может
+скачать закреплённый пакет `playwright-core@1.65.1`. npm использует локальный кэш
+`.tools/fast-browser-npm-cache/`, отдельные пустые user/global npmrc и отключённые установочные
+скрипты. Браузер берётся из установленного Edge.
+
+`doctor` запускает тот же MCP-сервер, что и Codex, и запрашивает accessibility snapshot пустой
+вкладки Edge. Запускайте его из интерактивной сессии координатора. Worker-тесты используют
+подставной процесс и не запускают браузер.
+
+Планировщик может добавить `vanguard-fast-browser` только выбранной задаче профиля `codex`, которой
+нужно проверить работающий веб-интерфейс на `localhost`, `127.0.0.1` или `[::1]`. MCP-конфигурация
+передаётся в этот вызов Codex CLI; обычные задачи и пользовательский `config.toml` не меняются.
+Браузерный MCP-сервер принимает декларативные действия и ограничивает запросы выбранным loopback-origin.
+См. [спецификацию и границы](specs/vanguard-fast-browser.md).
+
+Чтобы сравнить режимы на локальной тестовой форме, после `setup` выполните:
+
+```powershell
+.venv/Scripts/python.exe tools/benchmark-fast-browser.py --trials 3
+```
+
+Benchmark сравнивает несколько screenshot-per-action вызовов с одним доступным batch-вызовом;
+он исключает модельную инференцию и не является прямым сравнением с Codex native computer use.
+Последние версии среды, live acceptance и ограничения записаны в
+[fast-browser release check](fast-browser-release.md).
 
 ## Повторить установку
 

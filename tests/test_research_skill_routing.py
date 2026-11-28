@@ -1,0 +1,61 @@
+import json
+import tomllib
+from pathlib import Path
+
+from vanguard.agents import make_plan
+from vanguard.agents import messages_for
+
+
+def test_researcher_tasks_receive_the_durable_research_skill_automatically(tmp_path):
+    skills = tmp_path / "skills"
+    skill = skills / "vanguard-research"
+    skill.mkdir(parents=True)
+    (skill / "SKILL.md").write_text("Record findings and checkpoint state automatically.", encoding="utf-8")
+    task = {"id": "compare-models", "role": "researcher", "title": "Compare models",
+            "prompt": "Find supported claims", "paths": ["research/study/notes/compare-models.md"],
+            "checks": [], "skills": []}
+
+    messages = messages_for(task, tmp_path / "worktree", {"spec": "Research project", "skills_root": skills})
+
+    assert "Record findings and checkpoint state automatically." in messages[0]["content"]
+    assert '"vanguard-research"' in messages[1]["content"]
+
+
+def test_nonresearcher_tasks_do_not_load_the_research_skill(tmp_path):
+    skills = tmp_path / "skills"
+    skill = skills / "vanguard-research"
+    skill.mkdir(parents=True)
+    (skill / "SKILL.md").write_text("Research-only instructions.", encoding="utf-8")
+    task = {"id": "change-ui", "role": "implementer", "title": "Change UI",
+            "prompt": "Update the button", "paths": ["app.py"], "checks": [], "skills": []}
+
+    messages = messages_for(task, tmp_path / "worktree", {"spec": "Coding task", "skills_root": skills})
+
+    assert "Research-only instructions." not in messages[0]["content"]
+
+
+def test_planner_knows_to_assign_research_tasks_the_researcher_role():
+    class Planner:
+        def complete(self, messages, tools=None):
+            self.messages = messages
+            return {"content": json.dumps({"version": 1, "name": "Evidence study", "spec": "Trace claims to sources",
+                "tasks": [{"id": "collect-evidence", "title": "Collect evidence", "role": "researcher",
+                           "prompt": "Investigate the subquestion", "paths": ["research/study/notes/evidence.md"],
+                           "checks": [["python", "-c", "print('ok')"]]}],
+                "integration_checks": [["python", "-c", "print('ok')"]]})}, {}
+
+    planner = Planner()
+    plan = make_plan(planner, "Research whether this workflow preserves citations")
+
+    assert plan["tasks"][0]["role"] == "researcher"
+    assert "automatically receive the durable vanguard-research skill" in planner.messages[0]["content"]
+
+
+def test_meta_api_is_not_a_runtime_profile():
+    config = Path(__file__).resolve().parents[1] / "harness.toml"
+    settings = tomllib.loads(config.read_text(encoding="utf-8"))
+
+    assert "meta" not in settings["profiles"]
+    assert settings["default_profile"] == "lmstudio"
+    assert settings["roles"]["planner"] == "lmstudio"
+    assert "codex" in settings["profiles"]

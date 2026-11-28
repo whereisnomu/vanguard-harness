@@ -1,0 +1,113 @@
+# Подключение чатов и редакторов
+
+Статус: реализовано для Codex CLI/Desktop; настройка OpenCode подготовлена, но OpenCode на этой
+машине не установлен. Дата: 28.11.2026.
+
+## Codex Desktop и CLI
+
+Из папки Vanguard один раз запустите `Connect Vanguard to Codex.cmd`. Скрипт использует существующий
+Codex CLI и его локальную авторизацию, добавляет stdio MCP-сервер и устанавливает skill в
+`%USERPROFILE%\.agents\skills\vanguard-orchestrator`. Существующие MCP-записи не меняются.
+После установки полностью перезапустите Codex, затем откройте Git-проект и опишите задачу обычным
+сообщением. Если приложение уже было запущено во время настройки, новые MCP-инструменты появятся
+после перезапуска.
+
+Пример:
+
+> Изучи этот проект и подготовь план миграции на новый API. Сверь актуальные официальные источники,
+> сохрани выводы и ссылки в `research/`, затем реализуй безопасный первый этап, проверь его и
+> оставь понятный checkpoint.
+
+Пользовательский запрос становится входом сохранённой спецификации. Планировщик сохраняет план и
+маленькие зависимые задачи под `.vanguard/jobs/`; продолжительная работа и контрольные точки
+остаются под `.vanguard/runs/`. Закрытие чата не останавливает запущенный процесс. Новый чат в том же
+проекте может продолжить работу по ID или найти её через список активных задач.
+
+Codex просит подтвердить запуск или продолжение. Высокий либо неоценённый риск отдельно показывается
+в плане и требует явного согласия пользователя. Запуск использует установленный CLI профиль Codex;
+для использования ChatGPT Plus в Codex CLI должна быть активна авторизация **Sign in with ChatGPT**.
+Команда подключения не запускает модель и не передаёт содержимое проекта в сеть.
+
+Прямая команда, если удобнее терминал:
+
+```text
+vanguard connect codex
+```
+
+## OpenCode
+
+```text
+vanguard connect opencode
+```
+
+Команда объединяет MCP-конфигурацию со свободным пользовательским JSON-конфигом в
+`~/.config/opencode/opencode.json`, добавляет подтверждение инструментов запуска/продолжения и
+устанавливает тот же skill в `~/.agents/skills/`. Другие настройки и MCP-серверы сохраняются.
+
+Текущий JSONC-конфиг не перезаписывается: команда остановится и сохранит комментарии. Для него
+добавьте блок вручную:
+
+```jsonc
+{
+  "mcp": {
+    "servers": {
+      "vanguard": {
+        "type": "local",
+        "command": ["ABSOLUTE_PATH_TO_VANGUARD_PYTHON", "-m", "vanguard.mcp_server"],
+        "cwd": "ABSOLUTE_PATH_TO_VANGUARD",
+        "protocol": "legacy",
+        "codemode": false
+      }
+    }
+  },
+  "permissions": [
+    { "action": "vanguard_vanguard_run_task", "resource": "*", "effect": "ask" },
+    { "action": "vanguard_vanguard_resume_task", "resource": "*", "effect": "ask" }
+  ]
+}
+```
+
+Для другого MCP-клиента запустите тот же модуль как локальный stdio-процесс:
+`<python из окружения Vanguard> -m vanguard.mcp_server`. Установите
+`.agents/skills/vanguard-orchestrator` в общую папку skills клиента и настройте у него подтверждение
+для `vanguard_run_task` и `vanguard_resume_task`.
+
+## Что агент использует
+
+MCP предоставляет инструменты для статуса Git-проекта, подготовки плана, запуска и продолжения
+durable-задачи, а также создания, проверки и просмотра исследовательских workspace. Полное
+содержимое файлов и журналы остаются в проекте/каталоге Vanguard; MCP отвечает коротким JSON.
+Обычный простой коммит или небольшое исправление может идти через стандартный workflow клиента,
+а skill направляет многошаговое исследование и разработку в Vanguard.
+
+Для задач, которым нужны инструменты сторонних приложений, установлен project-scoped skill
+`cli-anything`. Он направляет Codex к CLI-Hub для поиска agent-native команд и к полной upstream
+методологии для создания собственной CLI-оболочки. Пакеты ставятся отдельно в `.vanguard` целевого
+Git-проекта, а не в системный Python. См. [CLI-Anything](CLI-ANYTHING.md).
+
+В Codex-чате можно запросить usage отчёт через `vanguard_usage_report(repo_path, task_id)`.
+Он ограничен run папкой Vanguard и сверяет project root задачи и запуска. Профиль `codex` показывает
+только сохранённые counters, которые вернул Codex CLI; это не измеритель квоты ChatGPT Plus. Прямая
+команда `vanguard usage <run_dir>` остаётся CLI fallback.
+
+Подключение работает через stdio на локальной машине; открытый сетевой порт не нужен. В Codex
+используется конфигурация `codex mcp add`, а пользовательские skills обнаруживаются из
+`~/.agents/skills`. В OpenCode локальный MCP задаётся массивом команды, skills поддерживают
+`~/.agents/skills`, а подтверждения MCP-инструментов настраиваются упорядоченными permission rules.
+
+После прямого запуска Vanguard можно посмотреть доступную телеметрию:
+
+```text
+vanguard usage <run_dir>
+```
+
+Отчёт показывает local/OpenAI-compatible вызовы и usage events Codex CLI раздельно, включая число
+сохранённых worker attempts, input/cached-input/output tokens, если CLI их сообщил. Cached tokens
+остаются частью сообщённого input. Это не отображение официальной квоты ChatGPT Plus и не денежная
+оценка; недостающие события показываются как неизвестные, а не как нулевой расход.
+
+Официальные документы: [Codex MCP](https://developers.openai.com/codex/mcp/),
+[Codex Skills](https://developers.openai.com/codex/skills/),
+[OpenCode MCP](https://opencode.ai/docs/mcp-servers),
+[OpenCode Skills](https://opencode.ai/docs/skills),
+[OpenCode permissions](https://opencode.ai/docs/permissions/).

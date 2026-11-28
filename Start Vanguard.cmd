@@ -10,7 +10,7 @@ if not exist ".venv\Scripts\python.exe" (
   popd
   exit /b 1
 )
-".venv\Scripts\python.exe" -m vanguard.launcher %*
+".venv\Scripts\python.exe" -m vanguard.cli start %*
 set "vanguardExit=%errorlevel%"
 popd
 if not "%vanguardExit%"=="0" pause

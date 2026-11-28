@@ -603,5 +603,443 @@
         "reason": "Nested Codex CLI execution was blocked by the current runtime policy; no bypass attempted."
       }
     }
+  },
+  "follow_up_0.3.0": {
+    "captured_on": "2026-11-27",
+    "versions": {
+      "vanguard-harness": "0.3.0"
+    },
+    "checks": {
+      "pytest": {
+        "code": 0,
+        "output": "67 passed in 31.81s"
+      },
+      "ruff": {
+        "code": 0,
+        "output": "All checks passed!"
+      },
+      "research_cli_and_menu": {
+        "code": 0,
+        "output": "13 targeted tests passed; init preserves dirty user files and cleans failed scaffolds; menu options 6 and 7 dispatch to CLI."
+      },
+      "shared_kb": {
+        "code": 0,
+        "path": "../vanguard-knowledge-base",
+        "git_status": "clean",
+        "commit": "c168331 chore: initialize shared knowledge base"
+      },
+      "architecture_diagram": {
+        "code": 0,
+        "output": "SVG updated and PNG rendered in headless Edge; visually inspected at 2200x1700."
+      },
+      "template_archive": {
+        "code": 0,
+        "path": "../vanguard-harness-template-0.3.0-research.zip",
+        "files": 150,
+        "crc_verified": true,
+        "runtime_files_included": false
+      }
+    },
+    "limitations": [
+      "Research CLI does not perform web search or fetch sources.",
+      "No unattended scheduler, run-wide research budget enforcement, or backup/restore drill yet.",
+      "Worktrees are not OS sandboxing; see docs/ARCHITECTURE.md and docs/LONG-RUNNING-RESEARCH.md."
+    ]
+  },
+  "follow_up_0.4.0": {
+    "captured_on": "2026-11-27",
+    "versions": {
+      "vanguard-harness": "0.4.0"
+    },
+    "checks": {
+      "pytest": {
+        "code": 0,
+        "output": "71 passed in 32.90s"
+      },
+      "ruff": {
+        "code": 0,
+        "output": "All checks passed!"
+      },
+      "researcher_skill_routing": {
+        "code": 0,
+        "output": "4 targeted tests passed; researcher role receives vanguard-research; other roles do not; planner role guidance verified."
+      },
+      "skill_validation": {
+        "code": 0,
+        "output": "Project and global vanguard-research skills are valid."
+      },
+      "meta_api_runtime": {
+        "code": 0,
+        "output": "No Meta runtime profile; LM Studio remains default, Codex remains available."
+      },
+      "architecture_diagram": {
+        "code": 0,
+        "output": "SVG updated to v0.4.0 and PNG rendered in headless Edge; visually inspected."
+      },
+      "template_archive": {
+        "code": 0,
+        "path": "../vanguard-harness-template-0.4.0-auto-research.zip",
+        "files": 152,
+        "crc_verified": true,
+        "runtime_files_included": false
+      }
+    },
+    "limitations": [
+      "Local LM Studio workers do not receive a web/search tool by this change; they must use supplied/local sources until one is explicitly configured.",
+      "No background daemon, automatic restart after reboot, research-wide budget enforcement, or backup/restore drill yet.",
+      "Worktrees are not OS sandboxing; see docs/ARCHITECTURE.md and docs/LONG-RUNNING-RESEARCH.md."
+    ]
+  },
+  "follow_up_0.5.0": {
+    "captured_on": "2026-11-27",
+    "versions": {
+      "vanguard-harness": "0.5.0"
+    },
+    "checks": {
+      "pytest": {
+        "code": 0,
+        "output": "80 passed in 47.92s"
+      },
+      "ruff": {
+        "code": 0,
+        "output": "All checks passed!"
+      },
+      "fixture_demo": {
+        "code": 0,
+        "output": "Complete: two dependent fixture tasks passed and were integrated; backend explicitly reported fixture (NO AI)."
+      },
+      "learning_cycle": {
+        "code": 0,
+        "output": "Repeated signals create stable review proposals; project/evidence isolation, tamper repair, approve/reject, and matching-task memory injection verified."
+      },
+      "architecture_diagram": {
+        "code": 0,
+        "path": "docs/architecture-vanguard.png",
+        "output": "Rendered from the 0.5.0 SVG with headless Edge and visually inspected at 2200x1700."
+      },
+      "template_archive": {
+        "code": 0,
+        "path": "../vanguard-harness-template-0.5.0-self-evolving.zip",
+        "files": 155,
+        "crc_verified": true,
+        "runtime_files_included": false
+      }
+    },
+    "limitations": [
+      "Learning summaries use deterministic failure categories; they do not ask a model to infer root cause, so no extra model calls or token cost are added.",
+      "Repeated lessons remain proposals until reviewed; approved lessons apply only to the same project and matching task title.",
+      "Codex and Hermes still manage their own internal context windows; Vanguard stores external run state and reports only observed context rollover events.",
+      "No unattended scheduler or automatic process restart was added. Worktrees are not OS sandboxing."
+    ]
+  },
+  "follow_up_0.6.0": {
+    "captured_on": "2026-11-27",
+    "versions": {
+      "vanguard-harness": "0.6.0"
+    },
+    "checks": {
+      "pytest": {
+        "code": 0,
+        "output": "88 passed in 34.94s"
+      },
+      "ruff": {
+        "code": 0,
+        "output": "All checks passed!"
+      },
+      "cli_entrypoints": {
+        "code": 0,
+        "output": "vanguard and vanguard-desktop help displayed successfully."
+      },
+      "fixture_demo": {
+        "code": 0,
+        "output": "Complete: two dependent fixture tasks passed and integrated; backend explicitly reported fixture (NO AI).",
+        "run_dir": ".vanguard/runs/demo-8e71b98ab8"
+      },
+      "research_validation": {
+        "code": 0,
+        "output": "Research workspace valid: 34 sources, 16 claims, phase review."
+      },
+      "desktop_ui": {
+        "code": 0,
+        "output": "Tk window opened; project selection, Codex/LM Studio selector, task form, plan preview, research tab and progress area were visually observed. Native UI automation could not access controls; no live model task was submitted."
+      },
+      "architecture_diagram": {
+        "code": 0,
+        "path": "docs/architecture-vanguard.png",
+        "output": "Rendered updated 0.6.0 SVG with headless Edge at 2200x1700 and visually inspected."
+      },
+      "template_archive": {
+        "code": 0,
+        "path": "../vanguard-harness-template-0.6.0-ui-lifecycle-final.zip",
+        "files": 171,
+        "crc_verified": true,
+        "runtime_files_included": false
+      }
+    },
+    "limitations": [
+      "No real Codex or LM Studio task was launched during this verification; fixture demo does not evaluate model output.",
+      "No OS process sandbox, SAST, secret scanning, dependency vulnerability scanner, browser E2E gate, or automatic deployment gate is bundled.",
+      "The Tk controls could not be inspected by the native accessibility automation. Research resume prompt is unit-tested; visual user-pilot remains outstanding.",
+      "No universal Qwen 9B context threshold, checkpoint interval, token savings, or optimal worker parallelism is established by the reviewed sources."
+    ]
+  },
+  "follow_up_0.7.0": {
+    "captured_on": "2026-11-28",
+    "versions": {
+      "vanguard-harness": "0.7.0",
+      "modern-web-guidance": "1.0.2",
+      "guide-corpus": "2026_11_16-268fb9ea",
+      "node": "v26.5.0",
+      "npm": "11.17.0"
+    },
+    "checks": {
+      "pytest": {
+        "code": 0,
+        "output": "100 passed in 35.27s"
+      },
+      "ruff": {
+        "code": 0,
+        "output": "All checks passed!"
+      },
+      "modern_web_guidance_search": {
+        "code": 0,
+        "output": "Real local adapter search returned relevant IDs including dialog and accessibility; npm child used minimal allowlisted environment, telemetry off and blank user/global npmrc."
+      },
+      "modern_web_guidance_retrieve": {
+        "code": 0,
+        "output": "Real local adapter retrieved the complete dialog guide from an approved temporary file: 12,919 UTF-8 bytes, 233 lines."
+      },
+      "process_environment": {
+        "code": 0,
+        "output": "Unit test confirms inherit_env=False omits a sentinel secret while preserving PATH and explicitly supplied tool variables."
+      },
+      "research_validation": {
+        "code": 0,
+        "output": "Valid; 37 sources and 19 claims, phase review."
+      },
+      "fixture_demo": {
+        "code": 0,
+        "output": "Two dependent fixture tasks passed and integrated; backend explicitly reported fixture (NO AI).",
+        "run_dir": ".vanguard/runs/demo-72efc1520f"
+      },
+      "cli": {
+        "code": 0,
+        "output": "vanguard --help displayed successfully; import reported version 0.7.0."
+      },
+      "architecture_diagram": {
+        "code": 0,
+        "path": "docs/architecture-vanguard.png",
+        "output": "Rendered from the 0.7.0 SVG with headless Edge at 2200x1700; visually inspected."
+      },
+      "template_archive": {
+        "code": 0,
+        "path": "../vanguard-harness-template-0.7.0-modern-web-guidance.zip",
+        "files": 178,
+        "crc_verified": true,
+        "runtime_files_included": false,
+        "contents": "Modern Web Guidance skill, license, provenance, adapter, tests and research note present."
+      }
+    },
+    "limitations": [
+      "No live task from a real LM Studio or Codex model was run; the CLI search/retrieve and deterministic fixture were verified independently.",
+      "No local A/B evidence yet shows that retrieved guides improve Qwen 9B quality, reduce context use, or save time.",
+      "The Node package runs under the current OS account and is not sandboxed; the local adapter strips inherited secrets but cannot replace an OS sandbox.",
+      "Codex/Hermes manage their own execution environment; the general web search and source-browsing capability for research is still a separate concern.",
+      "Worktrees are not OS sandboxing; no SAST, secret scanning, dependency scanner, browser E2E gate or automatic deployment gate is bundled."
+    ]
+  },
+  "follow_up_0.9.1": {
+    "captured_on": "2026-11-28",
+    "versions": {
+      "vanguard-harness": "0.9.1",
+      "codex-cli": "0.172.0",
+      "python": "3.12.10",
+      "pytest": "9.2.0",
+      "ruff": "0.17.6"
+    },
+    "checks": {
+      "pytest": {
+        "code": 0,
+        "output": "152 passed, 3 skipped in 42.25s"
+      },
+      "ruff": {
+        "code": 0,
+        "output": "All checks passed!"
+      },
+      "uv_lock": {
+        "code": 0,
+        "output": "uv lock --check --offline; resolved 42 packages, lock consistent"
+      },
+      "fixture_demo": {
+        "code": 0,
+        "output": "Complete; two dependent fixture tasks passed and integrated; backend fixture (NO AI).",
+        "run_dir": ".vanguard/runs/demo-3651882fc9"
+      },
+      "codex_live_run": {
+        "code": 0,
+        "status": "complete",
+        "run_id": "999d4087724d",
+        "backend": "Codex CLI through existing Sign in with ChatGPT session",
+        "local_llm_used": false,
+        "tasks": {
+          "source-evidence": "merged",
+          "numeric-traces": "merged",
+          "cli-demo": "merged",
+          "readme": "merged",
+          "release-review": "merged"
+        },
+        "integration_checks": {
+          "unittest_count": 7,
+          "unittest_code": 0,
+          "cli_demo_code": 0,
+          "output": "Fixed: 0 -> 2 -> 7 -> 13; recurrent: 0 -> 1 -> 3 -> 7; depth=3; parameter sets=3 vs 1."
+        },
+        "review": "No release blockers; code and research artifacts persisted in examples/high-extension-loop-demo."
+      },
+      "codex_cli_usage": {
+        "recorded_model_turns": 5,
+        "input_tokens": 1262654,
+        "cached_input_tokens": 1133184,
+        "output_tokens": 8781,
+        "reasoning_output_tokens": 118,
+        "total_tokens_derived_input_plus_output": 1271435,
+        "by_task": {
+          "source-evidence": {
+            "input": 309271,
+            "cached_input": 280960,
+            "output": 2017
+          },
+          "numeric-traces": {
+            "input": 297820,
+            "cached_input": 273920,
+            "output": 1719
+          },
+          "cli-demo": {
+            "input": 224311,
+            "cached_input": 201728,
+            "output": 1626
+          },
+          "readme": {
+            "input": 237457,
+            "cached_input": 201216,
+            "output": 1800
+          },
+          "release-review": {
+            "input": 193795,
+            "cached_input": 175360,
+            "output": 1619
+          }
+        },
+        "caveat": "Counters were reported by Codex CLI, cached input is included in input totals, and these values are not the official ChatGPT Plus quota or a billing measure."
+      },
+      "usage_report_regression": {
+        "code": 0,
+        "output": "Test proves Codex turn counters are reported separately from direct API calls and include saved attempts."
+      },
+      "headless_connectivity": {
+        "codex_mcp_enabled": true,
+        "stdio_initialize_and_tools": "10 tools returned by Vanguard MCP server; vanguard_usage_report appears in catalog and executes read-only",
+        "full_codex_desktop_mcp_run": "not performed; Desktop must restart after connection setup to load new tools"
+      },
+      "example": {
+        "path": "examples/high-extension-loop-demo",
+        "tests": 7,
+        "test_code": 0,
+        "cli_demo_code": 0,
+        "interpretation": "Toy recurrent-depth illustration only; not a GPT/LLM implementation."
+      },
+      "architecture_diagram": {
+        "code": 0,
+        "path": "docs/architecture-vanguard.png",
+        "output": "Rendered from 0.9.1 SVG with installed Edge at 1800x1080 and visually inspected."
+      },
+      "template_archive": {
+        "path": "../vanguard-harness-template-0.9.1-client-agnostic.zip",
+        "files": 440,
+        "crc_verified": true,
+        "runtime_state_excluded": true
+      },
+      "mcp_usage_report": {
+        "code": 0,
+        "output": "Usage response is scoped to the requested Git project and task run; Codex counters are reported per task and per run; cross-project lookup is rejected."
+      },
+      "installed_codex_skill": {
+        "code": 0,
+        "output": "User-level vanguard-orchestrator SKILL.md synced with project skill; SHA-256 verified."
+      }
+    },
+    "observations": [
+      "The first numeric-core RED was a missing-function AttributeError, not an assertion-level behavior failure. Codex worker TDD instructions now reject missing-import/symbol and setup failures as valid RED. This correction has not yet been validated in another live model run.",
+      "The five-task sample is a small-case token-overhead baseline. The planner prompt now asks for the smallest viable DAG and fewer standalone documentation/review slices; this policy has not yet had a second live A/B run.",
+      "The Codex MCP server is registered and enabled; ten tools, including read-only vanguard_usage_report, pass stdio catalog/service tests. A live Codex Desktop orchestration call remains unverified; restart Desktop to load new tools.",
+      "OpenCode setup code and tests are present, but OpenCode is not installed for live validation.",
+      "Git worktrees are not an OS sandbox; Codex workspace-write and current host controls remain part of the security boundary."
+    ]
+  },
+  "follow_up_0.9.2": {
+    "captured_at": "2026-11-28T12:10:12+03:00",
+    "versions": {
+      "vanguard-harness": "0.9.2",
+      "cli-anything-hub": "0.4.1",
+      "python": "3.12.10"
+    },
+    "checks": {
+      "global_vanguard_cli": {
+        "code": 0,
+        "output": "uv tool editable install exposes vanguard in the user local bin; --help includes the anything command."
+      },
+      "cli_hub_setup": {
+        "code": 0,
+        "output": "Pinned CLI-Hub and six transitive packages installed into the project .vanguard/tools/cli-anything virtual environment; doctor confirms 0.4.1 and analytics_disabled=true."
+      },
+      "cli_hub_search": {
+        "code": 0,
+        "query": "blender",
+        "result_count": 1,
+        "output": "vanguard anything search blender --json returned the structured Blender catalog entry."
+      },
+      "local_worker_catalog_tool": {
+        "code": 0,
+        "output": "catalog_read returned bounded structured JSON through the same CLI-Hub environment; source_is_untrusted_data=true."
+      },
+      "install_approval_gate": {
+        "code": 1,
+        "expected": true,
+        "output": "install blender without --approve was stopped before invoking CLI-Hub install."
+      },
+      "ruff": {
+        "code": 0,
+        "output": "Targeted Ruff check passed for agents.py, cli.py, cli_anything.py, runner.py and package-template.py."
+      },
+      "lock_and_diff": {
+        "code": 0,
+        "output": "git diff --check and offline lock checks passed for the Harness and CLI-Anything integration."
+      },
+      "architecture_diagram": {
+        "code": 0,
+        "path": "docs/architecture-vanguard.png",
+        "output": "Rendered from the 0.9.2 SVG in Edge using Playwright at 1800x1080 and visually inspected."
+      },
+      "global_skills": {
+        "code": 0,
+        "output": "Project and user-level cli-anything and vanguard-orchestrator skills synced; SHA-256 values matched."
+      },
+      "formal_tests": {
+        "run": false,
+        "reason": "No test suite was run for this request; targeted lint, lock, CLI and catalog-tool checks were used."
+      },
+      "template_archive": {
+        "path": "../vanguard-harness-template-0.9.2-cli-anything.zip",
+        "files": 469,
+        "crc_verified": true,
+        "runtime_state_excluded": true
+      }
+    },
+    "observations": [
+      "CLI-Hub 0.4.1 is installed in the current Harness project environment; other Git projects bootstrap the same pinned environment on first catalog use.",
+      "No application-specific CLI package was installed because the request named no target application. Each such package remains a separate approved, project-local install.",
+      "Local LM Studio workers can search the catalog through a bounded read-only tool. Application CLI execution is available to shell-backed Codex or Hermes tasks.",
+      "Codex must be restarted to load the newly installed global cli-anything skill and refreshed Vanguard orchestration instructions."
+    ]
   }
 }

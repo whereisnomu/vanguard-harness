@@ -1,41 +1,103 @@
 # System Design
 
-Статус: реализованный шаблон 0.2.1; 27.11.2026.
+Статус: headless-архитектура 0.9.2; 28.11.2026.
 
-![Архитектура Vanguard Harness 0.2.1](architecture-vanguard.png)
+![Архитектура Vanguard Harness 0.9.2](architecture-vanguard.svg)
 
 Векторная версия: [architecture-vanguard.svg](architecture-vanguard.svg).
 
 ```mermaid
 flowchart LR
-    U[Пользователь] --> L[Launcher]
-    L --> P[Планировщик: Codex CLI по умолчанию<br/>LM Studio — альтернатива]
-    P --> C[contracts.py<br/>план и DAG]
-    C --> R[runner.py<br/>оркестратор]
-    R --> W[Workers: LocalWorker / Codex / Hermes]
-    W --> G[Task checks · scope · diff]
-    G --> I[Последовательная интеграция<br/>+ финальный gate]
-    I --> O[Integration branch + evidence]
-    R -.состояние / checkpoints.-> D[.vanguard на диске]
-    W -. выбранные инструкции .-> S[.agents/skills]
-    I -.резюме + evidence.-> M[SQLite по проектам]
-    M -.явный экспорт.-> H[Honcho]
-    X[Ouroboros MCP] -.опциональный workflow.-> P
+    U[Пользователь] -->|чат или голос| C[Любой клиент<br/>Codex · OpenCode · CLI · другой MCP]
+    C --> SK[Portable Agent Skill<br/>vanguard-orchestrator]
+    C <-->|локальный stdio MCP| A[client_setup.py · mcp_server.py]
+    C -->|терминальный режим| CL[cli.py]
+    A --> L[launcher.py<br/>request · plan · lifecycle]
+    CL --> L
+    L --> P[Планировщик<br/>Codex Plus · LM Studio · Hermes]
+    P --> K[contracts.py<br/>risk · spec · task DAG]
+    K --> R[runner.py<br/>resume · checkpoints · gates]
+    R --> W[Workers<br/>малые задачи · отдельные контексты]
+    W -. web-задача .-> FB[Локальный browser_batch MCP]
+    FB --> E[Edge · loopback origin]
+    W -. web-задача .-> MWG[Modern Web Guidance<br/>выбранный skill]
+    W -. app CLI .-> CA[CLI-Anything skill<br/>CLI-Hub · project-local tools]
+    W --> G[Task checks · diff · scope]
+    G --> I[Интеграция<br/>последовательные gates]
+    I --> O[Integration branch<br/>evidence · review]
+    R <-->|jobs · runs · checkpoints| D[.vanguard на диске]
+    A <-->|init · status · validate| RE[research/<slug><br/>в Git-проекте]
+    C -->|актуальные источники| RE
+    RE --> RV[Provenance validation]
+    RV -->|review человеком| KB[Отдельная общая Knowledge Base]
+    I --> M[SQLite<br/>короткая память проекта]
+    M -. выбранный экспорт .-> H[Honcho, opt-in]
+    R --> LR[learning.py<br/>повторные сигналы]
+    LR --> LP[Review proposal]
+    LP -->|approve человеком| M
+    W -. scoped .-> SK
+    X[Ouroboros MCP<br/>альтернативный workflow] -. opt-in .-> P
 ```
 
 ## Границы компонентов
+
+- `mcp_server.py`: local stdio API между чатом и durable workflow. Проверяет Git-root, размер
+  постановки и task ID, сохраняет hash плана, запускает detached worker и отдаёт компактный статус.
+  Usage tool читает только run выбранного проекта. MCP не открывает сетевой порт и не принимает
+  произвольные shell-команды.
+- `client_setup.py`: подключает Codex через CLI и объединяет OpenCode JSON-конфигурацию. Не меняет
+  чужие MCP-серверы, устанавливает portable skill отдельно и задаёт подтверждение запуска/resume.
+- `.agents/skills/vanguard-orchestrator`: workflow агента для поиска активного проекта, планирования,
+  выполнения после разрешения пользователя, checkpoints и долговечных исследований. Диалог, голос,
+  диктовка и основные разрешения принадлежат выбранному клиенту.
+- `cli.py`: те же операции доступны через `connect codex|opencode`, `start`, research, status/resume,
+  usage и review-learning; usage раздельно показывает прямые model API calls и usage events Codex CLI,
+  если клиент их вернул; `worker-run` — внутренний entrypoint фонового запуска.
+- `voice_input.py`: локальный микрофон и GGUF Whisper остаются в legacy desktop-клиенте как
+  необязательный fallback. В Codex предпочтителен native input клиента; аудио Vanguard в Codex не отправляет.
 
 - `contracts.py`: проверяет структуру плана, пути, зависимости и команды до исполнения.
 - `runner.py`: готовность DAG, ограничения одновременной записи, OS-lock одного запуска,
   worktree, коммиты, merge, gates, атомарные снимки состояния и продолжение.
 - `agents.py`: ограниченный OpenAI-compatible tool loop; адаптеры Hermes/Codex. Выбранные skills
   подмешиваются только текущей задаче. API-агент не имеет свободного shell-инструмента.
+- `integrations/fast-browser`: только выбранная задача Codex получает отдельный stdio MCP через
+  вызовные `-c` настройки CLI; auto-approval задаётся только конкретному `browser_batch` tool.
+  `browser_batch` объединяет до 16 role/label/placeholder-действий,
+  возвращает короткий accessibility snapshot и открывает отдельный headed Edge. Прокси ограничивает
+  навигацию точным loopback scheme/host/port; глобальный Codex config и остальные вызовы не меняются.
+  Нативные окна и canvas остаются на визуальном CUA.
+- `.agents/skills/modern-web-guidance` и `web_guidance.py`: Chrome web guidance подключается к задачам,
+  меняющим HTML/CSS/DOM/client JavaScript. Локальному worker доступны только поиск и получение до пяти
+  guide IDs; package и corpus закреплены, telemetry выключена. Файловый вывод CLI читается только из
+  ограниченного временного пути. Среда npm очищена от user API-токенов и использует пустые config-файлы.
+  Backend-задачи не получают этот skill/tool.
+- `cli_anything.py` и `.agents/skills/cli-anything`: маршрутизирует только прикладные задачи к
+  CLI-Hub или upstream методологии создания agent-native CLI. Hub и выбранные пакеты изолируются
+  виртуальной средой активного Git worktree; установка/запуск требуют конкретного одобренного
+  действия, а Hub analytics отключён. Локальный worker получает ограниченный catalog lookup;
+  запуск app CLI выполняет shell-capable Codex/Hermes.
 - `process.py`: argv без оболочки, таймауты с остановкой дерева процессов, ограниченный вывод.
 - `memory.py`: SQLite, поиск только в нужном проекте, ссылка на evidence обязательна.
-- `cli.py`: конфигурация, явный выбор backend, планирование, status/usage, экспорт и Honcho sync.
+- `learning.py`: отчёты по завершённым запускам и повторным категориям ошибок; создаёт только
+  review-предложения, а одобренные уроки подаёт похожей задаче как неприоритетную подсказку.
+- `launcher.py`: durable task intake, hash плана, lifecycle manifest и запуск проверенной постановки.
+- `desktop.py` и `conversations.py`: сохранённый совместимый UI; доступен отдельно, но не обязателен
+  и не владеет состоянием.
+- `conversations.py`: проектная выборка job-артефактов для списка чатов и отображения истории из request,
+  plan, lifecycle, ограниченной части progress log и worker checkpoint. Исходные материалы остаются
+  на диске; полная переписка не переигрывается модели.
+- `.agents/skills/`: только task-scoped выбор продуктовых и интерфейсных инструкций. Модельный
+  планировщик назначает discovery, UX, visual design или accessibility skill по виду работы.
+- `research.py`: проектная папка исследования, чекпойнты между CLI-запусками, реестр источников,
+  валидация связей claim→source и создание ручного предложения в отдельную общую Knowledge Base.
+- `agents.py`: задача с ролью `researcher` автоматически получает `vanguard-research`; планировщик
+  помечает исследование этой ролью, а worker получает протокол продолжения без ручных команд от пользователя.
 
 Планировщик предлагает задачи; контроллер не является LLM. Он считает зависимости и выполняет
 проверяемую механику обычным кодом. Модель не нужна для ожидания, Git, статуса или сохранения памяти.
+После запуска автоматическая сводка также строится обычным кодом; для повторных сигналов нужно
+подтверждение человека, а изменение skills или кода самообучением не выполняется.
 
 ## Жизненный цикл
 
@@ -98,6 +160,18 @@ Honcho — опциональный серверный слой. `honcho-sync` �
 автоматическое чтение профилей Honcho во все задания в этой версии не реализовано.
 Для возможностей памяти внутри Hermes используется официальный Honcho Memory Provider Plugin.
 
+## Долгосрочное исследование
+
+Папка `research/<id>/` в исходном проекте содержит charter/protocol, состояние и append-only
+события, реестр источников, реестр утверждений со связями evidence, заметки и синтез. MCP или CLI
+создают и проверяют её; внешний клиент ищет источники и обновляет материалы. Команда
+`research checkpoint` сохраняет передачу, а `research validate` проверяет структуру и связи.
+Соседняя общая база содержит только предложения до ручного review; автоматического продвижения
+в `topics/` нет. Навык `vanguard-research` автоматически применяет CLI checkpoint во внешнем агенте
+и `save_progress` в ограниченном Harness worker; пользователь не должен вызывать эти команды сам.
+У локального LM Studio агента сетевого поиска пока нет. Полный вывод и оставшиеся границы приведены в
+[LONG-RUNNING-RESEARCH.md](LONG-RUNNING-RESEARCH.md).
+
 ## Реальные ограничения
 
 Worktree — изоляция рабочих копий, а не доступа к ОС. Приёмочные команды считаются доверенным
@@ -108,11 +182,10 @@ Worktree — изоляция рабочих копий, а не доступа 
 при выборе удалённого API. Логи могут содержать исходный код и результаты инструментов.
 
 Важно: внешние acceptance-команды контроллер запускает через `process.run` от имени пользователя;
-это не означает, что они наследуют sandbox Codex worker. В Codex worker используются
-`workspace-write` и `approval_policy=never`, поэтому после показа и принятия общего плана отдельного
-запроса согласия на каждое действие нет. Для недоверенного кода нужна дополнительная изоляция
-процессов, очищенное окружение и более узкие лимиты до запуска проекта. Подробный анализ и план
-усиления находятся в [LONG-RUNNING-RESEARCH.md](LONG-RUNNING-RESEARCH.md).
+это не означает, что они наследуют sandbox Codex worker. После подтверждённого MCP-запуска worker
+использует sandbox и policy своего профиля Codex. Для недоверенного кода нужна дополнительная
+изоляция процессов, очищенное окружение и более узкие лимиты до запуска проекта. Подробный анализ
+и план усиления находятся в [LONG-RUNNING-RESEARCH.md](LONG-RUNNING-RESEARCH.md).
 
 Независимое содержательное ревью не заменяется зелёными тестами. Навык `code-review` доступен;
 перед переносом integration в основную ветку проверьте спецификацию и diff отдельным проходом.

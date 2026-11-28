@@ -85,8 +85,11 @@ class Session:
         if not error and name == "run_check" and isinstance(value, dict) and value.get("code") == 0:
             event["checked_generation"] = self.data.get("generation", 0)
         self.data["events"].append(event)
-        self.data["messages"].append({"role": "tool", "tool_call_id": call["id"],
-                                      "content": json.dumps(value, ensure_ascii=False)[:16000]})
+        limit = 48000 if name == "modern_web_guidance" else 16000
+        content = json.dumps(value, ensure_ascii=False)
+        if len(content) > limit:
+            content = content[:limit] + "\n[tool result truncated by harness]"
+        self.data["messages"].append({"role": "tool", "tool_call_id": call["id"], "content": content})
         if error:
             self.data["tool_failures"] += 1
         if self.data["pending"]:
@@ -149,6 +152,8 @@ class Session:
         for e in self.data["events"][-8:]:
             value = e["result"]
             recent.append({"tool": e["tool"], "error": e["error"], "path": e.get("args", {}).get("path"),
+                           "query": (e.get("args", {}).get("query", "")[:240]
+                                     if e["tool"] == "modern_web_guidance" else None),
                            "code": value.get("code") if isinstance(value, dict) else None,
                            "observation": str(value)[-240:]})
         failures = []
@@ -165,7 +170,9 @@ class Session:
                 "recent_failures": failures[-6:],
                 "observed_files": list(self.data["files"])[-24:], "recent_actions": recent,
                 "instructions": "Continue only the assigned task in the same worktree. Its writable paths are "
-                "the exclusive scope; use no files from sibling tasks. Recent failed actions must not be repeated "
+                "the exclusive scope; use no files from sibling tasks. If a retrieved Modern Web Guidance guide "
+                "did not fit the last context window, retrieve the same guide ID again from the local npm cache. "
+                "Recent failed actions must not be repeated "
                 "unless the arguments or observed state change. Inspect existing files before editing. "
                 "Use read_context to retrieve full specification/progress/history. Earlier checks are "
                 "observations, not acceptance of the current files; rerun checks before finishing."}

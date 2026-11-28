@@ -1,0 +1,9 @@
+[project]
+name = "vanguard-cli-anything-runtime"
+version = "0.1.0"
+description = "Isolated CLI-Hub environment used by Vanguard projects"
+requires-python = ">=3.12"
+dependencies = ["cli-anything-hub==0.4.1"]
+
+[tool.uv]
+package = false

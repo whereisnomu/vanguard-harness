@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Local registration</title>
+<h1>Registration</h1>
+<form action="/submitted" method="get">
+  <div>
+    <label for="name">Full name (required)</label>
+    <input id="name" name="name" autocomplete="name" required>
+  </div>
+  <div>
+    <label for="note">Note</label>
+    <input id="note" name="note" placeholder="Optional note">
+  </div>
+  <div>
+    <label for="track">Track</label>
+    <select id="track" name="track">
+      <option value="">Choose a track</option>
+      <option value="design">Design</option>
+    </select>
+  </div>
+  <div>
+    <input id="consent" type="checkbox" name="consent" required>
+    <label for="consent">I agree (required)</label>
+  </div>
+  <button type="submit">Submit registration</button>
+</form>
+<button type="button">Duplicate</button>
+<button type="button">Duplicate</button>
+</html>

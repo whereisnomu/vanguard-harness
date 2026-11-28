@@ -43,6 +43,23 @@ def validate(plan):
         raise ContractError("Plan name is required")
     if not isinstance(plan.get("spec"), str) or not plan["spec"].strip():
         raise ContractError("Write a spec with observable acceptance criteria first")
+    prototype = plan.get("prototype")
+    if prototype is not None:
+        if not isinstance(prototype, dict) or type(prototype.get("needed")) is not bool:
+            raise ContractError("prototype must state whether a prototype is needed")
+        if any(not isinstance(prototype.get(key, ""), str) for key in ("artifact", "reason")):
+            raise ContractError("prototype artifact and reason must be text")
+    risk = plan.get("risk_review")
+    if risk is not None:
+        if not isinstance(risk, dict) or risk.get("risk") not in ("low", "moderate", "high", "unassessed"):
+            raise ContractError("risk_review must declare low, moderate, high or unassessed risk")
+        if type(risk.get("human_gate_required")) is not bool:
+            raise ContractError("risk_review must declare human_gate_required as a boolean")
+        for field in ("threats", "controls"):
+            values = risk.get(field, [])
+            if (not isinstance(values, list) or len(values) > 20
+                    or any(not isinstance(value, str) or not value.strip() or len(value) > 1000 for value in values)):
+                raise ContractError(f"risk_review.{field} must be a list of short text items")
     tasks = plan.get("tasks")
     if not isinstance(tasks, list) or not 1 <= len(tasks) <= 32:
         raise ContractError("Expected 1..32 tasks; split larger work into milestones")

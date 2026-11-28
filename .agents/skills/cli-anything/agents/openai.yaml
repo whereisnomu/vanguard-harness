@@ -1,0 +1,4 @@
+interface:
+  display_name: "CLI-Anything"
+  short_description: "Find agent-native CLIs or build a CLI-Anything harness."
+  default_prompt: "Use $cli-anything to inspect CLI-Hub for a suitable tool, or build, refine, test, validate, or list a harness for the user's target software or source repository."

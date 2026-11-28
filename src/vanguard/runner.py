@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from .contracts import overlap, owns, validate
+from .learning import project_learning_dir, refresh_project_learning
 from .memory import Memory
 from .process import git, run
 from .storage import save_json
@@ -177,11 +178,13 @@ class Orchestrator:
             if red["code"] == 0 or red["timeout"] or task["red"]["contains"] not in red["output"]:
                 raise ValueError("RED gate did not reproduce the expected failing behavior")
         context = {"spec": self.plan["spec"], "run_dir": str(self.root),
+                   "project_root": str(self.repo),
                    "attempt": self.state["tasks"][task["id"]]["attempt"],
                    "cancel": self.cancel,
                    "report": lambda event, **fields: self.event(event, task=task["id"], **fields),
                    "skills_root": str(self.skills_root) if self.skills_root else None,
-                   "timeout": self.timeout, "memory": self.memory.search(str(self.repo), limit=3)}
+                   "timeout": self.timeout,
+                   "memory": self.memory.search(str(self.repo), query=task["title"], limit=3)}
         result = self.worker(task, directory, context)
         evidence["worker"] = result
         assert_scope(directory, task["paths"], base)
@@ -321,4 +324,12 @@ class Orchestrator:
                 raise
             self.persist()
             self.event("run_finished", status=self.state["status"])
+            try:
+                learning_root = self.root.parent.parent / "learning"
+                refresh_project_learning(self.root.parent, learning_root, self.repo)
+                self.state["learning_report"] = str(project_learning_dir(learning_root, self.repo) / "REPORT.md")
+            except Exception as error:
+                # Learning/reporting is auxiliary: preserve the accepted run result and expose the failure.
+                self.state["learning_error"] = f"{type(error).__name__}: {str(error)[:500]}"
+            self.persist()
             return self.state

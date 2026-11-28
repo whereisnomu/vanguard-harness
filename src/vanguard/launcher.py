@@ -1,12 +1,16 @@
 """Human-facing local-agent launcher; existing CLI remains available for automation."""
 import argparse
 import contextlib
+import hashlib
 import io
 import json
+import os
 import shutil
+import subprocess
 import sys
 import urllib.error
 import uuid
+from datetime import datetime, timezone
 from pathlib import Path
 
 from .agents import ChatClient, make_plan, private
@@ -31,15 +35,24 @@ def create_project(path):
 
 def execute_request(repo, request, jobs_dir, planner, model, approve, config_file=None, max_sessions=None,
                     worker_profile="lmstudio"):
+    prepared = prepare_request(repo, request, jobs_dir, planner, backend=worker_profile, model=model)
+    if not approve(prepared["plan"], prepared["plan_path"]):
+        return {**prepared, "status": "planned"}
     from .cli import main as cli_main
+    return execute_prepared_plan(prepared["job_dir"], worker_profile, model, config_file, max_sessions,
+                                 runner=cli_main)
+
+
+def prepare_request(repo, request, jobs_dir, planner, backend="lmstudio", model=None):
+    """Create durable intake, design and task artifacts without starting workers."""
     repo = Path(repo).resolve()
     if not request.strip():
         raise ValueError("Describe the desired result first")
-    git(repo, "rev-parse", "HEAD")
+    base_head = git(repo, "rev-parse", "HEAD")
     if git(repo, "status", "--porcelain"):
         raise ValueError("Project must be clean; save existing user changes before starting")
     job = Path(jobs_dir) / uuid.uuid4().hex[:12]
-    job.mkdir(parents=True)
+    job.mkdir(parents=True, exist_ok=False)
     request_path, plan_path = job / "request.md", job / "plan.json"
     write_bytes(request_path, request.encode())
     files = [f for f in git(repo, "ls-files").splitlines() if not private(f)]
@@ -53,10 +66,61 @@ def execute_request(repo, request, jobs_dir, planner, model, approve, config_fil
                 raise
             request = original_request + "\nYour previous plan was invalid. Fix this schema error: " + str(error)[:1000]
     save_json(plan_path, plan)
-    result = {"status": "planned", "plan_path": plan_path, "request_path": request_path}
-    if not approve(plan, plan_path):
-        return result
+    prototype = plan.get("prototype") or {}
+    lifecycle = {
+        "version": 1,
+        "job_id": job.name,
+        "repo": str(repo),
+        "base_head": base_head,
+        "plan_sha256": hashlib.sha256(plan_path.read_bytes()).hexdigest(),
+        "backend": backend,
+        "model": model,
+        "phase": "planned",
+        "created_at": datetime.now(timezone.utc).isoformat(),
+        "updated_at": datetime.now(timezone.utc).isoformat(),
+        "stages": [
+            {"id": "discovery", "status": "complete", "artifact": str(request_path)},
+            {"id": "design", "status": "complete", "artifact": "plan.json:spec"},
+            {"id": "prototype", "status": "required" if prototype.get("needed") is True else "not_required",
+             "artifact": prototype.get("artifact", ""), "reason": prototype.get("reason", "")},
+            {"id": "decomposition", "status": "complete", "artifact": "plan.json:tasks"},
+            {"id": "implementation", "status": "pending"},
+            {"id": "verification", "status": "pending"},
+            {"id": "security_review", "status": "review_required",
+             "risk_review": plan.get("risk_review", {"risk": "unassessed"})},
+            {"id": "release", "status": "review_required"},
+            {"id": "maintenance", "status": "pending"},
+        ],
+    }
+    lifecycle_path = job / "lifecycle.json"
+    save_json(lifecycle_path, lifecycle)
+    return {"status": "planned", "job_dir": job, "plan_path": plan_path,
+            "backend": backend, "model": model,
+            "request_path": request_path, "lifecycle_path": lifecycle_path, "plan": plan}
+
+
+def execute_prepared_plan(job_dir, worker_profile, model=None, config_file=None, max_sessions=None,
+                          on_output=None, runner=None):
+    """Execute an approved saved plan after confirming the source tree has not changed."""
+    from .cli import ROOT
+
+    job = Path(job_dir).resolve()
+    manifest_path, plan_path = job / "lifecycle.json", job / "plan.json"
+    lifecycle = json.loads(manifest_path.read_text(encoding="utf-8"))
+    if hashlib.sha256(plan_path.read_bytes()).hexdigest() != lifecycle.get("plan_sha256"):
+        raise ValueError("Saved plan changed after review; prepare and review a fresh plan")
+    repo = Path(lifecycle["repo"]).resolve()
+    current_head = git(repo, "rev-parse", "HEAD")
+    if current_head != lifecycle["base_head"] or git(repo, "status", "--porcelain"):
+        raise ValueError("Project changed after planning; prepare a fresh plan from the current Git state")
+    lifecycle["phase"] = "running"
+    lifecycle["updated_at"] = datetime.now(timezone.utc).isoformat()
+    for stage in lifecycle["stages"]:
+        if stage["id"] == "implementation":
+            stage["status"] = "in_progress"
+    save_json(manifest_path, lifecycle)
     run_dir = job.parent.parent / "runs" / job.name
+    root = Path(config_file).resolve().parent if config_file else ROOT
     argv = (["--config", str(config_file)] if config_file else []) + [
         "run", str(plan_path), "--repo", str(repo), "--run-dir", str(run_dir),
         "--profile", worker_profile, "--progress"]
@@ -64,15 +128,43 @@ def execute_request(repo, request, jobs_dir, planner, model, approve, config_fil
         argv.extend(["--model", model])
     if max_sessions is not None:
         argv.extend(["--max-sessions", str(max_sessions)])
-    with contextlib.redirect_stdout(io.StringIO()):
-        code = cli_main(argv)
+    if runner:
+        with contextlib.redirect_stdout(io.StringIO()):
+            code = runner(argv)
+    else:
+        cli_python = os.environ.get("VANGUARD_PYTHON", sys.executable)
+        env = dict(os.environ, PYTHONUTF8="1", PYTHONIOENCODING="utf-8")
+        try:
+            process = subprocess.Popen([cli_python, "-m", "vanguard.cli", *argv], cwd=root, env=env,
+                                       stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                                       encoding="utf-8", errors="replace")
+            for line in process.stdout:
+                if on_output:
+                    on_output(line.rstrip("\r\n"))
+            code = process.wait()
+        except OSError as error:
+            lifecycle["phase"] = "failed"
+            lifecycle["failure"] = str(error)
+            lifecycle["updated_at"] = datetime.now(timezone.utc).isoformat()
+            save_json(manifest_path, lifecycle)
+            raise RuntimeError("Could not start Vanguard worker process") from error
     state_path = run_dir / "state.json"
     state = json.loads(state_path.read_text(encoding="utf-8")) if state_path.exists() else {}
-    return {**result, "status": state.get("status", "failed"), "run_dir": run_dir,
+    status = state.get("status", "failed")
+    lifecycle["phase"] = status
+    lifecycle["updated_at"] = datetime.now(timezone.utc).isoformat()
+    for stage in lifecycle["stages"]:
+        if stage["id"] == "implementation":
+            stage["status"] = "complete" if status == "complete" else status
+        elif stage["id"] == "verification":
+            stage["status"] = "passed" if status == "complete" else status
+    save_json(manifest_path, lifecycle)
+    return {"status": status, "plan_path": plan_path, "request_path": job / "request.md",
+            "lifecycle_path": manifest_path, "run_dir": run_dir,
             "integration_path": state.get("integration_path"), "exit_code": code}
 
 
-def ensure_model(cfg, root, preferred=None):
+def ensure_model(cfg, root, preferred=None, interactive=True, log=print):
     """Only local LM Studio is started; no model weights or accounts are downloaded."""
     p = cfg["profiles"]["lmstudio"]
     client = ChatClient(p["base_url"], model=preferred, key_env=p.get("key_env", "LM_STUDIO_API_TOKEN"), timeout=5)
@@ -81,7 +173,7 @@ def ensure_model(cfg, root, preferred=None):
     except urllib.error.URLError:
         if not shutil.which("lms"):
             raise RuntimeError("Откройте LM Studio → Developer и запустите локальный сервер на порту 1234") from None
-        print("Запускаю локальный сервер LM Studio…")
+        log("Запускаю локальный сервер LM Studio…")
         started = run(["lms", "server", "start", "--bind", "127.0.0.1", "--port", "1234"], root, 60)
         if started["code"]:
             raise RuntimeError(started["output"][-1500:])
@@ -109,19 +201,22 @@ def ensure_model(cfg, root, preferred=None):
         default = next((i for i, c in enumerate(choices) if c["loaded"]), None)
     if default is None:
         default = next((i for i, c in enumerate(choices) if "qwen3.8-9b" in c["key"].lower()), 0)
-    print("\nЛокальные модели:")
-    for i, choice in enumerate(choices, 1):
-        suffix = f"загружена, окно {choice.get('context', '?')}" if choice["loaded"] else "есть на диске"
-        print(f"  {i}. {choice['id']} — {suffix}")
-    answer = input(f"Модель [{default + 1}]: ").strip()
-    index = int(answer) - 1 if answer else default
+    if interactive:
+        log("\nЛокальные модели:")
+        for i, choice in enumerate(choices, 1):
+            suffix = f"загружена, окно {choice.get('context', '?')}" if choice["loaded"] else "есть на диске"
+            log(f"  {i}. {choice['id']} — {suffix}")
+        answer = input(f"Модель [{default + 1}]: ").strip()
+        index = int(answer) - 1 if answer else default
+    else:
+        index = default
     if not 0 <= index < len(choices):
         raise ValueError("Нет такой модели")
     selected = choices[index]
     if not selected["loaded"]:
         if not shutil.which("lms"):
             raise ValueError("Загрузите эту модель в LM Studio вручную")
-        print("Загружаю модель с окном 32768; для большего окна можно заранее загрузить её в LM Studio…")
+        log("Загружаю модель с окном 32768; для большего окна можно заранее загрузить её в LM Studio…")
         loaded = run(["lms", "load", selected["key"], "--identifier", "vanguard-local",
                       "--context-length", "32768", "--yes"], root, 180)
         if loaded["code"]:
@@ -193,7 +288,9 @@ def menu(cfg, root):
     while True:
         print("\nVANGUARD — агенты\n1. Новая задача\n2. Продолжить сохранённую работу\n"
               "3. Проверить / загрузить LM Studio\n4. Проверочный пример с реальным локальным агентом\n"
-              "5. Проверить вход Codex / ChatGPT\n0. Выход")
+              "5. Проверить вход Codex / ChatGPT\n6. Создать исследовательское пространство\n"
+              "7. Инициализировать общую базу знаний\n"
+              "8. Посмотреть самообучение Harness и проверить предложения\n0. Выход")
         try:
             option = input("Выбор [1]: ").strip() or "1"
             if option == "0":
@@ -214,6 +311,45 @@ def menu(cfg, root):
                           "api-key": "вход через API key; это отдельный API-биллинг",
                           "signed-out": "вход в Codex не выполнен"}
                 print("Codex:", labels[identity])
+                continue
+            if option == "6":
+                repo_text = input("Папка Git-проекта для материалов исследования: ").strip().strip('"')
+                slug = input("Короткий ID латиницей, например ai-safety: ").strip()
+                question = input("Главный исследовательский вопрос: ").strip()
+                code = cli_main(["--config", str(root / "harness.toml"), "research", "init", "--repo", repo_text,
+                                 "--slug", slug, "--question", question])
+                print("Создание завершилось с кодом", code)
+                continue
+            if option == "7":
+                code = cli_main(["--config", str(root / "harness.toml"), "research", "kb-init"])
+                print("Инициализация общей базы знаний завершилась с кодом", code)
+                continue
+            if option == "8":
+                from .learning import project_learning_dir
+                repo_text = input("Путь к Git-проекту: ").strip().strip('"')
+                if not repo_text:
+                    print("Укажите папку проекта.")
+                    continue
+                repo = Path(repo_text).expanduser().resolve()
+                code = cli_main(["--config", str(root / "harness.toml"), "learn", "status",
+                                 "--repo", str(repo)])
+                report = project_learning_dir(root / ".vanguard/learning", repo) / "REPORT.json"
+                if code == 0 and report.exists():
+                    data = json.loads(report.read_text(encoding="utf-8"))
+                    pending = data.get("pending_proposals", [])
+                    if pending:
+                        ids = {proposal["id"] for proposal in pending}
+                        proposal_id = input("ID предложения для review (Enter — пропустить): ").strip()
+                        if proposal_id:
+                            if proposal_id not in ids:
+                                print("Этот ID не относится к ожидающим review предложениям проекта.")
+                                continue
+                            decision = input("a — принять урок, r — отклонить [Enter — пропустить]: ").strip().lower()
+                            if decision in ("a", "r"):
+                                review_code = cli_main(["--config", str(root / "harness.toml"), "learn", "review",
+                                                        "--repo", str(repo), "--proposal", proposal_id,
+                                                        "--decision", "approve" if decision == "a" else "reject"])
+                                print("Review завершён с кодом", review_code)
                 continue
             if option == "2":
                 saved = resumable_runs(root)
@@ -244,7 +380,7 @@ def menu(cfg, root):
                 print("Продолжение завершилось с кодом", code)
                 continue
             if option != "1":
-                print("Выберите пункт 0–5.")
+                print("Выберите пункт 0–8.")
                 continue
             raw_path = input("Папка проекта (существующий Git-проект или новая пустая папка): ").strip().strip('"')
             if not raw_path:
