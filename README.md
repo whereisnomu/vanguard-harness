@@ -82,6 +82,7 @@ vanguard connect opencode
 - [System Design](docs/ARCHITECTURE.md) — модули, хранение и восстановление.
 - [Software lifecycle](docs/SOFTWARE-LIFECYCLE.md) — от discovery до поддержки.
 - [Workflow](docs/WORKFLOW.md) — SDD, TDD, декомпозиция и приёмка.
+- [Git for agents](docs/GIT-FOR-AGENTS.md) — worktree, ownership, evidence, recovery и remote gates.
 - [Long-running research](docs/LONG-RUNNING-RESEARCH.md) — durable evidence и открытые вопросы.
 - [Harness research](docs/RESEARCH.md) — источники и основания инженерных решений.
 - [Self-evolving learning](docs/specs/self-evolving-learning.md) — обучение только после review.

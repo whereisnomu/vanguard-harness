@@ -2,7 +2,7 @@ import json
 import sys
 from types import SimpleNamespace
 
-from vanguard.process import run
+from vanguard.process import git, git_snapshot, run
 
 
 def test_run_can_launch_with_a_minimal_environment(tmp_path, monkeypatch):
@@ -34,3 +34,19 @@ def test_git_parses_paths_from_stdout_without_stderr_warnings(tmp_path, monkeypa
 
     assert process.git(tmp_path, "diff", "--name-only", "-z") == "README.md\0"
     assert observed["stdin"] == process.subprocess.DEVNULL
+
+
+def test_git_snapshot_records_machine_readable_worktree_identity(tmp_path):
+    git(tmp_path, "init", "-b", "main")
+    (tmp_path / "README.md").write_text("snapshot\n", encoding="utf-8")
+    git(tmp_path, "add", "README.md")
+    git(tmp_path, "-c", "user.name=Test", "-c", "user.email=test@localhost", "commit", "-m", "initial")
+
+    snapshot = git_snapshot(tmp_path)
+
+    assert snapshot["worktree"] == tmp_path.resolve().as_posix()
+    assert snapshot["root"] == tmp_path.resolve().as_posix()
+    assert snapshot["branch"] == "main"
+    assert len(snapshot["head"]) == 40
+    assert "# branch.head main" in snapshot["status"]
+    assert "worktree " in snapshot["worktrees"]

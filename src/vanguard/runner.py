@@ -12,7 +12,7 @@ from pathlib import Path
 from .contracts import overlap, owns, validate
 from .learning import project_learning_dir, refresh_project_learning
 from .memory import Memory
-from .process import git, run
+from .process import git, git_snapshot, run
 from .storage import save_json
 from .sessions import WorkPaused, checkpoint_path
 
@@ -167,7 +167,7 @@ class Orchestrator:
     def perform(self, task, directory):
         record = self.state["tasks"][task["id"]]
         base = record.get("base_head") or git(directory, "rev-parse", "HEAD")
-        evidence = {"base": base}
+        evidence = {"base": base, "git_before": git_snapshot(directory)}
         red_file = self.root / "evidence" / f"red-{task['id']}-{record['attempt']}.json"
         if record.get("continued") and red_file.exists():
             evidence["red"] = json.loads(red_file.read_text(encoding="utf-8"))
@@ -187,9 +187,11 @@ class Orchestrator:
                    "memory": self.memory.search(str(self.repo), query=task["title"], limit=3)}
         result = self.worker(task, directory, context)
         evidence["worker"] = result
+        evidence["git_after_worker"] = git_snapshot(directory)
         assert_scope(directory, task["paths"], base)
         checks = [run(argv, directory, self.timeout) for argv in task["checks"]]
         evidence["checks"] = checks
+        evidence["git_after_checks"] = git_snapshot(directory)
         save_json(self.root / "evidence" / f"{task['id']}-{self.state['tasks'][task['id']]['attempt']}.json", evidence)
         if any(c["code"] != 0 for c in checks):
             raise ValueError("Task acceptance check failed; inspect evidence")
@@ -199,11 +201,14 @@ class Orchestrator:
             git(directory, "diff", "--cached", "--check")
             commit(directory, f"feat: {task['title']}")
         evidence["commit"] = git(directory, "rev-parse", "HEAD")
+        evidence["git_after_commit"] = git_snapshot(directory)
+        save_json(self.root / "evidence" / f"{task['id']}-{self.state['tasks'][task['id']]['attempt']}.json", evidence)
         return evidence
 
     def integrate(self, task, evidence):
         directory = Path(self.state["integration_path"])
         tip = self.state["integration_head"]
+        merge_evidence = {"task_commit": evidence["commit"], "git_before": git_snapshot(directory)}
         try:
             git(directory, "-c", "core.hooksPath=", "merge", "--no-ff", "--no-commit", evidence["commit"])
             staged_tree = git(directory, "write-tree")
@@ -212,7 +217,7 @@ class Orchestrator:
                         or self.state["tasks"][t["id"]]["status"] == "merged"]
             checks = [{"task": t["id"], **run(argv, directory, self.timeout)}
                       for t in selected for argv in t["checks"]]
-            save_json(self.root / "evidence" / f"merge-{task['id']}.json", checks)
+            merge_evidence["checks"] = checks
             if any(c["code"] for c in checks):
                 raise ValueError("Merged task regressed acceptance checks")
             if git(directory, "write-tree") != staged_tree:
@@ -224,6 +229,9 @@ class Orchestrator:
             merge = run(["git", "rev-parse", "-q", "--verify", "MERGE_HEAD"], directory)
             if merge["code"] == 0:
                 commit(directory, f"merge: {task['title']}")
+            merge_evidence["commit"] = git(directory, "rev-parse", "HEAD")
+            merge_evidence["git_after"] = git_snapshot(directory)
+            save_json(self.root / "evidence" / f"merge-{task['id']}.json", merge_evidence)
         except BaseException:
             self.abort_merge(directory, tip)
             raise

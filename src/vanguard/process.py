@@ -69,3 +69,25 @@ def git(repo, *args):
         detail = result.stderr or result.stdout
         raise RuntimeError(f"git {' '.join(args[:3])}: {detail}")
     return result.stdout.strip()
+
+
+def git_snapshot(repo):
+    """Return stable, machine-readable identity and status for a Git worktree."""
+    worktree = Path(repo).resolve()
+    root = Path(git(repo, "rev-parse", "--show-toplevel")).resolve()
+    git_dir = Path(git(repo, "rev-parse", "--git-dir"))
+    common_dir = Path(git(repo, "rev-parse", "--git-common-dir"))
+    if not git_dir.is_absolute():
+        git_dir = worktree / git_dir
+    if not common_dir.is_absolute():
+        common_dir = worktree / common_dir
+    return {
+        "worktree": worktree.as_posix(),
+        "root": root.as_posix(),
+        "git_dir": git_dir.resolve().as_posix(),
+        "common_dir": common_dir.resolve().as_posix(),
+        "branch": git(repo, "branch", "--show-current") or None,
+        "head": git(repo, "rev-parse", "HEAD"),
+        "status": git(repo, "status", "--porcelain=v2", "-z", "--branch"),
+        "worktrees": git(repo, "worktree", "list", "--porcelain", "-z"),
+    }

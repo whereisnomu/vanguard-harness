@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "id": "git-agent-practices",
+  "repo": "C:\\Users\\admin\\Desktop\\projects\\vanguard-harness",
+  "question": "Какие проверенные практики безопасной и эффективной работы агентов с Git нужно добавить в Vanguard: ветки, worktree, ownership, коммиты, интеграция, review, push и восстановление?",
+  "phase": "review",
+  "created_at": "2026-11-28T10:00:45.076521+00:00",
+  "updated_at": "2026-11-28T10:19:31.517017+00:00",
+  "next_action": "Review the committed guide and decide whether to enable account-level GitHub rulesets, CODEOWNERS, signed commits, or a merge queue.",
+  "done": [
+    "Implemented the source-backed Git-for-agents guide, updated repository agent/workflow pointers, added machine-readable Git snapshots and evidence around worker checks and integration, and passed the full verification suite."
+  ],
+  "open_questions": [
+    "Should this private GitHub repository enable branch protection, CODEOWNERS, signed commits, or a merge queue?"
+  ],
+  "budget": {
+    "max_sessions": null,
+    "max_minutes": null,
+    "max_model_calls": null
+  }
+}

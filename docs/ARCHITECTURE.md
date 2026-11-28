@@ -58,7 +58,8 @@ flowchart LR
 
 - `contracts.py`: проверяет структуру плана, пути, зависимости и команды до исполнения.
 - `runner.py`: готовность DAG, ограничения одновременной записи, OS-lock одного запуска,
-  worktree, коммиты, merge, gates, атомарные снимки состояния и продолжение.
+  worktree, machine-readable Git snapshots, коммиты, merge, gates, атомарные снимки состояния и
+  продолжение. Агентская Git-процедура — в [GIT-FOR-AGENTS.md](GIT-FOR-AGENTS.md).
 - `agents.py`: ограниченный OpenAI-compatible tool loop; адаптеры Hermes/Codex. Выбранные skills
   подмешиваются только текущей задаче. API-агент не имеет свободного shell-инструмента.
 - `integrations/fast-browser`: только выбранная задача Codex получает отдельный stdio MCP через
