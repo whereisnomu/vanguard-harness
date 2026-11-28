@@ -34,13 +34,16 @@ def test_codex_planner_uses_cli_last_message_without_an_api_key(tmp_path, monkey
     assert not any("mcp_servers." in arg for arg in seen["argv"])
 
 
-def test_hermes_planner_uses_isolated_read_only_cli(tmp_path, monkeypatch):
+def test_hermes_planner_uses_configured_read_only_cli(tmp_path, monkeypatch):
     import vanguard.agents as agents
     import vanguard.cli as cli
 
     seen = {}
 
     def fake_run(argv, cwd, timeout, env=None, input_text=None):
+        if argv[1:4] == ["config", "get", "model"]:
+            return {"code": 0, "output": json.dumps({"provider": "openai-codex",
+                    "default": "gpt-6.2-sol", "context_length": 500000}), "seconds": 0}
         seen.update(argv=argv, cwd=cwd, timeout=timeout, env=env, prompt=input_text)
         return {"code": 0, "output": '{"version": 1}', "seconds": 1.0}
 
@@ -56,8 +59,8 @@ def test_hermes_planner_uses_isolated_read_only_cli(tmp_path, monkeypatch):
     assert usage == {}
     assert seen["argv"][:4] == [str(executable), "chat", "--query-file", "-"]
     assert "--oneshot" in seen["argv"]
-    assert "--safe-mode" in seen["argv"]
-    assert "--ignore-user-config" in seen["argv"]
+    assert "--safe-mode" not in seen["argv"]
+    assert "--ignore-user-config" not in seen["argv"]
     assert "--ignore-rules" in seen["argv"]
     assert "--toolsets" in seen["argv"]
     assert seen["argv"][seen["argv"].index("--toolsets") + 1] == ""
@@ -66,6 +69,45 @@ def test_hermes_planner_uses_isolated_read_only_cli(tmp_path, monkeypatch):
     assert Path(seen["cwd"]) == tmp_path
     assert Path(seen["env"]["HERMES_HOME"]).name == "hermes-home"
     assert Path(seen["env"]["TERMINAL_CWD"]) == tmp_path
+
+
+def test_hermes_preflight_rejects_stale_codex_route(tmp_path, monkeypatch):
+    import vanguard.agents as agents
+
+    def fake_run(*args, **kwargs):
+        return {"code": 0, "output": json.dumps({"provider": "openai-codex",
+                "default": "gpt-6.2-sol", "context_length": 16384,
+                "base_url": "http://127.0.0.1:1234/v1"}), "seconds": 0}
+
+    monkeypatch.setattr(agents, "run", fake_run)
+    result = agents.hermes_config_preflight("hermes.exe", tmp_path / "home", tmp_path,
+                                            "openai-codex", "gpt-6.2-sol")
+
+    assert result["ready"] is False
+    assert "model.base_url must be unset for openai-codex" in result["issues"]
+    assert "model.context_length must be at least 64000" in result["issues"]
+
+
+def test_hermes_planner_fails_before_chat_when_preflight_is_bad(tmp_path, monkeypatch):
+    import vanguard.agents as agents
+
+    calls = []
+
+    def fake_run(argv, *args, **kwargs):
+        calls.append(argv)
+        return {"code": 0, "output": json.dumps({"provider": "openai-codex",
+                "default": "gpt-6.2-sol", "context_length": 16384,
+                "base_url": "http://127.0.0.1:1234/v1"}), "seconds": 0}
+
+    monkeypatch.setattr(agents, "run", fake_run)
+    planner = agents.HermesClient("hermes.exe", tmp_path / "home", tmp_path,
+                                  model="gpt-6.2-sol", provider="openai-codex")
+
+    with pytest.raises(RuntimeError, match="Hermes preflight failed"):
+        planner.complete([{"role": "user", "content": "Return JSON"}])
+
+    assert len(calls) == 1
+    assert calls[0][1:4] == ["config", "get", "model"]
 
 
 def test_doctor_reports_hermes_provider_without_probing_auth(tmp_path, monkeypatch):
@@ -81,10 +123,14 @@ def test_doctor_reports_hermes_provider_without_probing_auth(tmp_path, monkeypat
 
     def fake_run(argv, cwd, timeout, env=None, input_text=None):
         calls.append((argv, env))
+        if argv[1:4] == ["config", "get", "model"]:
+            return {"code": 0, "output": json.dumps({"provider": "openai-codex",
+                    "default": "gpt-6.2-sol", "context_length": 500000}), "seconds": 0}
         return {"code": 0, "output": "Hermes Agent v-test", "seconds": 0}
 
     monkeypatch.setattr(cli, "client_for", lambda *args: FakeClient())
     monkeypatch.setattr(cli, "run", fake_run)
+    monkeypatch.setattr(cli, "hermes_config_preflight", lambda *args: {"ready": True})
     cfg = {"default_profile": "lmstudio", "profiles": {
         "lmstudio": {"backend": "local"},
         "hermes": {"backend": "hermes", "executable": "hermes.exe", "home": ".hermes",
@@ -95,6 +141,7 @@ def test_doctor_reports_hermes_provider_without_probing_auth(tmp_path, monkeypat
 
     assert result["hermes"]["provider"] == "openai-codex"
     assert result["hermes"]["cli"]["reachable"] is True
+    assert result["hermes"]["preflight"]["ready"] is True
     assert result["hermes"]["auth"].startswith("not probed")
     assert calls[0][0][-1] == "--version"
 

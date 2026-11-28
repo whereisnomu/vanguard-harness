@@ -17,6 +17,9 @@ from .storage import save_json, write_bytes
 from .sessions import Session, digest
 
 
+HERMES_MIN_CONTEXT_LENGTH = 64_000
+
+
 class ContextLimitError(RuntimeError):
     pass
 
@@ -543,6 +546,10 @@ class HermesWorker:
         self.model, self.timeout, self.provider = model, timeout, provider
 
     def __call__(self, task, directory, context):
+        preflight = hermes_config_preflight(self.executable, self.home, directory,
+                                            self.provider, self.model)
+        if not preflight["ready"]:
+            raise RuntimeError("Hermes preflight failed: " + "; ".join(preflight["issues"]))
         prompt = "\n\n".join(m["content"] for m in messages_for(task, directory, context))
         prompt += "\nDo not commit changes: the outer orchestrator owns Git commits and integration."
         resolved_checks = [[python_executable() if a == "{python}" else a for a in argv]
@@ -662,9 +669,13 @@ class HermesClient:
     def complete(self, messages, tools=None):
         if tools:
             raise ValueError("Hermes planning client does not expose API tool schemas")
+        preflight = hermes_config_preflight(self.executable, self.home, self.cwd,
+                                            self.provider, self.model)
+        if not preflight["ready"]:
+            raise RuntimeError("Hermes preflight failed: " + "; ".join(preflight["issues"]))
         prompt = "\n\n".join(m.get("content", "") for m in messages)
         argv = [self.executable, "chat", "--query-file", "-", "--oneshot", "--source", "tool",
-                "--quiet", "--safe-mode", "--ignore-user-config", "--ignore-rules",
+                "--quiet", "--ignore-rules",
                 "--toolsets", "", "--format", "text", "--in", self.cwd,
                 "--max-turns", "1", "--cli"]
         if self.provider != "openai-codex":
@@ -681,6 +692,59 @@ class HermesClient:
         if not content:
             raise RuntimeError("Hermes planner returned an empty final message")
         return {"role": "assistant", "content": content}, {}
+
+
+def hermes_config_preflight(executable, home, cwd, provider=None, model=None):
+    """Check the local Hermes route before a long planner/worker process starts.
+
+    Hermes' troubleshooting mode ignores ``config.yaml``.  Vanguard relies on the
+    configured gateway for Codex OAuth, its endpoint selection, and the model context
+    window, so silently bypassing that config can turn a deterministic setup error into
+    a long-lived worker timeout.
+    """
+    result = {"ready": True, "checked": False, "issues": []}
+    if provider != "openai-codex":
+        return result
+    result["checked"] = True
+    try:
+        config = run([str(executable), "config", "get", "model", "--json"], cwd, 10,
+                     env={"HERMES_HOME": str(home), "TERMINAL_CWD": str(cwd)})
+    except OSError:
+        result.update(ready=False, code=None)
+        result["issues"].append("Hermes executable is not available")
+        return result
+    if config["code"]:
+        result.update(ready=False, code=config["code"])
+        result["issues"].append("Hermes model config could not be read")
+        return result
+    try:
+        values = json.loads(config["output"])
+    except (TypeError, json.JSONDecodeError):
+        result.update(ready=False, code=config["code"])
+        result["issues"].append("Hermes model config was not valid JSON")
+        return result
+    if not isinstance(values, dict):
+        result.update(ready=False, code=config["code"])
+        result["issues"].append("Hermes model config was not an object")
+        return result
+    configured_provider = values.get("provider")
+    configured_model = values.get("default")
+    context_length = values.get("context_length")
+    result.update(provider=configured_provider, model=configured_model,
+                  context_length=context_length, base_url_configured=bool(values.get("base_url")))
+    if configured_provider != provider:
+        result["issues"].append(
+            f"model.provider is {configured_provider or 'unset'}; expected {provider}")
+    if model and configured_model != model:
+        result["issues"].append(
+            f"model.default is {configured_model or 'unset'}; expected {model}")
+    if values.get("base_url"):
+        result["issues"].append("model.base_url must be unset for openai-codex")
+    if not isinstance(context_length, int) or context_length < HERMES_MIN_CONTEXT_LENGTH:
+        result["issues"].append(
+            f"model.context_length must be at least {HERMES_MIN_CONTEXT_LENGTH}")
+    result["ready"] = not result["issues"]
+    return result
 
 
 def make_plan(client, request, project_files=()):

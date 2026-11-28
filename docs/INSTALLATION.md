@@ -209,8 +209,19 @@ Hermes использует отдельный `HERMES_HOME`. Основной �
 
 ```powershell
 ./tools/hermes.ps1 auth add openai-codex
+./tools/hermes.ps1 config set model.provider openai-codex
+./tools/hermes.ps1 config set model.default gpt-6.2-sol
+./tools/hermes.ps1 config unset model.base_url
+./tools/hermes.ps1 config set model.context_length 500000
 ./tools/hermes.ps1 chat --provider openai-codex --model gpt-6.2-sol --toolsets file,terminal
 ```
+
+Для Codex-маршрута `model.base_url` должен быть unset: иначе старый адрес LM Studio
+может переопределить provider. Hermes требует минимум 64K контекста; в каталоге Hermes
+для `gpt-6.2-sol` указано 500K. `vanguard doctor` проверяет эти условия до запуска
+долгого planner/worker. Planner Vanguard не использует `--safe-mode`, поскольку этот
+режим игнорирует рабочий `HERMES_HOME/config.yaml` и может зависнуть вместо понятной
+ошибки preflight.
 
 Если нужен полностью локальный smoke-test, можно явно выбрать LM Studio:
 

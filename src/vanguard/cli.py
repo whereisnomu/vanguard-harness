@@ -12,7 +12,7 @@ import uuid
 from pathlib import Path
 
 from .agents import (ChatClient, CodexClient, CodexWorker, HermesClient, HermesWorker, LocalWorker,
-                     make_plan, read_bounded)
+                     hermes_config_preflight, make_plan, read_bounded)
 from .contracts import load
 from .memory import Memory
 from .learning import project_learning_dir, refresh_project_learning, review_learning
@@ -193,6 +193,9 @@ def doctor(cfg, root):
             "hermes_installed": hermes.exists(), "hermes_executable": str(hermes),
             "hermes": {"cli": hermes_cli, "home": str(hermes_home),
                        "provider": hermes_profile.get("provider"),
+                       "preflight": hermes_config_preflight(
+                           hermes, hermes_home, root, hermes_profile.get("provider"),
+                           hermes_profile.get("model")),
                        "auth": "not probed; authenticate Hermes explicitly"},
             "ouroboros_installed": ouroboros.exists(), "honcho_sdk": installed("honcho-ai"),
             "honcho_key_configured": bool(os.environ.get(cfg["memory"]["honcho_key_env"])),
