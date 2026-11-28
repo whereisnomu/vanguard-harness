@@ -209,7 +209,7 @@ Hermes использует отдельный `HERMES_HOME`. Основной �
 
 ```powershell
 ./tools/hermes.ps1 auth add openai-codex
-./tools/hermes.ps1 chat --provider openai-codex --toolsets file,terminal
+./tools/hermes.ps1 chat --provider openai-codex --model gpt-6.2-sol --toolsets file,terminal
 ```
 
 Если нужен полностью локальный smoke-test, можно явно выбрать LM Studio:

@@ -555,7 +555,9 @@ class HermesWorker:
                    "Use the actual worktree path above, including its attempt suffix; do not guess paths.")
         argv = [self.executable, "chat", "--query-file", "-", "--oneshot", "--source", "tool",
                 "--cli", "--quiet", "--in", str(directory), "--toolsets", "file,terminal",
-                "--max-turns", "24", "--run-budget", str(self.timeout)]
+                "--max-turns", "24"]
+        if self.provider != "openai-codex":
+            argv.extend(["--run-budget", str(self.timeout)])
         if self.provider:
             argv.extend(["--provider", self.provider])
         if self.model:
@@ -664,7 +666,9 @@ class HermesClient:
         argv = [self.executable, "chat", "--query-file", "-", "--oneshot", "--source", "tool",
                 "--quiet", "--safe-mode", "--ignore-user-config", "--ignore-rules",
                 "--toolsets", "", "--format", "text", "--in", self.cwd,
-                "--max-turns", "1", "--run-budget", str(self.timeout), "--cli"]
+                "--max-turns", "1", "--cli"]
+        if self.provider != "openai-codex":
+            argv.extend(["--run-budget", str(self.timeout)])
         if self.provider:
             argv.extend(["--provider", self.provider])
         if self.model:

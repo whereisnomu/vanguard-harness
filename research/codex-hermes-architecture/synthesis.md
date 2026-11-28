@@ -145,3 +145,9 @@ The durable architecture is therefore fail-stop and manually resumable, not an a
 multi-day service: a detached process may outlive the Codex window, but process/host loss still
 requires an explicit resume. This boundary is intentional until a supervisor, lease and recovery
 policy are separately designed and tested.
+
+Live smoke observation after OAuth: Hermes reported the `openai-codex` credential as logged in, but
+the gateway rejected `--run-budget` and required an explicit model. The adapter now omits that
+provider-incompatible flag and relies on Vanguard's outer process timeout; a 60-second model probe
+still ended with timeout code 124 and no answer. Therefore provider authentication is verified,
+provider-backed semantic quality is not, and the live arm remains unavailable for quality claims.

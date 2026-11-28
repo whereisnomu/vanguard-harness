@@ -212,6 +212,16 @@ Pareto-нейтральный результат с явным преимуще�
 availability не может автоматически продвинуть arm в shared knowledge. Такой gate следует
 state-machine и review policy из `docs/LONG-RUNNING-RESEARCH.md:193-204` и [C-008].
 
+## Live provider observation
+
+After separate Hermes OpenAI Codex OAuth, `hermes auth list` and `hermes doctor` reported the
+credential as logged in. The first Vanguard-shaped invocation exposed two environment facts: the
+gateway rejected `--run-budget`, and safe mode required an explicit model. The adapter was adjusted
+to omit `--run-budget` only for `openai-codex`, keep the outer Vanguard timeout, and configure
+`gpt-6.2-sol` explicitly. A 60-second adapter probe then exited with code 124 without a final
+answer. Classify this as provider latency/availability; do not count it as semantic failure or a
+quality result. No source/claim ledger entry was added because this is a local runtime observation.
+
 ## Источники и локальные якоря
 
 Существующие source IDs: [S-001], [S-002] — long-running harness; [S-003]—[S-006] — Hermes CLI и

@@ -30,6 +30,7 @@ home = ".tools/hermes-home"
 executable = ".tools/hermes-env/Scripts/hermes.exe"
 # Explicit provider keeps the Codex route deterministic. Authenticate Hermes separately.
 provider = "openai-codex"
+model = "gpt-6.2-sol"
 worker_timeout = 900
 
 [profiles.codex]

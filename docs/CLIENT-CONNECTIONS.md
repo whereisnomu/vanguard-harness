@@ -25,8 +25,9 @@ Codex CLI и его локальную авторизацию, добавляе�
 
 Внутри этого маршрута Hermes — не второй чат и не второй scheduler. Если в плане выбран профиль
 `hermes`, Vanguard вызывает Hermes CLI как planner/worker, а сам сохраняет goal, DAG, checkpoints,
-checks, merge и resume. В поставляемом `harness.toml` для Hermes явно указан `provider =
-"openai-codex"`; это требует отдельной авторизации Hermes (`hermes auth add openai-codex`) и не
+checks, merge и resume. В поставляемом `harness.toml` для Hermes явно указаны `provider =
+"openai-codex"` и `model = "gpt-6.2-sol"`; это требует отдельной авторизации Hermes
+(`hermes auth add openai-codex`) и не
 копирует секреты из Codex. Установка Hermes, наличие провайдера и успешная авторизация проверяются
 раздельно; при недоступном провайдере задача должна остаться диагностируемой/возобновляемой, а не
 считаться выполненной.

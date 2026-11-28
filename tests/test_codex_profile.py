@@ -62,6 +62,7 @@ def test_hermes_planner_uses_isolated_read_only_cli(tmp_path, monkeypatch):
     assert "--toolsets" in seen["argv"]
     assert seen["argv"][seen["argv"].index("--toolsets") + 1] == ""
     assert seen["argv"][seen["argv"].index("--provider") + 1] == "openai-codex"
+    assert "--run-budget" not in seen["argv"]
     assert Path(seen["cwd"]) == tmp_path
     assert Path(seen["env"]["HERMES_HOME"]).name == "hermes-home"
     assert Path(seen["env"]["TERMINAL_CWD"]) == tmp_path
