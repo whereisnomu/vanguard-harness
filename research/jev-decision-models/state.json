@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "id": "jev-decision-models",
+  "repo": "C:\\Users\\admin\\Desktop\\projects\\vanguard-harness",
+  "question": "Какая архитектура typed decision / System One моделей — Jev и альтернативы — оптимальна для принятия решений в Vanguard по качеству, задержке, стоимости, контролируемости и риску?",
+  "phase": "review",
+  "created_at": "2026-11-28T10:21:47.339286+00:00",
+  "updated_at": "2026-11-28T10:35:52.477307+00:00",
+  "next_action": "Choose the first low-risk Vanguard workload and data-sensitivity tier, then run the matched contract/quality/latency/calibration pilot before selecting a default backend.",
+  "done": [
+    "Completed the source-grounded synthesis: official Jev contract/privacy, Clef/Laya/Strands/Perplexity/OpenJev/Decision-4B alternatives, independent benchmark and failure-mode evidence, guardrail requirements, comparison matrix, provider-neutral adapter contract, and reversible Vanguard pilot protocol."
+  ],
+  "open_questions": [
+    "Which Vanguard decision workload and data-sensitivity tier should anchor the first local pilot?",
+    "Should the default be hosted Jev/Clef, self-hosted Clef/Strands/Laya, or a provider-neutral adapter with deterministic fallback?",
+    "What quality, p95 latency, review-coverage, and severe-error thresholds should block promotion?"
+  ],
+  "budget": {
+    "max_sessions": null,
+    "max_minutes": null,
+    "max_model_calls": null
+  }
+}
