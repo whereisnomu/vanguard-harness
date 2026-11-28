@@ -20,6 +20,16 @@ def test_accepts_dependency_graph():
     assert validate(p) is p
 
 
+def test_accepts_and_validates_durable_goal():
+    p = plan()
+    p["goal"] = {"objective": "Ship the checkout behavior", "success_criteria": ["Checks pass"],
+                  "status": "active", "next_action": "cart", "source": "user-request"}
+    assert validate(p) is p
+    p["goal"]["status"] = "done"
+    with pytest.raises(ContractError):
+        validate(p)
+
+
 @pytest.mark.parametrize("path", ["../other", "/root", "C:/secret", ".git/config", "src/../secret", "src/*.py"])
 def test_rejects_escaping_or_ambiguous_write_scope(path):
     p = plan()

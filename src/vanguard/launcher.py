@@ -71,6 +71,7 @@ def prepare_request(repo, request, jobs_dir, planner, backend="lmstudio", model=
         "version": 1,
         "job_id": job.name,
         "repo": str(repo),
+        "goal": plan["goal"],
         "base_head": base_head,
         "plan_sha256": hashlib.sha256(plan_path.read_bytes()).hexdigest(),
         "backend": backend,
@@ -151,6 +152,8 @@ def execute_prepared_plan(job_dir, worker_profile, model=None, config_file=None,
     state_path = run_dir / "state.json"
     state = json.loads(state_path.read_text(encoding="utf-8")) if state_path.exists() else {}
     status = state.get("status", "failed")
+    if state.get("goal"):
+        lifecycle["goal"] = state["goal"]
     lifecycle["phase"] = status
     lifecycle["updated_at"] = datetime.now(timezone.utc).isoformat()
     for stage in lifecycle["stages"]:
@@ -262,7 +265,7 @@ def resumable_runs(root):
         data = json.loads(state_path.read_text(encoding="utf-8"))
         routing = json.loads(runtime_path.read_text(encoding="utf-8"))
         if data.get("status") == "complete" or routing.get("selected", {}).get("backend") not in (
-                "local", "codex"):
+                "local", "codex", "hermes"):
             continue
         if Path(data["repo"]).resolve().is_relative_to(fixtures):
             continue
@@ -367,10 +370,14 @@ def menu(cfg, root):
                           "явный --retry-failed начинает новую попытку и сохраняет старую.")
                     continue
                 backend = routing["selected"]["backend"]
+                profile = "codex" if backend == "codex" else "hermes" if backend == "hermes" else "lmstudio"
                 argv = ["--config", str(root / "harness.toml"), "resume", str(path.parent),
-                        "--profile", "codex" if backend == "codex" else "lmstudio", "--progress"]
+                        "--profile", profile, "--progress"]
                 if backend == "codex":
                     codex_account_status(cfg, root, require_chatgpt=True)
+                    if routing["selected"].get("model"):
+                        argv.extend(["--model", routing["selected"]["model"]])
+                elif backend == "hermes":
                     if routing["selected"].get("model"):
                         argv.extend(["--model", routing["selected"]["model"]])
                 else:

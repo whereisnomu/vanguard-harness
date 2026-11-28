@@ -93,6 +93,59 @@ class Orchestrator:
     def persist(self):
         save_json(self.root / "state.json", self.state)
 
+    def write_goal(self):
+        goal = self.state["goal"]
+        (self.root / "GOAL.md").write_text(
+            "# Goal\n\n"
+            f"Objective: {goal['objective']}\n\n"
+            "Success criteria:\n"
+            + "".join(f"- {criterion}\n" for criterion in goal["success_criteria"])
+            + f"\nStatus: {goal['status']}\nNext action: {goal['next_action']}\n"
+            + f"Revision: {goal['revision']}\n",
+            encoding="utf-8")
+
+    def transition_goal(self, status, next_action, event):
+        goal = self.state["goal"]
+        if goal["status"] == status and goal["next_action"] == next_action:
+            return
+        goal["status"] = status
+        goal["next_action"] = next_action
+        goal["revision"] = int(goal.get("revision", 0)) + 1
+        goal.setdefault("history", []).append({
+            "at": datetime.now(timezone.utc).isoformat(),
+            "event": event,
+            "status": status,
+            "next_action": next_action,
+            "revision": goal["revision"],
+        })
+        self.write_goal()
+        self.persist()
+        self.event("goal_updated", event=event, status=status, next_action=next_action,
+                   revision=goal["revision"])
+
+    def next_goal_action(self):
+        for task in self.plan["tasks"]:
+            status = self.state["tasks"][task["id"]]["status"]
+            if status == "pending":
+                return task["id"]
+            if status == "paused":
+                return f"resume:{task['id']}"
+            if status == "failed":
+                return f"inspect:{task['id']}"
+        return "verify-integration"
+
+    def normalize_saved_goal(self):
+        goal = self.state.get("goal")
+        if not isinstance(goal, dict):
+            goal = dict(self.plan["goal"])
+            goal["status"] = "active"
+            goal["revision"] = 0
+            goal["history"] = []
+            self.state["goal"] = goal
+        goal.setdefault("revision", 0)
+        goal.setdefault("history", [])
+        self.write_goal()
+
     def initialize(self):
         # Never commit, reset or stash the user's original working tree.
         if git(self.repo, "rev-parse", "--show-toplevel").replace("\\", "/").casefold() != str(self.repo).replace("\\", "/").casefold():
@@ -123,6 +176,7 @@ class Orchestrator:
                     t.update(status="pending")
                     t.pop("continue_worktree", None)
                     t.pop("error", None)
+            self.normalize_saved_goal()
             self.persist()
             return
         if self.resume:
@@ -132,13 +186,20 @@ class Orchestrator:
         integration = self.root / "integration"
         base = git(self.repo, "rev-parse", "HEAD")
         git(self.repo, "worktree", "add", "-b", branch, str(integration), base)
+        goal = dict(self.plan["goal"])
+        goal.update(status="active", revision=0, history=[{
+            "at": datetime.now(timezone.utc).isoformat(), "event": "run_started",
+            "status": "active", "next_action": goal["next_action"], "revision": 0,
+        }])
         self.state = {"run_id": run_id, "repo": str(self.repo), "base": base,
                       "plan_hash": self.fingerprint, "integration_branch": branch,
                       "integration_path": str(integration), "integration_head": base,
-                      "status": "running", "tasks": {t["id"]: {"status": "pending", "attempt": 0}
-                                                     for t in self.plan["tasks"]}}
+                      "status": "running", "goal": goal,
+                      "tasks": {t["id"]: {"status": "pending", "attempt": 0}
+                                for t in self.plan["tasks"]}}
         save_json(self.root / "plan.json", self.plan)
         (self.root / "SPEC.md").write_text(self.plan["spec"] + "\n", encoding="utf-8")
+        self.write_goal()
         self.persist()
 
     def prepare(self, task):
@@ -151,6 +212,7 @@ class Orchestrator:
                 raise ValueError("Worker branch changed outside the runner")
             assert_scope(directory, task["paths"], record["base_head"])
             record.update(status="running", continued=True)
+            self.transition_goal("active", task["id"], "task_continued")
             self.persist()
             self.event("task_continued", task=task["id"], attempt=record["attempt"])
             return directory
@@ -160,6 +222,7 @@ class Orchestrator:
         git(self.repo, "worktree", "add", "-b", branch, str(directory), self.state["integration_head"])
         record.update(status="running", attempt=attempt, path=str(directory), branch=branch,
                       base_head=self.state["integration_head"], continued=False)
+        self.transition_goal("active", task["id"], "task_started")
         self.persist()
         self.event("task_started", task=task["id"], attempt=attempt)
         return directory
@@ -177,7 +240,9 @@ class Orchestrator:
             save_json(red_file, red)
             if red["code"] == 0 or red["timeout"] or task["red"]["contains"] not in red["output"]:
                 raise ValueError("RED gate did not reproduce the expected failing behavior")
-        context = {"spec": self.plan["spec"], "run_dir": str(self.root),
+        goal_context = {key: self.state["goal"][key]
+                        for key in ("objective", "success_criteria", "status", "next_action", "source")}
+        context = {"spec": self.plan["spec"], "goal": goal_context, "run_dir": str(self.root),
                    "project_root": str(self.repo),
                    "attempt": self.state["tasks"][task["id"]]["attempt"],
                    "cancel": self.cancel,
@@ -238,6 +303,7 @@ class Orchestrator:
         self.state["integration_head"] = git(directory, "rev-parse", "HEAD")
         record = self.state["tasks"][task["id"]]
         record.update(evidence, status="merged")
+        self.transition_goal("active", self.next_goal_action(), "task_merged")
         self.persist()
         self.event("task_merged", task=task["id"], commit=record["commit"])
         self.memory.put(f"{self.state['run_id']}:{task['id']}", str(self.repo),
@@ -263,6 +329,8 @@ class Orchestrator:
                 save_json(self.root / "runtime.json", self.runtime)
             self.memory = Memory(self.root.parent.parent / "memory.sqlite3")
             self.state["status"] = "running"
+            if self.resume:
+                self.transition_goal("active", self.next_goal_action(), "run_resumed")
             self.persist()
             active = {}
             try:
@@ -309,10 +377,12 @@ class Orchestrator:
                                 self.integrate(task, future.result())
                             except WorkPaused as error:
                                 self.state["tasks"][task["id"]].update(status="paused", error=str(error))
+                                self.transition_goal("paused", f"resume:{task['id']}", "task_paused")
                                 self.event("task_paused", task=task["id"], reason=str(error))
                                 self.persist()
                             except Exception as error:
                                 self.state["tasks"][task["id"]].update(status="failed", error=str(error))
+                                self.transition_goal("active", f"inspect:{task['id']}", "task_failed")
                                 self.event("task_failed", task=task["id"], error=str(error))
                                 self.persist()
                 if all(t["status"] == "merged" for t in self.state["tasks"].values()):
@@ -323,11 +393,18 @@ class Orchestrator:
                     self.state["status"] = "complete" if clean and all(c["code"] == 0 for c in checks) else "failed"
                     if not clean:
                         self.state["error"] = "Final checks modified the integration worktree"
+                    self.transition_goal("completed" if self.state["status"] == "complete" else "failed",
+                                         "review-run" if self.state["status"] == "complete" else "inspect-run",
+                                         "run_finished")
                 else:
                     self.state["status"] = ("paused" if any(t["status"] == "paused"
                                             for t in self.state["tasks"].values()) else "failed")
+                    self.transition_goal("paused" if self.state["status"] == "paused" else "failed",
+                                         "resume-run" if self.state["status"] == "paused" else "inspect-run",
+                                         "run_finished")
             except BaseException:
                 self.state["status"] = "interrupted"
+                self.transition_goal("paused", "resume-run", "run_interrupted")
                 self.persist()
                 raise
             self.persist()

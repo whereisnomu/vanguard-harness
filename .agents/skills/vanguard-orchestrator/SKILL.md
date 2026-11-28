@@ -8,6 +8,12 @@ description: Use for multi-step software design, implementation, repository rese
 Treat the active chat as the interface and the project files as the durable record. The user gives
 the outcome; you own intake, planning, decomposition, execution, verification, and checkpointing.
 
+For every new multi-step request, materialize a durable **goal** before treating the plan as ready:
+`objective`, 1..20 observable `success_criteria`, `status=active`, a concrete `next_action`, and
+`source=user-request` or `planner`. Keep this goal in the saved plan and run handoff; a short plan
+name is not a substitute. The goal is complete only after the controller's checks and the user's
+required gate agree.
+
 ## Start or resume
 
 1. Resolve the active Git root from the client workspace. Do not ask the user to copy paths or list
@@ -15,7 +21,10 @@ the outcome; you own intake, planning, decomposition, execution, verification, a
 2. If Vanguard MCP is connected, call `vanguard_project_status(repo_path)` and
    `vanguard_list_tasks(repo_path)`. Resume a matching active task using its saved ID and status.
    Otherwise use the installed Vanguard CLI yourself; never ask the user to run routine commands.
-3. For a new multi-step request, call `vanguard_prepare_task(repo_path, request, profile="codex")`.
+3. For a new multi-step request in this Vanguard checkout, call
+   `vanguard_prepare_task(repo_path, request, profile="hermes")`. Use `profile="codex"` only when
+   the user explicitly asks Codex CLI to be the planner/worker or Hermes readiness is unavailable
+   and the user accepts that fallback.
    Read the persisted spec and plan. Check scope, task dependencies, path ownership, acceptance
    commands, risk, and whether a prototype or research stage is needed. Keep independent tasks
    small enough for one fresh agent context; move durable findings, evidence, and decisions to files.
@@ -26,6 +35,17 @@ the outcome; you own intake, planning, decomposition, execution, verification, a
    action appears in the approved task, through `vanguard anything --approve install <name>`.
 4. If the user asked only for a plan, report it and stop. When they asked to research, build, fix,
    or otherwise deliver the outcome, continue automatically after the plan passes review.
+
+## Hermes inside the workflow
+
+Codex is the client and approval surface; Vanguard is the controller; Hermes is a configured
+planner/worker backend. When the selected profile is `hermes`, both planning and task execution
+must go through the Hermes CLI adapter with the explicit configured provider and isolated
+`HERMES_HOME`. The controller still owns the goal, DAG, checkpoints, checks, merge, and resume.
+Treat Hermes installation, provider readiness, and provider authentication as separate facts; a
+successful `hermes --version` does not prove that a model call can run. Keep provider credentials
+outside plans, prompts, evidence, and logs. Do not add a second scheduler or recursively invoke
+another orchestrator inside a Hermes task.
 
 ## Run and verify
 

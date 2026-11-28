@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1800" height="1080" viewBox="0 0 1800 1080" role="img" aria-labelledby="title desc">
-  <title id="title">Vanguard Harness 0.9.2 — headless R&amp;D architecture</title>
+  <title id="title">Vanguard Harness 0.9.3 — headless R&amp;D architecture</title>
   <desc id="desc">Client-agnostic orchestration across Codex, OpenCode, MCP, CLI, CLI-Hub app tools, persistent task runs, research knowledge and human approval gates.</desc>
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f8fafc"/><stop offset="1" stop-color="#e8eef8"/></linearGradient>
@@ -30,7 +30,7 @@
   </defs>
   <rect width="1800" height="1080" fill="url(#bg)"/>
   <rect width="1800" height="112" fill="url(#head)"/>
-  <text class="title" x="52" y="53">Vanguard Harness 0.9.2</text>
+  <text class="title" x="52" y="53">Vanguard Harness 0.9.3</text>
   <text class="subtitle" x="54" y="83">Headless orchestrator for long-running research and software delivery</text>
   <text class="subtitle" x="1728" y="55" text-anchor="end">LOCAL · DURABLE · CLIENT-AGNOSTIC</text>
 

@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "id": "codex-hermes-architecture",
+  "repo": "C:\\Users\\admin\\Desktop\\projects\\vanguard-harness",
+  "question": "Как должна выглядеть проверяемая архитектура Vanguard для работы через Codex с Hermes как planner/worker, чтобы обычный запрос автоматически становился целью и durable-планом, а многочасовые/многодневные исследования и разработки продолжались через checkpoints, context rollover, evidence, memory, recovery и human gates? Какие лучшие практики подтверждены первичными/официальными источниками, какие противоречия есть, что безопасно интегрировать и как измерить эффективность?",
+  "phase": "review",
+  "created_at": "2026-11-28T11:52:05.173662+00:00",
+  "updated_at": "2026-11-28T12:19:08.659246+00:00",
+  "next_action": "Review and commit the diff; after separate Hermes OAuth, run a live provider pilot on the frozen benchmark without mixing fixture/routing/live results.",
+  "done": [
+    "Source-grounded audit complete: 13 primary/official sources and 12 claims; Hermes CLI/provider, Codex approval, durable-agent and FAIR/PROV/NIST/PRISMA boundaries recorded. Implemented Hermes planner routing with explicit openai-codex provider, Hermes preflight diagnostics, automatic durable goal materialization, GOAL.md/lifecycle/run goal revision-history and status transitions, and two independent audit notes. Full regression, Ruff, demo and research validation passed."
+  ],
+  "open_questions": [
+    "What supervisor/lease and stage-specific approval protocol is needed for automatic continuation after process failure or host restart?",
+    "How should provenance close the run -> provider/prompt/task version -> evidence -> claim chain and verify locator precision?"
+  ],
+  "budget": {
+    "max_sessions": null,
+    "max_minutes": null,
+    "max_model_calls": null
+  }
+}

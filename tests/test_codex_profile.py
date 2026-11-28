@@ -47,7 +47,8 @@ def test_hermes_planner_uses_isolated_read_only_cli(tmp_path, monkeypatch):
     monkeypatch.setattr(agents, "run", fake_run)
     executable = tmp_path / "hermes.exe"
     planner = cli.planner_for({"backend": "hermes", "executable": str(executable),
-                               "home": ".tools/hermes-home", "worker_timeout": 45}, {}, tmp_path, tmp_path)
+                               "home": ".tools/hermes-home", "provider": "openai-codex",
+                               "worker_timeout": 45}, {}, tmp_path, tmp_path)
 
     message, usage = planner.complete([{"role": "user", "content": "Return JSON"}])
 
@@ -60,9 +61,41 @@ def test_hermes_planner_uses_isolated_read_only_cli(tmp_path, monkeypatch):
     assert "--ignore-rules" in seen["argv"]
     assert "--toolsets" in seen["argv"]
     assert seen["argv"][seen["argv"].index("--toolsets") + 1] == ""
+    assert seen["argv"][seen["argv"].index("--provider") + 1] == "openai-codex"
     assert Path(seen["cwd"]) == tmp_path
     assert Path(seen["env"]["HERMES_HOME"]).name == "hermes-home"
     assert Path(seen["env"]["TERMINAL_CWD"]) == tmp_path
+
+
+def test_doctor_reports_hermes_provider_without_probing_auth(tmp_path, monkeypatch):
+    import vanguard.cli as cli
+
+    executable = tmp_path / "hermes.exe"
+    executable.touch()
+    calls = []
+
+    class FakeClient:
+        def models(self):
+            return []
+
+    def fake_run(argv, cwd, timeout, env=None, input_text=None):
+        calls.append((argv, env))
+        return {"code": 0, "output": "Hermes Agent v-test", "seconds": 0}
+
+    monkeypatch.setattr(cli, "client_for", lambda *args: FakeClient())
+    monkeypatch.setattr(cli, "run", fake_run)
+    cfg = {"default_profile": "lmstudio", "profiles": {
+        "lmstudio": {"backend": "local"},
+        "hermes": {"backend": "hermes", "executable": "hermes.exe", "home": ".hermes",
+                   "provider": "openai-codex"},
+    }, "memory": {"honcho_key_env": "MISSING_KEY"}}
+
+    result = cli.doctor(cfg, tmp_path)
+
+    assert result["hermes"]["provider"] == "openai-codex"
+    assert result["hermes"]["cli"]["reachable"] is True
+    assert result["hermes"]["auth"].startswith("not probed")
+    assert calls[0][0][-1] == "--version"
 
 
 def test_codex_worker_registers_browser_only_for_opted_in_task(tmp_path, monkeypatch):

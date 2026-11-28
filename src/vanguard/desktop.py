@@ -874,6 +874,8 @@ class VanguardDesktop:
             if backend == "codex":
                 codex_account_status(self.cfg, self.root, require_chatgpt=True)
                 profile, model = "codex", routing["selected"].get("model")
+            elif backend == "hermes":
+                profile, model = "hermes", routing["selected"].get("model")
             else:
                 profile = "lmstudio"
                 model = ensure_model(self.cfg, self.root, routing["selected"].get("model"),

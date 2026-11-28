@@ -1,8 +1,8 @@
 # System Design
 
-Статус: headless-архитектура 0.9.2; 28.11.2026.
+Статус: headless-архитектура 0.9.3; 28.11.2026.
 
-![Архитектура Vanguard Harness 0.9.2](architecture-vanguard.svg)
+![Архитектура Vanguard Harness 0.9.3](architecture-vanguard.svg)
 
 Векторная версия: [architecture-vanguard.svg](architecture-vanguard.svg).
 
@@ -14,7 +14,8 @@ flowchart LR
     C -->|терминальный режим| CL[cli.py]
     A --> L[launcher.py<br/>request · plan · lifecycle]
     CL --> L
-    L --> P[Планировщик<br/>Codex Plus · LM Studio · Hermes]
+    L --> GO[Durable Goal<br/>objective · criteria · next action]
+    GO --> P[Планировщик<br/>Codex Plus · LM Studio · Hermes CLI]
     P --> K[contracts.py<br/>risk · spec · task DAG]
     K --> R[runner.py<br/>resume · checkpoints · gates]
     R --> W[Workers<br/>малые задачи · отдельные контексты]
@@ -56,12 +57,17 @@ flowchart LR
 - `voice_input.py`: локальный микрофон и GGUF Whisper остаются в legacy desktop-клиенте как
   необязательный fallback. В Codex предпочтителен native input клиента; аудио Vanguard в Codex не отправляет.
 
-- `contracts.py`: проверяет структуру плана, пути, зависимости и команды до исполнения.
+- `contracts.py`: проверяет структуру плана, bounded goal, пути, зависимости и команды до исполнения.
+- `goal`: каждый запрос получает objective, наблюдаемые критерии успеха, статус и следующее
+  действие. Совместимость со старыми планами сохраняется через детерминированный fallback, но новые
+  планировщики должны возвращать цель явно.
 - `runner.py`: готовность DAG, ограничения одновременной записи, OS-lock одного запуска,
   worktree, machine-readable Git snapshots, коммиты, merge, gates, атомарные снимки состояния и
   продолжение. Агентская Git-процедура — в [GIT-FOR-AGENTS.md](GIT-FOR-AGENTS.md).
-- `agents.py`: ограниченный OpenAI-compatible tool loop; адаптеры Hermes/Codex. Выбранные skills
-  подмешиваются только текущей задаче. API-агент не имеет свободного shell-инструмента.
+- `agents.py`: адаптеры Hermes/Codex и ограниченный OpenAI-compatible tool loop. Hermes planner
+  запускается tool-less в `safe-mode`, Hermes worker получает только `file,terminal`; provider и
+  credentials изолированы от плана. Выбранные skills подмешиваются только текущей задаче.
+  API-агент не имеет свободного shell-инструмента.
 - `integrations/fast-browser`: только выбранная задача Codex получает отдельный stdio MCP через
   вызовные `-c` настройки CLI; auto-approval задаётся только конкретному `browser_batch` tool.
   `browser_batch` объединяет до 16 role/label/placeholder-действий,
@@ -99,6 +105,12 @@ flowchart LR
 проверяемую механику обычным кодом. Модель не нужна для ожидания, Git, статуса или сохранения памяти.
 После запуска автоматическая сводка также строится обычным кодом; для повторных сигналов нужно
 подтверждение человека, а изменение skills или кода самообучением не выполняется.
+
+В Codex-чате запрос проходит через локальный MCP/skill в этот же контроллер. Закрытие окна чата
+не является checkpoint: продолжение возможно по сохранённому task ID, если процесс был запущен и
+state/evidence записаны. Hermes не является фоновым сервисом сам по себе; он запускается
+контроллером на bounded task, а длительность обеспечивается state, попытками, checkpoints и
+resume.
 
 ## Жизненный цикл
 

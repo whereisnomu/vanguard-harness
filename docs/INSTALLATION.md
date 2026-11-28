@@ -1,14 +1,14 @@
 # Установка и проверка
 
-Актуальная версия: **0.9.2**, 28.11.2026. Среда: Windows x64.
+Актуальная версия: **0.9.3**, 28.11.2026. Среда: Windows x64.
 Каталог: `C:/Users/admin/Desktop/projects/vanguard-harness`.
 
 ## Установлено локально
 
 | Компонент | Версия / источник | Расположение |
 | --- | --- | --- |
-| Vanguard | 0.9.2, editable | `.venv/`, `src/vanguard/` |
-| Команда `vanguard` | 0.9.2, uv tool editable install | `%USERPROFILE%/.local/bin/vanguard.exe` |
+| Vanguard | 0.9.3, editable | `.venv/`, `src/vanguard/` |
+| Команда `vanguard` | 0.9.3, uv tool editable install | `%USERPROFILE%/.local/bin/vanguard.exe` |
 | Локальный голосовой ввод | `sounddevice` 0.5.6 + `transcribe-cpp` 0.5.1 (native provider 0.5.1), локальный Whisper GGUF | `.venv/`; модель остаётся в `%USERPROFILE%/.lmstudio/models/` |
 | Python для Vanguard | 3.12.10 | `.venv/Scripts/python.exe` |
 | Hermes Agent | tag v0.23.4, commit 8fc0374447313e276f6b9a2764bfc750190c966a | `.tools/sources/hermes-release`, `.tools/hermes-env/` |
@@ -41,7 +41,7 @@
 
 ## Headless-подключение к Codex
 
-Основной интерфейс 0.9.2 — чат выбранного клиента. `Connect Vanguard to Codex.cmd` выполняет
+Основной интерфейс 0.9.3 — чат выбранного клиента. `Connect Vanguard to Codex.cmd` выполняет
 `vanguard connect codex`: Codex CLI добавляет локальный stdio MCP к существующему user config,
 в `~/.agents/skills/vanguard-orchestrator` устанавливается portable skill, а запуск/продолжение
 получают `approval_mode="prompt"`. Настройка не заменяет ранее зарегистрированные MCP-серверы.
@@ -204,7 +204,15 @@ LM Studio. По списку `/models` могут возвращаться и д
 возвращён в исходное состояние OFF. Автозапуск сервисов не настраивался. Перед живой работой
 выполните команды загрузки/запуска выше; `doctor` без запущенного сервера покажет это явно.
 
-Hermes использует свой профиль с локальным провайдером LM Studio:
+Hermes использует отдельный `HERMES_HOME`. Основной профиль Vanguard теперь явно направляет его
+через `openai-codex`, но авторизация Hermes отдельная и намеренно не выполняется автоматически:
+
+```powershell
+./tools/hermes.ps1 auth add openai-codex
+./tools/hermes.ps1 chat --provider openai-codex --toolsets file,terminal
+```
+
+Если нужен полностью локальный smoke-test, можно явно выбрать LM Studio:
 
 ```powershell
 ./tools/hermes.ps1 --version
@@ -212,8 +220,10 @@ Hermes использует свой профиль с локальным про
 .venv/Scripts/python.exe tools/demo.py --profile hermes --model vanguard-local
 ```
 
-Измените `.tools/hermes-home/config.yaml`, если хотите другой постоянный model ID. Секреты не
-копируются из других клиентов. Профиль ограничен 24 turns; worker включает только file/terminal.
+Измените `harness.toml` только для явного выбора другого provider/model. Секреты не копируются из
+других клиентов и не записываются в планы/evidence. Профиль ограничен 24 turns; worker включает
+только `file,terminal`. `hermes --version` доказывает только установку CLI, а не готовность
+провайдера или доступность модели.
 
 ## Honcho и Meta: что требует вашего доступа
 

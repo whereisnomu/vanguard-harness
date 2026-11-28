@@ -37,6 +37,30 @@ def test_text_request_creates_reviewable_plan_before_any_worker_starts(tmp_path)
     assert git(repo, "status", "--porcelain") == ""
 
 
+def test_text_request_materializes_goal_when_planner_omits_it(tmp_path):
+    repo = create_project(tmp_path / "project")
+
+    class Planner:
+        def complete(self, messages, tools=None):
+            return {"role": "assistant", "content": json.dumps({"version": 1, "name": "Greeting",
+                "spec": "Create greeting.txt containing hello", "tasks": [{"id": "greeting",
+                "title": "Greeting", "prompt": "Write hello", "paths": ["greeting.txt"],
+                "checks": [["{python}", "-c", "print('check')"]]}],
+                "integration_checks": [["{python}", "-c", "print('check')"]]})}, {}
+
+    prepared = prepare_request(repo, "Create a greeting", tmp_path / "jobs", Planner())
+    plan = json.loads(prepared["plan_path"].read_text(encoding="utf-8"))
+    lifecycle = json.loads(prepared["lifecycle_path"].read_text(encoding="utf-8"))
+    assert plan["goal"] == {
+        "objective": "Create a greeting",
+        "success_criteria": ["Create greeting.txt containing hello"],
+        "status": "active",
+        "next_action": "greeting",
+        "source": "user-request",
+    }
+    assert lifecycle["goal"] == plan["goal"]
+
+
 def test_prepared_plan_records_lifecycle_and_rejects_stale_project(tmp_path):
     repo = create_project(tmp_path / "project")
 
@@ -141,6 +165,29 @@ def test_menu_resume_hides_disposable_fixture_projects(tmp_path):
         (run / "runtime.json").write_text(json.dumps({"selected": {"backend": "local"}}), encoding="utf-8")
         (run / "state.json").write_text(json.dumps({"status": "paused", "repo": str(repo)}), encoding="utf-8")
     assert [row[0].parent.name for row in resumable_runs(root)] == ["user-run"]
+
+
+def test_menu_resume_keeps_hermes_backend(tmp_path, monkeypatch):
+    import builtins
+    import vanguard.cli as cli
+    import vanguard.launcher as launcher
+
+    root = tmp_path / "harness"
+    repo = create_project(tmp_path / "project")
+    run = root / ".vanguard" / "runs" / "hermes-run"
+    run.mkdir(parents=True)
+    (run / "runtime.json").write_text(json.dumps({
+        "selected": {"backend": "hermes", "provider": "openai-codex", "model": "hermes-model"}
+    }), encoding="utf-8")
+    (run / "state.json").write_text(json.dumps({"status": "paused", "repo": str(repo)}), encoding="utf-8")
+    calls = []
+    answers = iter(["2", "1", "0"])
+    monkeypatch.setattr(builtins, "input", lambda prompt="": next(answers))
+    monkeypatch.setattr(cli, "main", lambda argv: calls.append(argv) or 0)
+
+    assert launcher.menu({}, root) == 0
+    assert calls == [["--config", str(root / "harness.toml"), "resume", str(run),
+                      "--profile", "hermes", "--progress", "--model", "hermes-model"]]
 
 
 def test_menu_creates_a_research_workspace_through_the_cli(tmp_path, monkeypatch):

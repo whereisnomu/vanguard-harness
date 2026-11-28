@@ -43,6 +43,23 @@ def validate(plan):
         raise ContractError("Plan name is required")
     if not isinstance(plan.get("spec"), str) or not plan["spec"].strip():
         raise ContractError("Write a spec with observable acceptance criteria first")
+    goal = plan.get("goal")
+    if goal is not None:
+        if not isinstance(goal, dict):
+            raise ContractError("goal must be an object")
+        if (not isinstance(goal.get("objective"), str) or not goal["objective"].strip()
+                or len(goal["objective"]) > 4000):
+            raise ContractError("goal.objective must be bounded non-empty text")
+        criteria = goal.get("success_criteria")
+        if (not isinstance(criteria, list) or not 1 <= len(criteria) <= 20
+                or any(not isinstance(value, str) or not value.strip() or len(value) > 1000 for value in criteria)):
+            raise ContractError("goal.success_criteria must contain 1..20 short text items")
+        if goal.get("status") not in ("active", "paused", "completed", "failed"):
+            raise ContractError("goal.status must be active, paused, completed or failed")
+        if not isinstance(goal.get("next_action"), str) or not goal["next_action"].strip():
+            raise ContractError("goal.next_action is required")
+        if goal.get("source") not in ("user-request", "planner", "human-review"):
+            raise ContractError("goal.source must identify its authority")
     prototype = plan.get("prototype")
     if prototype is not None:
         if not isinstance(prototype, dict) or type(prototype.get("needed")) is not bool:
@@ -104,6 +121,9 @@ def validate(plan):
             raise ContractError("Dependency cycle")
         done.update(ready)
     commands(plan.get("integration_checks"), "integration_checks")
+    if "goal" not in plan:
+        plan["goal"] = {"objective": plan["name"], "success_criteria": [plan["spec"][:1000]],
+                         "status": "active", "next_action": tasks[0]["id"], "source": "planner"}
     return plan
 
 

@@ -54,6 +54,29 @@ def test_dependency_receives_merged_result_and_user_tree_stays_clean(repo, tmp_p
     assert not (repo / "one.txt").exists()
 
 
+def test_goal_is_persisted_and_reaches_each_worker(repo, tmp_path):
+    p = contract([task("one")])
+    p["goal"] = {"objective": "Finish the fixture task", "success_criteria": ["one.txt is valid"],
+                  "status": "active", "next_action": "one", "source": "user-request"}
+    seen = {}
+
+    def recording_worker(t, directory, context):
+        seen.update(context["goal"])
+        return worker(t, directory, context)
+
+    run = tmp_path / "run"
+    result = Orchestrator(repo, p, run, worker=recording_worker).execute()
+
+    assert result["status"] == "complete"
+    assert seen["objective"] == "Finish the fixture task"
+    assert result["goal"]["status"] == "completed"
+    assert result["goal"]["next_action"] == "review-run"
+    assert result["goal"]["history"][-1]["event"] == "run_finished"
+    goal_text = (run / "GOAL.md").read_text(encoding="utf-8")
+    assert "Finish the fixture task" in goal_text
+    assert "Status: completed" in goal_text
+
+
 def test_reviewed_memory_is_only_injected_into_matching_project_task(repo, tmp_path):
     harness_state = tmp_path / ".vanguard"
     memory = Memory(harness_state / "memory.sqlite3")
@@ -80,6 +103,8 @@ def test_failed_task_blocks_dependents(repo, tmp_path):
     o = Orchestrator(repo, contract([task("one"), task("two", ["one"])]), tmp_path / "run", worker=broken)
     r = o.execute()
     assert r["status"] == "failed"
+    assert r["goal"]["status"] == "failed"
+    assert r["goal"]["next_action"] == "inspect-run"
     assert r["tasks"]["one"]["status"] == "failed"
     assert r["tasks"]["two"]["status"] == "blocked"
 

@@ -16,7 +16,7 @@ from .agents import (ChatClient, CodexClient, CodexWorker, HermesClient, HermesW
 from .contracts import load
 from .memory import Memory
 from .learning import project_learning_dir, refresh_project_learning, review_learning
-from .process import git
+from .process import git, run
 from .research import checkpoint as research_checkpoint
 from .research import init_knowledge_base, init_workspace, propose_kb, status as research_status
 from .research import validate_workspace as validate_research_workspace
@@ -56,7 +56,7 @@ def planner_for(selected, cfg, root, cwd):
             home = selected.get("home", ".tools/hermes-home")
             home = str((root / home).resolve()) if not Path(home).is_absolute() else home
             return HermesClient(executable, home, cwd, selected.get("model"),
-                                selected.get("worker_timeout", 300))
+                                selected.get("worker_timeout", 300), selected.get("provider"))
         return client_for(selected, cfg)
     executable = selected.get("executable", "codex")
     if "/" in executable or "\\" in executable:
@@ -73,7 +73,8 @@ def worker_for(selected, cfg, root, max_turns=None, max_sessions=None, context_t
         exe = (root / selected["executable"]).resolve()
         if not exe.exists():
             raise ValueError(f"Hermes is not installed at {exe}")
-        return HermesWorker(exe, root / selected["home"], selected.get("model"), selected.get("worker_timeout", 900))
+        return HermesWorker(exe, root / selected["home"], selected.get("model"),
+                            selected.get("worker_timeout", 900), selected.get("provider"))
     if backend == "codex":
         executable = selected.get("executable", "codex")
         if "/" in executable or "\\" in executable:
@@ -175,11 +176,24 @@ def doctor(cfg, root):
         api = {"reachable": True, "models": client.models()}
     except Exception as exc:
         api = {"reachable": False, "reason": str(exc)}
-    hermes = root / cfg["profiles"]["hermes"]["executable"]
+    hermes_profile = cfg["profiles"]["hermes"]
+    hermes = root / hermes_profile["executable"]
+    hermes_home = Path(hermes_profile.get("home", ".tools/hermes-home"))
+    if not hermes_home.is_absolute():
+        hermes_home = root / hermes_home
+    hermes_cli = {"reachable": False, "reason": "Hermes executable is not installed"}
+    if hermes.exists():
+        # Version probing must not load the project provider/auth configuration or start inference.
+        result = run([str(hermes), "--version"], root, 5)
+        hermes_cli = {"reachable": result["code"] == 0, "code": result["code"],
+                      "version": result["output"].strip()[-500:]}
     ouroboros = root / ".tools/ouroboros-env/Scripts/ooo.exe"
     return {"python": sys.version.split()[0], "harness": installed("vanguard-harness"),
             "git": shutil.which("git"), "uv": shutil.which("uv"), "model_api": api,
             "hermes_installed": hermes.exists(), "hermes_executable": str(hermes),
+            "hermes": {"cli": hermes_cli, "home": str(hermes_home),
+                       "provider": hermes_profile.get("provider"),
+                       "auth": "not probed; authenticate Hermes explicitly"},
             "ouroboros_installed": ouroboros.exists(), "honcho_sdk": installed("honcho-ai"),
             "honcho_key_configured": bool(os.environ.get(cfg["memory"]["honcho_key_env"])),
             "project_skills": sorted(p.parent.name for p in (root / ".agents/skills").glob("*/SKILL.md")),

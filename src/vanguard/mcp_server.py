@@ -65,7 +65,7 @@ class VanguardMCPService:
                 break
         return {"repo": str(repo), "tasks": rows}
 
-    def prepare_task(self, repo_path, request, profile="codex"):
+    def prepare_task(self, repo_path, request, profile="hermes"):
         repo = _git_root(repo_path)
         if not isinstance(request, str) or not request.strip() or len(request) > 12_000:
             raise ValueError("request must contain 1..12000 characters")
@@ -262,7 +262,7 @@ def create_server(service=None):
         return await _async_json_result(service.list_tasks, repo_path, limit)
 
     @server.tool(annotations=WRITES)
-    async def vanguard_prepare_task(repo_path: str, request: str, profile: str = "codex") -> str:
+    async def vanguard_prepare_task(repo_path: str, request: str, profile: str = "hermes") -> str:
         """Inspect a Git project and persist a validated spec, task DAG, risk review and lifecycle."""
         return await _async_json_result(service.prepare_task, repo_path, request, profile)
 
@@ -345,7 +345,8 @@ def _read_json(path):
 
 
 def _plan_summary(plan):
-    return {"name": plan.get("name", ""), "spec": plan.get("spec", "")[:8_000],
+    return {"name": plan.get("name", ""), "goal": plan.get("goal"),
+            "spec": plan.get("spec", "")[:8_000],
             "prototype": plan.get("prototype"), "risk_review": plan.get("risk_review"),
             "tasks": [{"id": task["id"], "title": task["title"], "role": task.get("role", "implementer"),
                        "depends_on": task.get("depends_on", []), "paths": task["paths"],

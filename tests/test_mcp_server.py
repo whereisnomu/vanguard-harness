@@ -55,6 +55,36 @@ def test_mcp_catalog_exposes_client_agnostic_task_and_research_tools():
     }
 
 
+def test_prepare_task_defaults_to_hermes_and_returns_durable_goal(tmp_path, monkeypatch):
+    import vanguard.mcp_server as mcp_server
+
+    root = tmp_path / "vanguard"
+    root.mkdir()
+    (root / "harness.toml").write_text(
+        '[profiles.hermes]\nbackend = "hermes"\nprovider = "openai-codex"\n', encoding="utf-8")
+    repo = create_project(tmp_path / "project")
+    plan = {"name": "Greeting", "goal": {"objective": "Create greeting",
+            "success_criteria": ["greeting.txt exists"], "status": "active",
+            "next_action": "write", "source": "user-request"},
+            "spec": "Create greeting.txt", "risk_review": {"risk": "low",
+            "human_gate_required": False}, "tasks": [{"id": "write", "title": "Write greeting",
+            "paths": ["greeting.txt"], "checks": [["python", "-c", "pass"]]}]}
+    seen = {}
+    monkeypatch.setattr(mcp_server, "planner_for",
+                        lambda selected, cfg, harness_root, cwd: seen.update(selected=selected) or object())
+    monkeypatch.setattr(mcp_server, "prepare_request", lambda repo, request, jobs, planner, backend, model: (
+        seen.update(backend=backend) or {"job_dir": jobs / "a1b2c3d4e5f6",
+            "plan_path": jobs / "a1b2c3d4e5f6" / "plan.json",
+            "lifecycle_path": jobs / "a1b2c3d4e5f6" / "lifecycle.json", "plan": plan}))
+
+    result = mcp_server.VanguardMCPService(root=root).prepare_task(repo, "Create greeting")
+
+    assert seen["backend"] == "hermes"
+    assert seen["selected"]["provider"] == "openai-codex"
+    assert result["profile"] == "hermes"
+    assert result["plan"]["goal"]["objective"] == "Create greeting"
+
+
 def test_stdio_server_executes_git_tools_without_blocking_its_transport(tmp_path):
     repo = create_project(tmp_path / "project")
 

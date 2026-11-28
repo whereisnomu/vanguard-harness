@@ -305,7 +305,8 @@ def messages_for(task, directory, context):
         "current specification. If required tools or scope are missing, explain the blocker. "
         "Final answer: short summary and checks.\n"
         + "\n".join(rules) + "\n" + skill_context(task, context.get("skills_root")))},
-        {"role": "user", "content": json.dumps({"spec_excerpt": context["spec"][:4000], "task": task,
+        {"role": "user", "content": json.dumps({"goal": context.get("goal"),
+                                                   "spec_excerpt": context["spec"][:4000], "task": task,
                                                    "full_spec": "Use read_context(document='spec') for the complete specification",
                                                    "verified_project_memory": context.get("memory", [])},
                                                   ensure_ascii=False)}]
@@ -537,9 +538,9 @@ class LocalWorker:
 
 
 class HermesWorker:
-    def __init__(self, executable, home, model=None, timeout=900):
+    def __init__(self, executable, home, model=None, timeout=900, provider=None):
         self.executable, self.home = str(executable), str(home)
-        self.model, self.timeout = model, timeout
+        self.model, self.timeout, self.provider = model, timeout, provider
 
     def __call__(self, task, directory, context):
         prompt = "\n\n".join(m["content"] for m in messages_for(task, directory, context))
@@ -555,6 +556,8 @@ class HermesWorker:
         argv = [self.executable, "chat", "--query-file", "-", "--oneshot", "--source", "tool",
                 "--cli", "--quiet", "--in", str(directory), "--toolsets", "file,terminal",
                 "--max-turns", "24", "--run-budget", str(self.timeout)]
+        if self.provider:
+            argv.extend(["--provider", self.provider])
         if self.model:
             argv.extend(["--model", self.model])
         env = {"HERMES_HOME": self.home, "TERMINAL_CWD": str(directory)}
@@ -650,9 +653,9 @@ class CodexClient:
 class HermesClient:
     """Use Hermes for an isolated, tool-less planning request."""
 
-    def __init__(self, executable, home, cwd, model=None, timeout=300):
+    def __init__(self, executable, home, cwd, model=None, timeout=300, provider=None):
         self.executable, self.home, self.cwd = str(executable), str(home), str(cwd)
-        self.model, self.timeout = model, timeout
+        self.model, self.timeout, self.provider = model, timeout, provider
 
     def complete(self, messages, tools=None):
         if tools:
@@ -662,6 +665,8 @@ class HermesClient:
                 "--quiet", "--safe-mode", "--ignore-user-config", "--ignore-rules",
                 "--toolsets", "", "--format", "text", "--in", self.cwd,
                 "--max-turns", "1", "--run-budget", str(self.timeout), "--cli"]
+        if self.provider:
+            argv.extend(["--provider", self.provider])
         if self.model:
             argv.extend(["--model", self.model])
         result = run(argv, self.cwd, self.timeout,
@@ -675,7 +680,10 @@ class HermesClient:
 
 
 def make_plan(client, request, project_files=()):
-    schema = {"version": 1, "name": "short name", "spec": "Problem, acceptance criteria, non-goals, interfaces",
+    schema = {"version": 1, "name": "short name",
+              "goal": {"objective": "one bounded outcome", "success_criteria": ["observable condition"],
+                        "status": "active", "next_action": "first-task-id", "source": "planner"},
+              "spec": "Problem, acceptance criteria, non-goals, interfaces",
               "prototype": {"needed": False, "artifact": "", "reason": "Why an interactive prototype is or is not useful"},
               "risk_review": {"risk": "low|moderate|high|unassessed", "threats": [], "controls": [],
                               "human_gate_required": False},
@@ -727,4 +735,11 @@ def make_plan(client, request, project_files=()):
     if text.startswith("```"):
         text = "\n".join(text.splitlines()[1:-1])
     from .contracts import validate
-    return validate(json.loads(text))
+    plan = json.loads(text)
+    if "goal" not in plan:
+        plan["goal"] = {"objective": request.strip()[:4000],
+                         "success_criteria": [plan.get("spec", "")[:1000]],
+                         "status": "active",
+                         "next_action": plan.get("tasks", [{}])[0].get("id", "review-plan"),
+                         "source": "user-request"}
+    return validate(plan)
