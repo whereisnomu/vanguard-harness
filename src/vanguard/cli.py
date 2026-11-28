@@ -11,7 +11,8 @@ import tomllib
 import uuid
 from pathlib import Path
 
-from .agents import ChatClient, CodexClient, CodexWorker, HermesWorker, LocalWorker, make_plan, read_bounded
+from .agents import (ChatClient, CodexClient, CodexWorker, HermesClient, HermesWorker, LocalWorker,
+                     make_plan, read_bounded)
 from .contracts import load
 from .memory import Memory
 from .learning import project_learning_dir, refresh_project_learning, review_learning
@@ -46,6 +47,16 @@ def client_for(p, cfg):
 
 def planner_for(selected, cfg, root, cwd):
     if selected["backend"] != "codex":
+        if selected["backend"] == "hermes":
+            executable = selected.get("executable", "hermes")
+            if "/" in executable or "\\" in executable:
+                executable = str((root / executable).resolve())
+            elif not shutil.which(executable):
+                raise ValueError(f"Hermes CLI is not on PATH: {executable}")
+            home = selected.get("home", ".tools/hermes-home")
+            home = str((root / home).resolve()) if not Path(home).is_absolute() else home
+            return HermesClient(executable, home, cwd, selected.get("model"),
+                                selected.get("worker_timeout", 300))
         return client_for(selected, cfg)
     executable = selected.get("executable", "codex")
     if "/" in executable or "\\" in executable:

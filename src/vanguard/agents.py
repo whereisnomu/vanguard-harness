@@ -647,6 +647,33 @@ class CodexClient:
             return {"role": "assistant", "content": content}, {}
 
 
+class HermesClient:
+    """Use Hermes for an isolated, tool-less planning request."""
+
+    def __init__(self, executable, home, cwd, model=None, timeout=300):
+        self.executable, self.home, self.cwd = str(executable), str(home), str(cwd)
+        self.model, self.timeout = model, timeout
+
+    def complete(self, messages, tools=None):
+        if tools:
+            raise ValueError("Hermes planning client does not expose API tool schemas")
+        prompt = "\n\n".join(m.get("content", "") for m in messages)
+        argv = [self.executable, "chat", "--query-file", "-", "--oneshot", "--source", "tool",
+                "--quiet", "--safe-mode", "--ignore-user-config", "--ignore-rules",
+                "--toolsets", "", "--format", "text", "--in", self.cwd,
+                "--max-turns", "1", "--run-budget", str(self.timeout), "--cli"]
+        if self.model:
+            argv.extend(["--model", self.model])
+        result = run(argv, self.cwd, self.timeout,
+                     env={"HERMES_HOME": self.home, "TERMINAL_CWD": self.cwd}, input_text=prompt)
+        if result["code"]:
+            raise RuntimeError(f"Hermes planner exited with code {result['code']}; inspect terminal output")
+        content = result["output"].strip()
+        if not content:
+            raise RuntimeError("Hermes planner returned an empty final message")
+        return {"role": "assistant", "content": content}, {}
+
+
 def make_plan(client, request, project_files=()):
     schema = {"version": 1, "name": "short name", "spec": "Problem, acceptance criteria, non-goals, interfaces",
               "prototype": {"needed": False, "artifact": "", "reason": "Why an interactive prototype is or is not useful"},

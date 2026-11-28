@@ -34,6 +34,37 @@ def test_codex_planner_uses_cli_last_message_without_an_api_key(tmp_path, monkey
     assert not any("mcp_servers." in arg for arg in seen["argv"])
 
 
+def test_hermes_planner_uses_isolated_read_only_cli(tmp_path, monkeypatch):
+    import vanguard.agents as agents
+    import vanguard.cli as cli
+
+    seen = {}
+
+    def fake_run(argv, cwd, timeout, env=None, input_text=None):
+        seen.update(argv=argv, cwd=cwd, timeout=timeout, env=env, prompt=input_text)
+        return {"code": 0, "output": '{"version": 1}', "seconds": 1.0}
+
+    monkeypatch.setattr(agents, "run", fake_run)
+    executable = tmp_path / "hermes.exe"
+    planner = cli.planner_for({"backend": "hermes", "executable": str(executable),
+                               "home": ".tools/hermes-home", "worker_timeout": 45}, {}, tmp_path, tmp_path)
+
+    message, usage = planner.complete([{"role": "user", "content": "Return JSON"}])
+
+    assert message == {"role": "assistant", "content": '{"version": 1}'}
+    assert usage == {}
+    assert seen["argv"][:4] == [str(executable), "chat", "--query-file", "-"]
+    assert "--oneshot" in seen["argv"]
+    assert "--safe-mode" in seen["argv"]
+    assert "--ignore-user-config" in seen["argv"]
+    assert "--ignore-rules" in seen["argv"]
+    assert "--toolsets" in seen["argv"]
+    assert seen["argv"][seen["argv"].index("--toolsets") + 1] == ""
+    assert Path(seen["cwd"]) == tmp_path
+    assert Path(seen["env"]["HERMES_HOME"]).name == "hermes-home"
+    assert Path(seen["env"]["TERMINAL_CWD"]) == tmp_path
+
+
 def test_codex_worker_registers_browser_only_for_opted_in_task(tmp_path, monkeypatch):
     import vanguard.agents as agents
 
