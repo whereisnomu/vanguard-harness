@@ -148,6 +148,7 @@ policy are separately designed and tested.
 
 Live smoke observation after OAuth: Hermes reported the `openai-codex` credential as logged in, but
 the gateway rejected `--run-budget` and required an explicit model. The adapter now omits that
-provider-incompatible flag and relies on Vanguard's outer process timeout; a 60-second model probe
-still ended with timeout code 124 and no answer. Therefore provider authentication is verified,
-provider-backed semantic quality is not, and the live arm remains unavailable for quality claims.
+provider-incompatible flag and relies on Vanguard's outer process timeout; bounded 60-second probes
+for both `gpt-6.2-sol` and the documented `gpt-6-sol` fallback ended with timeout code 124 and no
+answer. Therefore provider authentication is verified, provider-backed semantic quality is not,
+and the live arm remains unavailable for quality claims.

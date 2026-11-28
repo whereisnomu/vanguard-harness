@@ -5,10 +5,10 @@
   "question": "Как должна выглядеть проверяемая архитектура Vanguard для работы через Codex с Hermes как planner/worker, чтобы обычный запрос автоматически становился целью и durable-планом, а многочасовые/многодневные исследования и разработки продолжались через checkpoints, context rollover, evidence, memory, recovery и human gates? Какие лучшие практики подтверждены первичными/официальными источниками, какие противоречия есть, что безопасно интегрировать и как измерить эффективность?",
   "phase": "review",
   "created_at": "2026-11-28T11:52:05.173662+00:00",
-  "updated_at": "2026-11-28T12:39:32.825964+00:00",
+  "updated_at": "2026-11-28T12:43:04.247820+00:00",
   "next_action": "Investigate openai-codex provider latency or model/runtime compatibility; rerun the bounded live probe only after a concrete change, and keep availability separate from quality.",
   "done": [
-    "OAuth completed and Hermes doctor confirms openai-codex auth logged in. Live adapter probe exposed gateway rejection of run-budget and then provider timeout code 124 at 60 seconds; adapter now omits the incompatible flag for openai-codex, requires gpt-6.2-sol, and keeps the outer Vanguard timeout. Full suite remains 161 passed, 3 skipped."
+    "OAuth completed and Hermes doctor confirms openai-codex auth logged in. Live probes exposed gateway rejection of run-budget, explicit-model requirement, and provider timeout code 124 at 60 seconds for both gpt-6.2-sol and the documented gpt-6-sol fallback; adapter omits the incompatible flag for openai-codex and keeps the outer Vanguard timeout. Full suite remains 161 passed, 3 skipped."
   ],
   "open_questions": [
     "Why does the authenticated openai-codex gateway not return a one-turn gpt-6.2-sol response within 60 seconds in this Hermes environment?",

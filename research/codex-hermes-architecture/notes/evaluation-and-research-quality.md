@@ -219,8 +219,10 @@ credential as logged in. The first Vanguard-shaped invocation exposed two enviro
 gateway rejected `--run-budget`, and safe mode required an explicit model. The adapter was adjusted
 to omit `--run-budget` only for `openai-codex`, keep the outer Vanguard timeout, and configure
 `gpt-6.2-sol` explicitly. A 60-second adapter probe then exited with code 124 without a final
-answer. Classify this as provider latency/availability; do not count it as semantic failure or a
-quality result. No source/claim ledger entry was added because this is a local runtime observation.
+answer. A second bounded probe using the documented `gpt-6-sol` fallback produced the same code
+124 and no answer. Classify both as provider latency/availability; do not count them as semantic
+failure or a quality result. No source/claim ledger entry was added because this is a local runtime
+observation.
 
 ## Источники и локальные якоря
 
