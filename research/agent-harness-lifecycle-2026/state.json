@@ -5,19 +5,15 @@
   "question": "Which evidence-backed practices should Vanguard adopt for simple UI-driven software lifecycle management, context-efficient long-running agents, and safe self-evolution?",
   "phase": "review",
   "created_at": "2026-11-27T20:35:42.254863+00:00",
-  "updated_at": "2026-11-28T02:21:08+03:00",
-  "next_action": "Design and test a machine-readable reviewer disposition that blocks release readiness and routes findings to needs_revision; parse Codex usage/retry/latency into structured task metrics; remove provider-inaccurate progress-tool wording. Then pilot 3–5 comparable Modern Web Guidance UI tasks and compare quality, rework, latency and context use.",
+  "updated_at": "2026-11-28T15:15:18.813655+00:00",
+  "next_action": "Review the OWASP addendum and approve the P0 baseline; then implement bounded synthetic security tests for prompt injection, excessive agency, disclosure and unbounded execution without changing trusted policy automatically.",
   "done": [
-    "Screened 34 primary, official, standards, vendor and field-report sources; recorded 16 claims; reconciled long-run context, UI/lifecycle, security, self-improvement and Muse/Spark evidence into synthesis.md. Marked inaccessible Telegram and bounded evidence explicitly.",
-    "Follow-up screened Modern Web Guidance, Chrome's practitioner article and JavaScript Weekly #811; 37 sources and 19 claims validate. Integrated pinned, telemetry-disabled search/retrieve into Vanguard 0.7.0 and verified actual local CLI search and a full 12,919-byte guide retrieval; 100 tests and fixture integration pass.",
-    "Ran a seven-task Vanguard Codex CLI pilot plus a three-task corrective run on a looped-transformer toy without using a local LLM. Fixed Windows Git stderr contamination, resolved an independent numerical-safety finding through TDD, and recorded a release-gate flaw (run complete despite blocked handoff) plus missing structured Codex usage. Pilot: 20 tests; Vanguard: 104 tests. Full case record in notes/codex-vanguard-pilot-2026-11-28.md."
+    "Added OWASP Agentic Applications 2026, LLM Applications 2025 and GenAI Red Teaming research notes; appended 14 official sources and 9 evidence-linked claims; integrated OWASP-derived invariants, threat priorities and bounded red-team baseline into synthesis."
   ],
   "open_questions": [
-    "Does the desktop UI fit the user’s actual daily workflow, or should the long-term shell be embedded in Codex Desktop?",
-    "Which scanner and OS sandbox are available for the project types the user will run?",
-    "What checkpoint cadence and worker count are best for the user’s Qwen 9B after repeated measurements?",
-    "Can a machine-readable release gate reliably convert independent review findings into needs_revision/blocked and prevent a complete run from being mistaken for release approval?",
-    "How much of Codex's raw turn usage can be captured as structured per-attempt metrics without treating it as a ChatGPT Plus quota measure?"
+    "Should the next implementation slice add a controller-level goal/scope capsule and per-tool policy decision record?",
+    "Which local OS/container boundary is acceptable for a restricted Hermes worker profile?",
+    "Which synthetic canary fixtures should be part of the default regression suite?"
   ],
   "budget": {
     "max_sessions": null,

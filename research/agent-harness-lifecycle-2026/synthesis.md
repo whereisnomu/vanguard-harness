@@ -10,6 +10,18 @@ Modern Web Guidance is suitable as task-scoped, just-in-time reference for HTML/
 
 Vanguard 0.7.0 routes only web-facing tasks to the skill and exposes a narrow search/retrieve adapter to its local worker. Package and guide version are pinned and CLI telemetry is disabled. This is a conservative wiring choice based on least-privilege guidance; it still requires a local A/B pilot before claiming quality or token savings.
 
+### 2026-11-28 addendum: OWASP agentic and LLM security
+
+The OWASP review adds a security-specific knowledge layer for the Harness. OWASP's 2025 LLM guidance and 2026 Agentic Applications taxonomy converge on one architectural rule: prompt text, retrieved files, tool output, memory, planner/worker messages and model explanations are data, not authorization. High-impact effects require deterministic downstream policy, least privilege, provenance, bounded execution and a human gate where the effect is destructive, external or difficult to reverse. [C-020] [C-021] [C-022] [C-028]
+
+For the current Vanguard topology, the highest-value controls are a goal/scope capsule bound to each run, a policy decision immediately before tool dispatch, a restricted execution profile for terminal/file workers, quarantined memory promotion, end-to-end action lineage and circuit breakers for retries/fan-out. The mapping is an engineering inference from OWASP guidance and the current codebase, not an OWASP certification or a measured security result. [C-027]
+
+OWASP's LLM categories add concrete conditional controls: external secret/PII redaction and restricted sources; pinned and integrity-checked model/tool/skill supply chain with SBOM or AI-BOM; permission-aware retrieval and provenance if a vector index is introduced; and independent limits for prompt size, turns, tool calls, queue depth, retries, time and concurrency. The existing file-based research library must remain project-scoped and provenance-linked; it should not be described as vector-store security. [C-021] [C-023] [C-024] [C-025]
+
+The red-team practice is now part of the research baseline: preserve a known-good baseline, enumerate agents/tools/data/trust boundaries, test model/implementation/system/runtime layers, repeat after provider/prompt/tool changes, and retain only safe synthetic fixtures and outcome metadata. The first bounded Vanguard suite should cover direct and indirect prompt injection, canary-secret disclosure, system-prompt probing, unauthorized tool use, oversized/context/retry loops, poisoned-memory/RAG cases when applicable, and provider/worker failure recovery. A failed security case blocks promotion; it must not silently rewrite trusted instructions, skills or permissions. [C-026]
+
+OWASP-derived invariants for future implementation are: (1) no model text is authorization; (2) no secret in durable context; (3) no unbounded execution; (4) no implicit trust in external content; (5) no silent capability expansion; and (6) no automatic promotion after learning. These are reviewable controls, not claims that the Harness is secure merely because the notes exist. [C-028]
+
 ## Executive finding
 
 Build long-duration work as a sequence of short, verifiable sessions over durable files and Git state. The agent's context window is a working buffer, not the project database. Save the request, specification, task graph, evidence, exact decisions, verification results and an executable next action; load only what the next bounded task needs. Compaction by itself does not prevent lost work, and no reviewed study gives Vanguard a universal token threshold, checkpoint interval or parallel-worker count for Qwen 9B. [C-001] [C-002] [C-010] [C-015]
