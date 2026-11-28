@@ -96,6 +96,16 @@ def test_memory_is_project_scoped_and_requires_evidence(tmp_path):
         m.put("three", "project-a", "Unverified claim", "")
 
 
+def test_memory_retrieval_accepts_reordered_contextual_cues(tmp_path):
+    m = Memory(tmp_path / "memory.db")
+    m.put("one", "project-a", "Health endpoint returns 200 after the migration check",
+          "run-a/evidence.json")
+
+    results = m.search("project-a", "migration health endpoint")
+
+    assert [item["id"] for item in results] == ["one"]
+
+
 def test_missing_final_text_after_a_real_check_defers_to_outer_verification(tmp_path):
     class Client:
         model = "synthetic"

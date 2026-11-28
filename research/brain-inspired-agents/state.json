@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "id": "brain-inspired-agents",
+  "repo": "C:\\Users\\admin\\Desktop\\projects\\vanguard-harness",
+  "question": "Какие проверенные механизмы нейробиологии, нейрофизики и нейрохимии можно безопасно перенести в архитектуру агентного harness для лучшей памяти, планирования, контроля, неопределённости, обучения и восстановления, и что из этого следует интегрировать в Vanguard?",
+  "phase": "synthesizing",
+  "created_at": "2026-11-28T10:37:44.420550+00:00",
+  "updated_at": "2026-11-28T10:48:43.112976+00:00",
+  "next_action": "Запустить полный quality gate, просмотреть diff и решить локальный commit; selective replay/uncertainty остаются pilot-only до benchmark",
+  "done": [
+    "Проверены три независимые записки исполнителей; корпус расширен до 36 источников и 16 claims; implementation-spec зафиксировал безопасный lexical cue-aware retrieval; RED/GREEN пройден (старый поиск падал на reordered cues, новый сфокусированный набор зелёный)"
+  ],
+  "open_questions": [
+    "Какой frozen benchmark и telemetry schema нужны для selective replay и typed uncertainty modes?"
+  ],
+  "budget": {
+    "max_sessions": null,
+    "max_minutes": null,
+    "max_model_calls": null
+  }
+}
