@@ -133,7 +133,7 @@
         {
           "source_id": "S-302",
           "relation": "supports",
-          "locator": "§3.3 Citation Quality, Figure 2; §6 Human Evaluation"
+          "locator": "§3.3 Citation Quality, Figure 3; §6 Human Evaluation"
         }
       ]
     },
@@ -208,7 +208,7 @@
         {
           "source_id": "S-302",
           "relation": "supports",
-          "locator": "§3.3, Figure 2"
+          "locator": "§3.3, Figure 3"
         },
         {
           "source_id": "S-303",
