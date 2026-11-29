@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from .contracts import overlap, owns, validate
+from .control_plane import ControlPlaneLog, POLICY_VERSION, make_run_envelope, validate_run_envelope
 from .learning import project_learning_dir, refresh_project_learning
 from .memory import Memory
 from .process import git, git_snapshot, run
@@ -146,6 +147,61 @@ class Orchestrator:
         goal.setdefault("history", [])
         self.write_goal()
 
+    def _control_plane_envelope(self, run_id, base):
+        review = self.plan.get("risk_review") or {}
+        route = (self.runtime or {}).get("selected", {}) if isinstance(self.runtime, dict) else {}
+        allowed_paths = sorted({path for task in self.plan["tasks"] for path in task["paths"]})
+        spec_hash = hashlib.sha256(self.plan["spec"].encode("utf-8")).hexdigest()
+        return make_run_envelope(
+            run_id=run_id,
+            task_id="run",
+            goal_ref=f"goal:{run_id}",
+            spec_hash=spec_hash,
+            risk_class=review.get("risk", "unassessed"),
+            data_class="unknown",
+            allowed_tools=["controller.git", "worker"],
+            allowed_paths=allowed_paths,
+            provider=route.get("provider") or route.get("backend") or "unknown",
+            model=route.get("model") or "unknown",
+            model_version=route.get("version") or "unknown",
+            policy_version=POLICY_VERSION,
+            time_seconds=self.timeout,
+            retry_limit=None,
+            cost_limit_microunits=None,
+            cost_status="unknown",
+            rollback_target=base,
+            created_at=datetime.now(timezone.utc).isoformat(),
+        )
+
+    def _ensure_control_plane(self, run_id, base):
+        envelope_path = self.root / "run-envelope.json"
+        log = ControlPlaneLog(self.root / "control-plane.jsonl")
+        records = log.records()
+        logged = next((record for record in records
+                       if record["record_type"] == "run_envelope" and record["run_id"] == run_id), None)
+        if envelope_path.exists():
+            envelope = validate_run_envelope(json.loads(envelope_path.read_text(encoding="utf-8")))
+            if envelope["run_id"] != run_id or envelope["rollback_target"] != base:
+                raise ValueError("Saved control-plane envelope does not match the run")
+        else:
+            envelope = logged or self._control_plane_envelope(run_id, base)
+            save_json(envelope_path, envelope)
+        expected = self._control_plane_envelope(run_id, base)
+        immutable = ("run_id", "task_id", "goal_ref", "spec_hash", "risk_class", "data_class",
+                     "allowed_tools", "allowed_paths", "policy_version", "rollback_target")
+        if any(envelope[field] != expected[field] for field in immutable):
+            raise ValueError("Saved control-plane envelope does not match the current plan")
+        if logged is not None and logged != envelope:
+            raise ValueError("Saved control-plane envelope disagrees with its journal")
+        if logged is None:
+            log.append_envelope(envelope)
+        self.state["control_plane"] = {
+            "version": 1,
+            "envelope": "run-envelope.json",
+            "log": "control-plane.jsonl",
+        }
+        self.persist()
+
     def initialize(self):
         # Never commit, reset or stash the user's original working tree.
         if git(self.repo, "rev-parse", "--show-toplevel").replace("\\", "/").casefold() != str(self.repo).replace("\\", "/").casefold():
@@ -178,6 +234,7 @@ class Orchestrator:
                     t.pop("error", None)
             self.normalize_saved_goal()
             self.persist()
+            self._ensure_control_plane(self.state["run_id"], self.state["base"])
             return
         if self.resume:
             raise ValueError("No saved run to resume")
@@ -195,12 +252,15 @@ class Orchestrator:
                       "plan_hash": self.fingerprint, "integration_branch": branch,
                       "integration_path": str(integration), "integration_head": base,
                       "status": "running", "goal": goal,
+                      "control_plane": {"version": 1, "envelope": "run-envelope.json",
+                                        "log": "control-plane.jsonl"},
                       "tasks": {t["id"]: {"status": "pending", "attempt": 0}
                                 for t in self.plan["tasks"]}}
         save_json(self.root / "plan.json", self.plan)
         (self.root / "SPEC.md").write_text(self.plan["spec"] + "\n", encoding="utf-8")
         self.write_goal()
         self.persist()
+        self._ensure_control_plane(run_id, base)
 
     def prepare(self, task):
         record = self.state["tasks"][task["id"]]

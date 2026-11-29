@@ -18,6 +18,7 @@ flowchart LR
     GO --> P[Планировщик<br/>Codex Plus · LM Studio · Hermes CLI]
     P --> K[contracts.py<br/>risk · spec · task DAG]
     K --> R[runner.py<br/>resume · checkpoints · gates]
+    R --> CP[control_plane.py<br/>run envelope · policy/operation evidence]
     R --> W[Workers<br/>малые задачи · отдельные контексты]
     W -. web-задача .-> FB[Локальный browser_batch MCP]
     FB --> E[Edge · loopback origin]
@@ -64,6 +65,10 @@ flowchart LR
 - `runner.py`: готовность DAG, ограничения одновременной записи, OS-lock одного запуска,
   worktree, machine-readable Git snapshots, коммиты, merge, gates, атомарные снимки состояния и
   продолжение. Агентская Git-процедура — в [GIT-FOR-AGENTS.md](GIT-FOR-AGENTS.md).
+- `control_plane.py`: versioned run envelope и fail-closed metadata contracts для policy decision
+  и operation evidence. Новый run сохраняет `run-envelope.json` и append-only
+  `control-plane.jsonl`; это correlation/provenance seam, а не OS sandbox и не готовый
+  authorization gateway. Raw prompt/response/secret поля схемой запрещены.
 - `agents.py`: адаптеры Hermes/Codex и ограниченный OpenAI-compatible tool loop. Hermes planner
   запускается tool-less в `safe-mode`, Hermes worker получает только `file,terminal`; provider и
   credentials изолированы от плана. Выбранные skills подмешиваются только текущей задаче.
@@ -127,7 +132,10 @@ resume.
 
 ## Состояние и восстановление
 
-`plan.json`, `SPEC.md`, `state.json`, `events.jsonl` и `evidence/` лежат в каталоге запуска.
+`plan.json`, `SPEC.md`, `state.json`, `events.jsonl`, `run-envelope.json`,
+`control-plane.jsonl` и `evidence/` лежат в каталоге запуска. `run-envelope.json` проверяется
+при `resume`; журнал control plane не переписывается и отклоняет повреждённые/противоречивые
+records.
 `state.json` записывается через replace временного файла. OS-lock снимается операционной системой
 при падении процесса. Resume требует того же проекта и hash плана, чистой integration-копии и
 ожидаемого HEAD. Уже объединённые задачи не запускаются снова. Неудачные попытки сохраняются;
@@ -199,6 +207,10 @@ Worktree — изоляция рабочих копий, а не доступа 
 использует sandbox и policy своего профиля Codex. Для недоверенного кода нужна дополнительная
 изоляция процессов, очищенное окружение и более узкие лимиты до запуска проекта. Подробный анализ
 и план усиления находятся в [LONG-RUNNING-RESEARCH.md](LONG-RUNNING-RESEARCH.md).
+
+Control-plane P0 пока фиксирует metadata и решение контроллера, но не перехватывает каждый
+model/tool call и не выдаёт short-lived identity. До отдельного P1 policy gateway запись
+`policy_decision` является evidence seam, а не самостоятельным security boundary.
 
 Независимое содержательное ревью не заменяется зелёными тестами. Навык `code-review` доступен;
 перед переносом integration в основную ветку проверьте спецификацию и diff отдельным проходом.

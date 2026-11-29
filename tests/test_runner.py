@@ -54,6 +54,33 @@ def test_dependency_receives_merged_result_and_user_tree_stays_clean(repo, tmp_p
     assert not (repo / "one.txt").exists()
 
 
+def test_run_persists_control_plane_envelope_without_raw_model_content(repo, tmp_path):
+    run = tmp_path / "run"
+    result = Orchestrator(repo, contract([task("one")]), run, worker=worker).execute()
+    envelope = json.loads((run / "run-envelope.json").read_text(encoding="utf-8"))
+    records = (run / "control-plane.jsonl").read_text(encoding="utf-8").splitlines()
+    assert result["status"] == "complete"
+    assert envelope["run_id"] == result["run_id"]
+    assert envelope["task_id"] == "run"
+    assert envelope["budgets"]["cost_status"] == "unknown"
+    assert len(records) == 1
+    assert "prompt" not in envelope
+    assert json.loads((run / "state.json").read_text(encoding="utf-8"))["control_plane"] == {
+        "version": 1, "envelope": "run-envelope.json", "log": "control-plane.jsonl"
+    }
+
+
+def test_resume_rejects_a_valid_but_tampered_control_plane_envelope(repo, tmp_path):
+    run = tmp_path / "run"
+    plan = contract([task("one")])
+    Orchestrator(repo, plan, run, worker=worker).execute()
+    value = json.loads((run / "run-envelope.json").read_text(encoding="utf-8"))
+    value["allowed_paths"] = ["unrelated.txt"]
+    (run / "run-envelope.json").write_text(json.dumps(value), encoding="utf-8")
+    with pytest.raises(ValueError, match="control-plane envelope"):
+        Orchestrator(repo, plan, run, worker=worker, resume=True).execute()
+
+
 def test_goal_is_persisted_and_reaches_each_worker(repo, tmp_path):
     p = contract([task("one")])
     p["goal"] = {"objective": "Finish the fixture task", "success_criteria": ["one.txt is valid"],
