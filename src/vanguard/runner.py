@@ -12,6 +12,7 @@ from pathlib import Path
 
 from .contracts import overlap, owns, validate
 from .control_plane import RunEnvelopes, digest
+from .dispatch_evidence import DispatchJournal, TaskDispatch
 from .learning import project_learning_dir, refresh_project_learning
 from .memory import Memory
 from .process import git, git_snapshot, run
@@ -274,7 +275,14 @@ class Orchestrator:
                    "memory": self.memory.search(str(self.repo), query=task["title"], limit=3)}
         if envelope is not None:
             context["envelope"] = deepcopy(envelope)
-        result = self.worker(task, directory, context)
+            dispatch = TaskDispatch(self.dispatch_journal, envelope, record["envelope_sha256"],
+                                    record["attempt"],
+                                    (self.plan.get("risk_review") or {}).get("human_gate_required"))
+            context["dispatch_policy"] = dispatch
+            result = dispatch.invoke("worker", lambda: self.worker(task, directory, context),
+                                     billable=envelope["backend"] != "local")
+        else:
+            result = self.worker(task, directory, context)
         evidence["worker"] = result
         evidence["git_after_worker"] = git_snapshot(directory)
         assert_scope(directory, task["paths"], base)
@@ -349,6 +357,9 @@ class Orchestrator:
         self.root.mkdir(parents=True, exist_ok=True)
         with RunLock(self.root / "run.lock"):
             self.initialize()
+            if self.envelopes.tasks:
+                self.dispatch_journal = DispatchJournal(self.root, self.state)
+                self.state["dispatch_journal_version"] = 1
             if self.runtime is not None and not self.envelopes.tasks:
                 save_json(self.root / "runtime.json", self.runtime)
             self.memory = Memory(self.root.parent.parent / "memory.sqlite3")
@@ -433,6 +444,8 @@ class Orchestrator:
                 self.transition_goal("paused", "resume-run", "run_interrupted")
                 self.persist()
                 raise
+            if self.envelopes.tasks:
+                self.state["dispatch_cost"] = self.dispatch_journal.totals()
             self.persist()
             self.event("run_finished", status=self.state["status"])
             try:

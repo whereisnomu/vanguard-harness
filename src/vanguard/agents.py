@@ -12,6 +12,7 @@ import urllib.request
 from pathlib import Path
 
 from .contracts import owns, safe_relative
+from .dispatch_evidence import DispatchStopped
 from .process import python_executable, run
 from .storage import save_json, write_bytes
 from .sessions import Session, digest
@@ -83,12 +84,16 @@ class ChatClient:
             pass
         return None
 
-    def complete(self, messages, tools=None):
+    def resolve_model(self):
         if not self.model:
             models = self.models()
             if len(models) != 1:
                 raise ValueError("Select --model explicitly; API returned zero or multiple models")
             self.model = models[0]
+        return self.model
+
+    def complete(self, messages, tools=None):
+        self.resolve_model()
         payload = {"model": self.model, "messages": messages, "max_tokens": self.max_tokens,
                    "temperature": 0.2}
         if tools:
@@ -333,7 +338,11 @@ class LocalWorker:
         context = {**context, "session": session}
         task_tools = tools_for(task)
         windows_used = 1
-        discovered = self.client.loaded_context() if hasattr(self.client, "loaded_context") else None
+        policy = context.get("dispatch_policy")
+        discovered = None
+        if hasattr(self.client, "loaded_context"):
+            discovered = (policy.invoke("model_metadata", self.client.loaded_context)
+                          if policy else self.client.loaded_context())
         window = min(self.context_tokens, discovered) if self.context_tokens and discovered else (
             self.context_tokens or discovered or 16384)
         # Conservative byte-based estimate, not a tokenizer. Reserve generation and tool response space.
@@ -380,7 +389,14 @@ class LocalWorker:
                     session.pause("Session budget reached; use resume to continue the saved task")
                 continue
             try:
-                message, usage = self.client.complete(messages, task_tools)
+                if policy:
+                    if isinstance(self.client, ChatClient) and not self.client.model:
+                        policy.invoke("model_discovery", self.client.resolve_model)
+                    message, usage = policy.invoke(
+                        "model", lambda: self.client.complete(messages, task_tools),
+                        billable=True, model_usage=True)
+                else:
+                    message, usage = self.client.complete(messages, task_tools)
             except ContextLimitError:
                 if data["window_turns"] == 0:
                     session.pause("Fresh context rejected by model; check the loaded model context and generation limits")
@@ -438,13 +454,23 @@ class LocalWorker:
 
     def execute_pending(self, task, directory, context, session, save_trace):
         data = session.data
+        policy = context.get("dispatch_policy")
         while data["pending"]:
             if context.get("cancel") is not None and context["cancel"].is_set():
                 session.pause("Stopped between tools; remaining tools saved for resume")
             call = data["pending"][0]
             name, args = call["function"]["name"], {}
+            correlation = None
             try:
-                args = json.loads(call["function"]["arguments"])
+                try:
+                    args = json.loads(call["function"]["arguments"])
+                except (ValueError, TypeError, KeyError):
+                    if policy:
+                        policy.begin("tool", tool=name, scope_ok=False)
+                    raise
+                if policy:
+                    correlation = policy.begin("tool", tool=name, scope_ok=self.tool_in_scope(
+                        name, args, task, directory))
                 before = None
                 after = None
                 if name in ("write_file", "edit_file"):
@@ -462,8 +488,12 @@ class LocalWorker:
                 if name in ("read_file", "write_file", "edit_file"):
                     session.track(args["path"])
                 error = False
+            except DispatchStopped:
+                raise
             except (ValueError, OSError, TypeError, KeyError) as exc:
                 value, error = {"error": str(exc)}, True
+            if policy:
+                policy.finish(correlation, "error" if error else "returned")
             session.finish_tool(call, value, error, args)
             save_trace()
             if context.get("report"):
@@ -471,10 +501,31 @@ class LocalWorker:
             if data["tool_failures"] >= 4:
                 raise RuntimeError("Repeated tool errors; stop and revise task contract")
 
+    def tool_in_scope(self, name, args, task, directory):
+        if not isinstance(args, dict):
+            return False
+        if name in ("read_file", "write_file", "edit_file"):
+            try:
+                path = args["path"]
+                resolved = project_path(directory, path).relative_to(directory.resolve()).as_posix()
+            except (ValueError, OSError, TypeError, KeyError, RuntimeError):
+                return False
+            return owns(path, task["paths"]) and owns(resolved, task["paths"]) and not private(resolved)
+        if name == "run_check":
+            index = args.get("index")
+            return type(index) is int and 0 <= index < len(task["checks"])
+        if name == "read_skill":
+            return args.get("name") in task.get("skills", []) and isinstance(args.get("path"), str)
+        if name == "read_context":
+            return args.get("document") in ("spec", "progress", "history")
+        return True
+
     def dispatch(self, name, args, task, directory, context):
         if name == "list_files":
             from .process import git
             names = git(directory, "ls-files", "--cached", "--others", "--exclude-standard").splitlines()
+            if context.get("dispatch_policy"):
+                names = [p for p in names if owns(p, task["paths"])]
             return {"files": [p for p in names if not private(p)][:1500]}
         if name == "read_file":
             return read_window(project_path(directory, args["path"]), args.get("start_line", 1),

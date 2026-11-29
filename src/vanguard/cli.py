@@ -140,13 +140,17 @@ def usage_report(directory):
         totals[key] = sum(values) if values else None
     codex_usage = {"worker_runs": codex_runs, "reported_model_turns": len(codex_turns),
                    **_codex_token_totals(codex_turns)}
-    return {"status": state["status"], "tasks": tasks, "tokens_reported_by_api": totals,
+    report = {"status": state["status"], "tasks": tasks, "tokens_reported_by_api": totals,
             "recorded_api_calls": len(usages),
             "codex_cli_usage": codex_usage,
             "note": "Missing usage is unknown, not zero. Saved failed attempts are included; requests "
                     "without a returned usage record remain unknown. Codex CLI counters are reported by "
                     "the CLI and are not a ChatGPT Plus quota meter. "
                     "Token counts are not subscription limits or monetary cost."}
+    if "dispatch_journal_version" in state:
+        from .dispatch_evidence import cost_report
+        report["dispatch_cost"] = cost_report(directory, state)
+    return report
 
 
 def _codex_token_totals(turns):
