@@ -14,6 +14,7 @@ from pathlib import Path
 from .agents import (ChatClient, CodexClient, CodexWorker, HermesClient, HermesWorker, LocalWorker,
                      hermes_config_preflight, make_plan, read_bounded)
 from .contracts import load
+from .evaluation_replay import SAFE_CHECKS, replay as replay_evidence, summary as evidence_summary
 from .memory import Memory
 from .learning import project_learning_dir, refresh_project_learning, review_learning
 from .process import git, run
@@ -270,6 +271,13 @@ def parser():
         r.add_argument("--progress", action="store_true", help="Print task/tool/context progress to stderr")
     s = sub.add_parser("status")
     s.add_argument("run_dir")
+    evidence = sub.add_parser("evidence", help="Show metadata-only evaluation evidence for a run")
+    evidence.add_argument("run_dir")
+    evidence.add_argument("--task")
+    evidence.add_argument("--attempt", type=int)
+    replay = sub.add_parser("evidence-replay", help="Run one safe, read-only diagnostic check")
+    replay.add_argument("run_dir")
+    replay.add_argument("check", choices=SAFE_CHECKS)
     u = sub.add_parser("usage", help="Summarize observed worker calls and API usage; no model call")
     u.add_argument("run_dir")
     m = sub.add_parser("memory")
@@ -464,6 +472,10 @@ def main(argv=None):
                 result = {"status": coordination.get("status", "unknown"), "coordination": coordination}
             else:
                 raise FileNotFoundError(f"Vanguard run not found: {run_path}")
+        elif command == "evidence":
+            result = evidence_summary(args.run_dir, args.task, args.attempt)
+        elif command == "evidence-replay":
+            result = replay_evidence(args.run_dir, args.check)
         elif command == "usage":
             result = usage_report(args.run_dir)
         elif command == "memory":

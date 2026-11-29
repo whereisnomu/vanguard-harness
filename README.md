@@ -76,6 +76,22 @@ Codex может быть клиентом Vanguard. Чтобы выбрать C
 восстанавливаемого профиля укажите `vanguard resume <папка-запуска> --profile <имя>` или выберите
 профиль по запросу лаунчера.
 
+## Evidence и отладка
+
+Контроллер сохраняет метаданные попыток в `evaluation/<task>/<attempt>.json`: Git-снимки,
+фазы, статусы, длительности и очищенные ссылки. Worker не может объявить свою проверку
+пройденной; acceptance и integration повторяются контроллером. Для диагностики используйте:
+
+```text
+vanguard evidence <папка-запуска>
+vanguard evidence-replay <папка-запуска> git-diff-check
+```
+
+Replay запускает только встроенную read-only Git-проверку и не является вердиктом приёмки.
+Сырые промпты, стенограммы и stdout worker в этот манифест не попадают. Полный контракт и
+ограничения: [docs/specs/agent-evaluation.md](docs/specs/agent-evaluation.md) и
+[agent-evaluation-acceptance.md](docs/specs/agent-evaluation-acceptance.md).
+
 ## Подключить другой клиент
 
 ```text

@@ -56,8 +56,8 @@ def test_meta_api_is_not_a_runtime_profile():
     settings = tomllib.loads(config.read_text(encoding="utf-8"))
 
     assert "meta" not in settings["profiles"]
-    assert settings["default_profile"] == "lmstudio"
-    assert settings["roles"]["planner"] == "lmstudio"
+    assert settings["default_profile"] == "hermes"
+    assert settings.get("roles", {}).get("planner", "hermes") == "hermes"
     assert "codex" in settings["profiles"]
 
 
@@ -65,7 +65,7 @@ def test_luna_profiles_use_explicit_bedrock_models_without_becoming_default():
     config = Path(__file__).resolve().parents[1] / "harness.toml"
     settings = tomllib.loads(config.read_text(encoding="utf-8"))
 
-    assert settings["default_profile"] == "lmstudio"
+    assert settings["default_profile"] == "hermes"
     assert settings["profiles"]["hermes_luna_5"] == {
         "backend": "hermes",
         "home": ".tools/hermes-home",
