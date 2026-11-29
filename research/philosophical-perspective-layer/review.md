@@ -1,5 +1,92 @@
 # Независимая приёмка многоперспективного слоя
 
+## Повторная приёмка исправленного кандидата
+
+**Решение на 2026-11-29 · готовность к локальному выпуску не подтверждена.**
+Рецензент — worker `review-corrected-candidate-1`. Три исходные находки
+закрыты в пределах исследовательского пакета и fixture-пилота. Релизный
+gate остаётся открыт до успешного полного pytest на том же кандидате
+в совместимом окружении.
+
+База запуска `8225585543a9909461560cc94262f9338ad90b5c` и закреплённый
+кандидат `618c32b0706f219aae92e12c7e6514770d64e605` сверены с
+`state.json` запуска и записью интеграции `merge-document-command-evidence.json`.
+До и после проверок HEAD совпал с кандидатом, а porcelain v2 содержал
+только заголовки ветки и OID. Committed diff включает восемь файлов
+исследовательского пакета и инструкцию пилота, в пределах путей двух
+предшествующих задач. Diff для `src` и `tests` пуст, включая fixture.
+
+1. **S-302.** В PDF сборника EMNLP 2023 сверены §3.3 Figure 3 (печатная
+   с. 6468) и §6 Human Evaluation (с. 6472). C-302 ссылается на оба места,
+   C-307 — на §3.3 Figure 3. Записи общих реестров согласованы с evidence
+   пакета agent-evidence, заметки и checkpoint используют те же локаторы.
+   [Figure 3](https://aclanthology.org/2023.emnlp-main.398.pdf#page=4),
+   [§6](https://aclanthology.org/2023.emnlp-main.398.pdf#page=8)
+2. **S-206 и S-207.** Протокол требует читаемого фрагмента идентифицируемого
+   издания, проверяемого локатора и фиксации пробелов доступа. Для S-206 прямой
+   PDF снова вернул HTTP 502. Поиск
+   `site:anthropologie.kunstkamera.ru eng3_pulkin 155 russkie inorodtsy editor Pulkin`
+   открыл индексированный текст печатной с. 155 с полным редакционным
+   примечанием 2 и соседним абзацем. Оглавление подтверждает англоязычное
+   издание № 3 (2006). C-205 и C-208 имеют опору для наблюдения о переводе и
+   риска его прочтения, пока доступен индекс. Для правового статуса конкретной
+   группы сохраняется abstain до проверки акта и местного дела.
+   [Оглавление](https://anthropologie.kunstkamera.ru/en/09/2006_3/),
+   [PDF издателя](https://anthropologie.kunstkamera.ru/files/pdf/eng003/eng3_pulkin.pdf)
+
+   Для S-207 публичный раздел Community Labels used совпадает с датированной
+   записью в пакете по всем трём формам, глоссам и типам. C-206 воспроизводим
+   как датированное наблюдение. Для независимого восстановления прежнего
+   состояния после изменения страницы потребуется архивная версия или
+   подтверждение держателя. Применение меток к конкретной архивной записи
+   имеет отдельную опору в S-208, а условия использования требуют проверки
+   для конкретного объекта. Эти ограничения отражены в синтезе.
+   [Карточка № 98](https://localcontextshub.org/communities/view/98/),
+   [Локальная запись](workstreams/language-region/notes.md),
+   [Синтез](synthesis.md)
+3. **RED и GREEN.** Воспроизведён искусственный отказ записи по инструкции
+   пилота в изолированном временном экспорте
+   `ccbaece58cfc7ce765210c9bbf4cd9eb543d52ab`. Зарегистрированный обработчик
+   прочитал и оценил fixture, затем вернул exit 1 с пустым stdout и
+   `write_failed: replay: fixture assessed before publication`. Pytest
+   исполнил `assert result.returncode == 0, result.stderr`, получил
+   `assert 1 == 0` и завершился с exit 1, `1 failed`. На кандидате
+   тот же тест и два контрольных сценария дали `3 passed`.
+   Пилот отдельно фиксирует исторический exit 2 argparse до регистрации.
+   Причина исторического exit 1 для включённого режима остаётся неизвестной.
+   [Команды экспорта и подстановка для RED](../../docs/philosophical-perspective-pilot.md#проверка-регистрации-red-и-green)
+
+Тесты подтверждают запись отчёта `review_only` и совпадение JSON в stdout
+и файле. Отключение, `--promote` и поддельное согласование отклоняются
+без отчёта и с побайтным сохранением контрольных файлов памяти и KB.
+Просмотр пути от обработчика до публикации подтвердил отсутствие вызовов
+trusted memory, KB и Honcho. Живые retrieval, LLM и Honcho остаются за
+пределами приёмки.
+
+| Команда повторной приёмки | Результат |
+| --- | --- |
+| `git rev-parse HEAD` и `git status --porcelain=v2 -z --branch` | Exit 0 до и после проверок. Кандидат совпал с закреплённым OID, рабочее дерево было чистым. |
+| `git diff --name-status 8225585543a9909461560cc94262f9338ad90b5c HEAD` | Exit 0, девять путей в scope. |
+| `python3.14 -m pytest -q -p no:cacheprovider tests/test_philosophical_perspective.py::test_cli_publishes_review_only_report` | RED во временном экспорте, exit 1, `1 failed` по ожидаемому утверждению. |
+| `python3.14 -m pytest -q -p no:cacheprovider tests/test_philosophical_perspective.py::test_cli_publishes_review_only_report tests/test_philosophical_perspective.py::test_disabled_before_reading_input tests/test_philosophical_perspective.py::test_promotion_and_opt_out_leave_trusted_material_untouched` | GREEN на кандидате, exit 0, `3 passed`. |
+| `python3.14 -m pytest -q tests/test_philosophical_perspective.py` | Exit 0, `12 passed`. |
+| `python3.14 -m pytest -q` | Exit 1, две ошибки collection в `test_honcho.py` и `test_mcp_server.py`. Установленный `pydantic_core` содержит расширение CPython 3.12, а запуск под 3.14 завершился ImportError для `ArgsKwargs`. |
+| `python3.14 -m ruff check src tests tools` | Exit 0, `All checks passed!`. |
+| `python3.14 tools/demo.py` | Exit 0, fixture (NO AI), обе задачи объединены в проекте демо, итог `complete`. |
+| `python3.14 -m vanguard.cli research validate --workspace research/philosophical-perspective-layer` | Exit 0, `valid: true`, фаза review, 37 источников и 44 утверждения. |
+| `git diff --check` и `git diff --check 8225585543a9909461560cc94262f9338ad90b5c HEAD` | Оба exit 0. |
+
+Те же пять проверок Python сначала вызваны через
+`../../../../../.venv/Scripts/python.exe`. Каждая завершилась с exit 101:
+launcher не смог запустить зарегистрированный CPython 3.12. Повтор
+использовал Python 3.14.10, `PYTHONUTF8=1`, `PYTHONDONTWRITEBYTECODE=1` и
+`PYTHONPATH` с `src` и имеющимся
+`../../../../../.venv/Lib/site-packages`. Подтверждение полного pytest
+требует рабочего Python 3.12 с этими зависимостями или совместимого
+окружения. Сохранение решения и итогового OID handoff выполняет контроллер.
+
+## Предыдущая приёмка
+
 **Решение на 2026-11-29 · вернуть на доработку.** Рецензент — отдельный worker
 Vanguard `independent-review-1` (Codex). Штатный CLI прошёл функциональную
 проверку. Для выпуска остаются открыты воспроизводимость части ссылок и
