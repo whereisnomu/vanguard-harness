@@ -6,10 +6,12 @@ import os
 import threading
 import uuid
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
+from copy import deepcopy
 from datetime import datetime, timezone
 from pathlib import Path
 
 from .contracts import overlap, owns, validate
+from .control_plane import RunEnvelopes, digest
 from .learning import project_learning_dir, refresh_project_learning
 from .memory import Memory
 from .process import git, git_snapshot, run
@@ -67,7 +69,8 @@ def commit(directory, message):
 
 class Orchestrator:
     def __init__(self, repo, plan, run_dir, worker, max_workers=1, timeout=120,
-                 resume=False, retry_failed=False, skills_root=None, runtime=None, on_event=None):
+                 resume=False, retry_failed=False, skills_root=None, runtime=None, on_event=None,
+                 worker_routes=None):
         self.repo = Path(repo).resolve()
         self.plan = validate(plan)
         self.root = Path(run_dir).resolve()
@@ -78,6 +81,8 @@ class Orchestrator:
         self.resume, self.retry_failed = resume, retry_failed
         self.skills_root = skills_root
         self.runtime, self.on_event = runtime, on_event
+        self.worker_routes = worker_routes or {}
+        self.envelopes = RunEnvelopes(self.root, self.plan, self.worker_routes, timeout)
         self.event_lock = threading.Lock()
         self.cancel = threading.Event()
         self.fingerprint = hashlib.sha256(json.dumps(self.plan, sort_keys=True).encode()).hexdigest()
@@ -159,6 +164,7 @@ class Orchestrator:
             self.state = json.loads(state_file.read_text(encoding="utf-8"))
             if self.state["plan_hash"] != self.fingerprint or self.state["repo"] != str(self.repo):
                 raise ValueError("Resume requires the original repository and unchanged plan")
+            self.envelopes.initialize(self.state, resume=True)
             integration = Path(self.state["integration_path"])
             if git(integration, "status", "--porcelain"):
                 raise ValueError("Integration worktree has uncommitted changes; inspect it before resuming")
@@ -185,7 +191,6 @@ class Orchestrator:
         branch = f"vanguard/{run_id}/integration"
         integration = self.root / "integration"
         base = git(self.repo, "rev-parse", "HEAD")
-        git(self.repo, "worktree", "add", "-b", branch, str(integration), base)
         goal = dict(self.plan["goal"])
         goal.update(status="active", revision=0, history=[{
             "at": datetime.now(timezone.utc).isoformat(), "event": "run_started",
@@ -197,6 +202,11 @@ class Orchestrator:
                       "status": "running", "goal": goal,
                       "tasks": {t["id"]: {"status": "pending", "attempt": 0}
                                 for t in self.plan["tasks"]}}
+        self.envelopes.initialize(self.state, resume=False)
+        git(self.repo, "worktree", "add", "-b", branch, str(integration), base)
+        if self.envelopes.tasks and self.runtime is not None:
+            save_json(self.root / "runtime.json",
+                      {**self.runtime, "routes": self.worker_routes, "envelope_routes_version": 1})
         save_json(self.root / "plan.json", self.plan)
         (self.root / "SPEC.md").write_text(self.plan["spec"] + "\n", encoding="utf-8")
         self.write_goal()
@@ -204,6 +214,9 @@ class Orchestrator:
 
     def prepare(self, task):
         record = self.state["tasks"][task["id"]]
+        envelope = self.envelopes.tasks.get(task["id"])
+        if envelope is not None:
+            record["envelope_sha256"] = digest(envelope)
         if record.pop("continue_worktree", False):
             directory = Path(record["path"])
             if not directory.resolve().is_relative_to(self.root / "workers"):
@@ -217,6 +230,10 @@ class Orchestrator:
             self.event("task_continued", task=task["id"], attempt=record["attempt"])
             return directory
         attempt = record.get("attempt", 0) + 1
+        if envelope is not None:
+            limit = envelope["budgets"]["max_retries"]
+            if limit is not None and attempt - 1 > limit:
+                raise ValueError("Control plane envelope retry budget exhausted")
         directory = self.root / "workers" / f"{task['id']}-{attempt}"
         branch = f"vanguard/{self.state['run_id']}/{task['id']}-{attempt}"
         git(self.repo, "worktree", "add", "-b", branch, str(directory), self.state["integration_head"])
@@ -229,6 +246,11 @@ class Orchestrator:
 
     def perform(self, task, directory):
         record = self.state["tasks"][task["id"]]
+        envelope = self.envelopes.tasks.get(task["id"])
+        if envelope is not None:
+            for path in envelope["allowed_paths"]:
+                if not (directory / path).resolve().is_relative_to(directory.resolve()):
+                    raise ValueError("Control plane envelope path resolves outside the worker worktree")
         base = record.get("base_head") or git(directory, "rev-parse", "HEAD")
         evidence = {"base": base, "git_before": git_snapshot(directory)}
         red_file = self.root / "evidence" / f"red-{task['id']}-{record['attempt']}.json"
@@ -250,6 +272,8 @@ class Orchestrator:
                    "skills_root": str(self.skills_root) if self.skills_root else None,
                    "timeout": self.timeout,
                    "memory": self.memory.search(str(self.repo), query=task["title"], limit=3)}
+        if envelope is not None:
+            context["envelope"] = deepcopy(envelope)
         result = self.worker(task, directory, context)
         evidence["worker"] = result
         evidence["git_after_worker"] = git_snapshot(directory)
@@ -325,7 +349,7 @@ class Orchestrator:
         self.root.mkdir(parents=True, exist_ok=True)
         with RunLock(self.root / "run.lock"):
             self.initialize()
-            if self.runtime is not None:
+            if self.runtime is not None and not self.envelopes.tasks:
                 save_json(self.root / "runtime.json", self.runtime)
             self.memory = Memory(self.root.parent.parent / "memory.sqlite3")
             self.state["status"] = "running"
@@ -348,6 +372,8 @@ class Orchestrator:
                                 continue
                             if len(active) >= self.max_workers or not deps <= merged:
                                 continue
+                            if task["id"] in self.envelopes.tasks:
+                                task = {**task, "paths": list(self.envelopes.tasks[task["id"]]["allowed_paths"])}
                             if any(overlap(task["paths"], other["paths"]) for other in active.values()):
                                 continue
                             directory = self.prepare(task)
