@@ -1,0 +1,352 @@
+{
+  "version": 1,
+  "workstream": "language-region",
+  "sources": [
+    {
+      "id": "S-200",
+      "title": "Foucault, L’archéologie du savoir",
+      "url": "https://web.english.upenn.edu/~cavitch/pdf-library/Foucault_Arche%CC%81ologie_du_savoir.pdf",
+      "publisher": "Gallimard / University of Pennsylvania",
+      "source_type": "primary",
+      "publication_date": "1969",
+      "accessed_at": "2026-11-29",
+      "trust_level": "high",
+      "edition": "Gallimard, 1969, французский скан",
+      "language": "fr",
+      "trust_note": "Первичный текст для терминологии и описания метода."
+    },
+    {
+      "id": "S-201",
+      "title": "White, The Historical Text as Literary Artifact",
+      "url": "https://ccat.sas.upenn.edu/romance/spanish/219/01prehistoria/white.html",
+      "publisher": "Johns Hopkins University Press / University of Pennsylvania",
+      "source_type": "primary",
+      "publication_date": "1978",
+      "accessed_at": "2026-11-29",
+      "trust_level": "high",
+      "edition": "Tropics of Discourse, с. 83, 91–93, университетская выдержка",
+      "language": "en",
+      "trust_note": "Первичный фрагмент с печатными локаторами."
+    },
+    {
+      "id": "S-202",
+      "title": "Koselleck, Futures Past",
+      "url": "https://voidnetwork.gr/wp-content/uploads/2016/09/Futures-Past.-On-the-Semantics-of-historical-time-by-Reinhart-Koselleck.pdf",
+      "publisher": "Columbia University Press / Void Network",
+      "source_type": "primary",
+      "publication_date": "2004",
+      "accessed_at": "2026-11-29",
+      "trust_level": "medium",
+      "edition": "Keith Tribe, Columbia UP, 2004, гл. 5, перевод Vergangene Zukunft (Suhrkamp, 1979)",
+      "language": "de → en",
+      "trust_note": "Перевод сохраняет ряд немецких терминов. Немецкую пагинацию здесь не устанавливаем."
+    },
+    {
+      "id": "S-203",
+      "title": "Lotman, On the semiosphere",
+      "url": "https://ojs.utlib.ee/index.php/sss/article/download/SSS.2005.33.1.09/12407/19397",
+      "publisher": "University of Tartu Press",
+      "source_type": "primary",
+      "publication_date": "2005",
+      "accessed_at": "2026-11-29",
+      "trust_level": "high",
+      "edition": "Sign Systems Studies 33(1), 205–229, пер. Wilma Clark по русскому изданию 1992, первая публикация 1984",
+      "language": "ru → en",
+      "trust_note": "Авторский текст и примечание переводчицы."
+    },
+    {
+      "id": "S-204",
+      "title": "Лотман, О семиосфере",
+      "url": "https://onff.ru/o-siemiosfierie-iu-m-lotman/",
+      "publisher": "Onff (держатель транскрипции)",
+      "source_type": "primary",
+      "publication_date": "1984",
+      "accessed_at": "2026-11-29",
+      "trust_level": "medium",
+      "edition": "Веб-транскрипция без подтверждённой пагинации. Первое издание: Труды по знаковым системам 17, 5–23",
+      "language": "ru",
+      "trust_note": "Для сверки выражения, не для установления разночтений печатных изданий."
+    },
+    {
+      "id": "S-205",
+      "title": "Trouillot, Silencing the Past",
+      "url": "https://www.history.ucsb.edu/wp-content/uploads/Trouillot-1995-chapt.-1.pdf",
+      "publisher": "Beacon Press / UC Santa Barbara",
+      "source_type": "primary",
+      "publication_date": "1995",
+      "accessed_at": "2026-11-29",
+      "trust_level": "high",
+      "edition": "Гл. 1, The Power in the Story",
+      "language": "en",
+      "trust_note": "Первичный текст о стадиях исторического производства."
+    },
+    {
+      "id": "S-206",
+      "title": "Pulkin, Primary Education for ‘Inorodtsy’ in Northern Russia during the Late Nineteenth and Early Twentieth Centuries",
+      "url": "https://anthropologie.kunstkamera.ru/files/pdf/eng003/eng3_pulkin.pdf",
+      "publisher": "Forum for Anthropology and Culture / Кунсткамера",
+      "source_type": "peer-reviewed",
+      "publication_date": null,
+      "accessed_at": "2026-11-29",
+      "trust_level": "high",
+      "edition": "Англоязычный выпуск № 3, c. 155, редакционное примечание 2",
+      "language": "en; ru (транслитерация)",
+      "trust_note": "Примечание атрибутировано редакции. Статья задаёт региональный контекст."
+    },
+    {
+      "id": "S-207",
+      "title": "Passamaquoddy Tribe, public community registry",
+      "url": "https://localcontextshub.org/communities/view/98/",
+      "publisher": "Passamaquoddy Tribe of Indian Township / Local Contexts Hub",
+      "source_type": "primary",
+      "publication_date": null,
+      "accessed_at": "2026-11-29",
+      "trust_level": "high",
+      "edition": "Публичная карточка сообщества № 98",
+      "language": "pqm / en",
+      "trust_note": "Свидетельствует о выбранных публичных обозначениях Indian Township."
+    },
+    {
+      "id": "S-208",
+      "title": "CARE Principles and the Reuse, Sharing, and Curation of Indigenous Data in Canadian Archaeology",
+      "url": "https://www.cambridge.org/core/services/aop-cambridge-core/content/view/D94CDC00AC7FD5E365A28C668C2812AF/S232637682200033Xa.pdf/care_principles_and_the_reuse_sharing_and_curation_of_indigenous_data_in_canadian_archaeology.pdf",
+      "publisher": "Cambridge University Press",
+      "source_type": "peer-reviewed",
+      "publication_date": "2023",
+      "accessed_at": "2026-11-29",
+      "trust_level": "high",
+      "edition": "Advances in Archaeological Practice, 11, 76–89, рис. 1",
+      "language": "en",
+      "trust_note": "Академический разбор конкретной карточки и её машинного поля, не лицензия на запись."
+    },
+    {
+      "id": "S-209",
+      "title": "United Nations Declaration on the Rights of Indigenous Peoples",
+      "url": "https://mandates.un.org/mandate/A/RES/61/295?agenda_item=Report+of+the+Human+Rights+Council.",
+      "publisher": "United Nations",
+      "source_type": "official",
+      "publication_date": "2007-09-13",
+      "accessed_at": "2026-11-29",
+      "trust_level": "high",
+      "edition": "A/RES/61/295, приложение, ст. 19 и 31",
+      "language": "en",
+      "trust_note": "Официальный текст международной декларации, для отдельной проверки применимого права."
+    },
+    {
+      "id": "S-210",
+      "title": "Local Contexts, Labels and Notices information and activity packet",
+      "url": "https://localcontexts.org/wp-content/uploads/2023/04/Local-Contexts-Labels-Intro-and-Adapt-Activity_Fillable.pdf",
+      "publisher": "Local Contexts",
+      "source_type": "primary",
+      "publication_date": null,
+      "accessed_at": "2026-11-29",
+      "trust_level": "high",
+      "edition": "Информационный PDF, карточка TK Multiple Communities",
+      "language": "en",
+      "trust_note": "Первичное описание общего механизма. Шаблон не устанавливает факты о конкретном сообществе."
+    }
+  ],
+  "claims": [
+    {
+      "id": "C-200",
+      "text": "Фуко анализирует условия образования объектов на примере психопатологии через места возникновения, инстанции разграничения и классификационные сетки.",
+      "kind": "observation",
+      "assessment": "supported",
+      "confidence": "high",
+      "evidence": [
+        {
+          "source_id": "S-200",
+          "relation": "supports",
+          "locator": "Ч. II, гл. 3 La formation des objets, пункты a–c"
+        }
+      ]
+    },
+    {
+      "id": "C-201",
+      "text": "У Уайта один хронологический ряд допускает несколько сюжетных конфигураций с разным распределением объяснительной силы.",
+      "kind": "observation",
+      "assessment": "supported",
+      "confidence": "high",
+      "evidence": [
+        {
+          "source_id": "S-201",
+          "relation": "supports",
+          "locator": "С. 83 (определение emplotment), 91–93 (ряды A, B, C, D)"
+        }
+      ]
+    },
+    {
+      "id": "C-202",
+      "text": "Для исследования Säkularisation Козеллек сопоставляет смежную лексику с церковным и конституционным правом и идейными течениями.",
+      "kind": "observation",
+      "assessment": "supported",
+      "confidence": "high",
+      "evidence": [
+        {
+          "source_id": "S-202",
+          "relation": "supports",
+          "locator": "Гл. 5 Begriffsgeschichte and Social History, печ. с. 87, абзац о Säkularisation"
+        }
+      ]
+    },
+    {
+      "id": "C-203",
+      "text": "У Лотмана семиотическая граница фильтрует и преобразует сообщения при переводе.",
+      "kind": "observation",
+      "assessment": "supported",
+      "confidence": "high",
+      "evidence": [
+        {
+          "source_id": "S-203",
+          "relation": "supports",
+          "locator": "Печ. с. 208–210, определение границы и абзац The border of semiotic space"
+        },
+        {
+          "source_id": "S-204",
+          "relation": "supports",
+          "locator": "Абзац «Одним из основных понятий семиотической отграниченности» и следующий абзац"
+        }
+      ]
+    },
+    {
+      "id": "C-204",
+      "text": "Труйо различает четыре стадии возникновения умолчаний, от производства источника до ретроспективного наделения значимостью.",
+      "kind": "observation",
+      "assessment": "supported",
+      "confidence": "high",
+      "evidence": [
+        {
+          "source_id": "S-205",
+          "relation": "supports",
+          "locator": "Гл. 1, абзац Silences enter the process of historical production"
+        }
+      ]
+    },
+    {
+      "id": "C-205",
+      "text": "В исследовании образования на севере России редактор сохраняет inorodtsy в переводе и уточняет, что у термина несколько исторических применений.",
+      "kind": "observation",
+      "assessment": "supported",
+      "confidence": "high",
+      "evidence": [
+        {
+          "source_id": "S-206",
+          "relation": "supports",
+          "locator": "Печ. с. 155, заглавие и редакционное примечание 2"
+        }
+      ]
+    },
+    {
+      "id": "C-206",
+      "text": "Публичная карточка Indian Township показывает три метки Passamaquoddy, а академическая работа показывает применение трёх типов меток к конкретной архивной карточке.",
+      "kind": "observation",
+      "assessment": "supported",
+      "confidence": "high",
+      "evidence": [
+        {
+          "source_id": "S-207",
+          "relation": "supports",
+          "locator": "Community и Community Labels used"
+        },
+        {
+          "source_id": "S-208",
+          "relation": "supports",
+          "locator": "Рис. 1a–c, визуальная карточка, MARCXML 540 и Rights Advisory"
+        }
+      ]
+    },
+    {
+      "id": "C-207",
+      "text": "Декларация ООН закрепляет право Indigenous peoples контролировать своё культурное наследие и традиционные знания.",
+      "kind": "observation",
+      "assessment": "supported",
+      "confidence": "high",
+      "evidence": [
+        {
+          "source_id": "S-209",
+          "relation": "supports",
+          "locator": "Приложение, ст. 31(1)–(2)"
+        }
+      ]
+    },
+    {
+      "id": "C-208",
+      "text": "Перевод инородцы как иностранцы может ошибочно превратить различие внутри имперского населения во внешнее гражданство.",
+      "kind": "interpretation",
+      "assessment": "supported",
+      "confidence": "medium",
+      "evidence": [
+        {
+          "source_id": "S-206",
+          "relation": "supports",
+          "locator": "Печ. с. 155, прим. 2, пояснение к russkie inorodtsy"
+        },
+        {
+          "source_id": "S-202",
+          "relation": "context",
+          "locator": "Гл. 5, с. 87, сопоставление выражения и правового поля"
+        }
+      ]
+    },
+    {
+      "id": "C-209",
+      "text": "Для исторического отчёта приемлема только такая переработка общественных материалов, для которой установлены применимое право и правила использования конкретного материала, по критерию уважения культурного контроля.",
+      "kind": "value judgement",
+      "assessment": "supported",
+      "confidence": "medium",
+      "evidence": [
+        {
+          "source_id": "S-209",
+          "relation": "context",
+          "locator": "Приложение, ст. 31"
+        },
+        {
+          "source_id": "S-210",
+          "relation": "supports",
+          "locator": "Карточка TK Multiple Communities, Why use this Label? и Template Text"
+        },
+        {
+          "source_id": "S-208",
+          "relation": "context",
+          "locator": "Рис. 1, поле Rights Advisory"
+        }
+      ]
+    },
+    {
+      "id": "C-210",
+      "text": "Две передачи имперского отчёта с одной хронологией могут различаться за счёт сюжетного акцента, а совпадающие передачи могут унаследовать одно архивное умолчание.",
+      "kind": "interpretation",
+      "assessment": "supported",
+      "confidence": "medium",
+      "evidence": [
+        {
+          "source_id": "S-201",
+          "relation": "supports",
+          "locator": "С. 91–93, варианты акцентов"
+        },
+        {
+          "source_id": "S-205",
+          "relation": "supports",
+          "locator": "Гл. 1, абзац о четырёх стадиях"
+        }
+      ]
+    }
+  ],
+  "alternatives": [
+    {
+      "claim_id": "C-208",
+      "explanation": "В конкретном документе ярлык мог быть публицистическим обозначением внешней чуждости или административной рубрикой для подданных.",
+      "discriminator": "Сверить дату, юрисдикцию и адресата с применимой редакцией устава, делом о статусе и местным самоназванием."
+    },
+    {
+      "claim_id": "C-210",
+      "explanation": "Отсутствие местной позиции может происходить от редактирования сюжета, от недоступности архивной описи либо от того, что документ не создавался.",
+      "discriminator": "Сравнить редакции со стабильной хронологией, журналы поступления и независимые разрешённые местные свидетельства. Недоступность записи сама не различает эти случаи."
+    },
+    {
+      "claim_id": "C-206",
+      "explanation": "Различие в написаниях может быть локальной орфографической вариацией либо расхождением при переносе метаданных.",
+      "discriminator": "Проверить версию метки и форму у правообладающего сообщества и сверить с полем конкретной карточки. Не нормализовать по одному английскому глоссу."
+    }
+  ]
+}
