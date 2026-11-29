@@ -1,0 +1,79 @@
+{
+  "task": "baseline-and-evidence",
+  "goal": "Подтвердить один повторяющийся сбой Vanguard Harness; передать следующий узкий шаг только при достаточных доказательствах, иначе оставить проверяемый checkpoint.",
+  "started_at": "2026-11-29T23:28:23Z",
+  "diagnosis_until": "2026-11-30T00:08:23Z",
+  "verification_until": "2026-11-30T01:08:23Z",
+  "deadline": "2026-11-30T01:28:23Z",
+  "monotonic_clock": {"source": "Bash 5.3 BASH_MONOSECONDS", "sample_utc": "2026-11-29T23:29:08Z", "sample_s": 142655, "baseline_s_estimated": 142610, "diagnosis_until_s": 145010, "verification_until_s": 148610, "deadline_s": 149810, "note": "Первый монотонный замер привязан к UTC; старт восстановлен по 45-секундному интервалу между двумя UTC-замерами с секундной точностью."},
+  "baseline": {
+    "source_locator": ".vanguard/runs/77cc33c5c8f6/state.json:3,43 (в основном worktree)",
+    "head": "27bbdccf55563720458f32ff79a8cbce1c42a1ee",
+    "source": {
+      "root": "C:/Users/admin/Desktop/projects/vanguard-harness-self-improvement",
+      "branch": "codex/self-improvement-20261130",
+      "staged": [], "unstaged": [], "untracked": [],
+      "status_sha256": "8451ac671d7090f02de765c51d6aa1016de5d6e9c25b9eeeca625c1b6e743dfd",
+      "index_entries_sha256": "f0e6b6a0c5c5e5e0e9e8382ad6556d2c79064cd4a5474ef795dc5fc773468dd5",
+      "dirty_metadata_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "primary_worktree_guard": {
+      "root": "C:/Users/admin/Desktop/projects/vanguard-harness",
+      "branch": "codex/hermes-live-gateway-fix",
+      "staged": [],
+      "unstaged": [".agents/skills/vanguard-research/SKILL.md", "src/vanguard/agents.py", "src/vanguard/cli.py", "src/vanguard/research.py", "tests/test_codex_profile.py", "tests/test_research_cli.py"],
+      "untracked": "Непустой список; входит в NUL-разделённый status_sha256 и dirty_metadata_sha256.",
+      "status_sha256": "09241136d225ae10a962f2cf5b943d0da594bf3b1d8eec7edc2db9f4bd5c6d75",
+      "index_entries_sha256": "f0e6b6a0c5c5e5e0e9e8382ad6556d2c79064cd4a5474ef795dc5fc773468dd5",
+      "dirty_metadata_sha256": "7a8d216e7cd6267d41c0db7db87fc2bfc21ed31bdd13efbc3d85490b27c73a91"
+    },
+    "worker": {
+      "root": "C:/Users/admin/Desktop/projects/vanguard-harness/.vanguard/runs/77cc33c5c8f6/workers/baseline-and-evidence-1",
+      "branch": "vanguard/4a1cf9ccf384/baseline-and-evidence-1",
+      "registered": true, "clean_before_writes": true,
+      "index": "C:/Users/admin/Desktop/projects/vanguard-harness/.git/worktrees/baseline-and-evidence-1/index",
+      "source_index": "C:/Users/admin/Desktop/projects/vanguard-harness/.git/worktrees/vanguard-harness-self-improvement/index",
+      "status_sha256": "e7bc406a9b12075e49509946e3bf67a4587326aa1ad215c7d6e5c7dd99dae217"
+    },
+    "fingerprint_method": "GIT_OPTIONAL_LOCKS=0, LC_ALL=C; SHA-256 NUL-вывода git status, записей индекса, и списка изменённых/неотслеживаемых путей со stat (тип, размер, mtime, ctime, mode либо missing). Файлы пользовательских правок не открывались; метаданные не доказывают идентичность байтов при искусственно восстановленных атрибутах. Ignored paths исключены."
+  },
+  "decision": "stop",
+  "stop_reason": "Два независимых журнала подтверждают коллизию меток событий, и путь найден в HEAD. Но единственная разрешённая команда проверяет артефакты, а не поведение runner; воспроизведение на HEAD и RED не выполнены. Без них решение proceed преждевременно.",
+  "next_step": "Если контроллер разрешит отдельную поведенческую проверку, в новом изолированном worktree на этом HEAD запустить узкую регрессию journaling на локальном fixture без LLM: вызвать переход цели и проверить записанную строку events.jsonl. Сначала получить assertion-level RED, затем сопоставить запись реального task_failed и повторить тот же тест после минимальной правки. Не возобновлять исправление в рамках истёкшего дедлайна.",
+  "hypothesis": {"claim_id": "C03", "evidence": ["S01", "S02", "S03", "S04", "S05"], "mechanism": "transition_goal передаёт event=event, а event() распаковывает fields после записи event=name; в JSONL исчезает goal_updated, а причина перехода становится типом события. Это может дать learning report ложный task_id=unknown."},
+  "candidate_comparison": [
+    {"candidate": "Коллизия goal_updated", "repeatability": "Одна форма симптома в двух запусках с разными задачами; статически тот же путь на HEAD.", "impact": "Неоднозначный events.jsonl; вероятная ложная запись в learning report, не измерена.", "narrow_cost": "Низкая: поле причины в одной точке записи runner и один тест JSONL.", "disposition": "Приоритет для следующей диагностики, не выбран для исправления."},
+    {"candidate": "Ошибка вызова worker / ненулевой acceptance", "repeatability": "Разные стадии, разные команды, нет пары одного симптома (C04).", "impact": "Остановили отдельные задачи; причина не установлена.", "narrow_cost": "Неизвестна; внешние сервисы и доверенная конфигурация вне scope.", "disposition": "Не выбирать."},
+    {"candidate": "Ненулевой код RED в demo", "repeatability": "Два запуска (C05).", "impact": "Ожидаемый RED gate; не отказ.", "narrow_cost": "Правка не нужна.", "disposition": "Отрицательный контроль."}
+  ],
+  "existing_interface": "Публично наблюдаемый events.jsonl и callback runner: имя события и поля. goal.history хранит причину перехода отдельно от результата запуска. Позднейшая правка не должна менять goal.history, task_failed или run_finished реальных операций.",
+  "non_goals": ["Изменять исторические журналы или learning.py", "Править backend, интегрировать в Git или запускать LLM", "Публиковать или обращаться к внешним источникам"],
+  "acceptance_for_future_fix": ["RED с assert на фактическом event в events.jsonl, не ошибка запуска", "GREEN того же теста: тип события goal_updated, причина перехода сохранена отдельным полем", "Fixture неуспешной задачи: одна доменная запись task_failed с task и одна доменная run_finished; goal.history и статусы без изменений"],
+  "scope_paths": [],
+  "future_candidate_paths_not_authorized_here": ["src/vanguard/runner.py", "tests/test_runner.py"],
+  "reproduction": {"status": "not_run_on_head", "argv": [], "cwd": "C:/Users/admin/Desktop/projects/vanguard-harness/.vanguard/runs/77cc33c5c8f6/workers/baseline-and-evidence-1", "returncode": null, "observed_historically": "S01 и S02: переход цели записан под именем task_failed / run_finished и предшествует отдельной доменной записи с тем же именем.", "expected": "Переход цели записывается как goal_updated; domain events остаются отдельными."},
+  "execution": {
+    "cwd": "C:/Users/admin/Desktop/projects/vanguard-harness/.vanguard/runs/77cc33c5c8f6/workers/baseline-and-evidence-1",
+    "baseline_commands": [
+      {"argv": ["git", "worktree", "list", "--porcelain"], "returncode": 0},
+      {"argv": ["git", "rev-parse", "--show-toplevel", "HEAD"], "returncode": 0, "cwd_each": ["source", "primary_worktree_guard", "worker"]},
+      {"argv": ["git", "status", "--porcelain=v2", "-z", "--branch", "--untracked-files=all"], "returncode": 0, "cwd_each": ["source", "primary_worktree_guard", "worker"]},
+      {"argv": ["git", "ls-files", "--stage", "-z"], "returncode": 0, "cwd_each": ["source", "primary_worktree_guard", "worker"]},
+      {"argv": ["git", "ls-files", "-m", "-o", "--exclude-standard", "-z"], "returncode": 0, "cwd_each": ["source", "primary_worktree_guard", "worker"], "pipeline": "sort -zu; for each path: printf '%s\\0' then stat --printf='%F\\0%s\\0%y\\0%z\\0%a\\0' -- path (or printf 'missing\\0'); sha256sum"}
+    ],
+    "historical_observation": {"argv_each": [["rg", "-n", "-o", "\"[a-z_]+\":", "C:/Users/admin/Desktop/projects/vanguard-harness/.vanguard/runs/604535b9a625/events.jsonl"], ["rg", "-n", "-o", "\"[a-z_]+\":", "C:/Users/admin/Desktop/projects/vanguard-harness/.vanguard/runs/cbbc07c621db/events.jsonl"]], "returncodes": [0, 0], "result": "Оба журнала: goal revision/next_action на строках 2 и 4; task/error на строке 3; статус завершения без revision на строке 5. Просмотр очищенных значений event подтверждает коллизию. Это чтение артефактов, не запуск Vanguard."},
+    "acceptance": {
+      "argv": ["C:\\Users\\admin\\Desktop\\projects\\vanguard-harness\\.venv\\Scripts\\python.exe", "-c", "import json; from pathlib import Path; p=Path('research/vanguard-self-improvement-2h'); c=json.loads((p/'checkpoint.json').read_text(encoding='utf-8')); assert c['decision'] in ('proceed','stop'); s=[json.loads(x) for x in (p/'sources.jsonl').read_text(encoding='utf-8').splitlines() if x.strip()]; a=[json.loads(x) for x in (p/'claims.jsonl').read_text(encoding='utf-8').splitlines() if x.strip()]; ids={x['id'] for x in s}; assert all(set(x['source_ids']) <= ids for x in a); assert c['decision'] != 'proceed' or (len({x['run_id'] for x in s if x.get('run_id')}) >= 2 and a and c['reproduction']['argv'] and 'returncode' in c['reproduction'] and c['scope_paths']); assert c['decision'] != 'stop' or (c['stop_reason'] and c['next_step'])"],
+      "status": "blocked_before_process_start", "returncode": null, "terminal_tool_exit_code": -1, "result": "Hermes не запустил Python -c: script execution requires approval unavailable in single-query mode. Это не failure assertion и не результат Python. Контроллеру выполнить этот же argv в worker cwd в своей среде проверок."
+    },
+    "final_recheck": {
+      "at": "2026-11-29T23:32:46Z", "monotonic_s": 142873, "returncode": 0,
+      "argv": ["git", "status", "--porcelain=v2", "--branch", "--untracked-files=all"],
+      "source_guards": "Для source и primary_worktree_guard повторены baseline-команды отпечатков; HEAD и все три отпечатка совпали с baseline в каждой копии. Сверка ограничена fingerprint_method.",
+      "worker_result": "HEAD и SHA-256 записей индекса не изменились; porcelain показывает только три untracked из changed_paths. Последующая запись результата изменила только содержимое уже учтённого checkpoint.json."
+    }
+  },
+  "constraints": ["Только локальный HEAD и структурированные evidence/state; содержимое пользовательских файлов, сырые стенограммы и секреты не открывались.", "read_context и save_progress недоступны в активном наборе инструментов; спецификация прочитана из сохранённого SPEC.md, handoff сохранён здесь в объявленном пути.", "Рабочая изоляция не является OS sandbox; Git metadata не изменялись worker.", "Исторические манифесты с provenance=unverified используются для диагностики, не для приёмки."],
+  "changed_paths": ["research/vanguard-self-improvement-2h/checkpoint.json", "research/vanguard-self-improvement-2h/sources.jsonl", "research/vanguard-self-improvement-2h/claims.jsonl"],
+  "rollback": "Если нужно отменить только этот результат, оператору удалить ровно три файла из changed_paths только в baseline.worker.root после проверки, что они всё ещё принадлежат этой попытке. Все три отсутствовали до задачи; код и индекс не изменялись. Не использовать git reset/clean и не трогать исходные worktree."
+}
