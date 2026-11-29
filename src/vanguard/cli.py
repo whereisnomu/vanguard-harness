@@ -140,13 +140,17 @@ def usage_report(directory):
         totals[key] = sum(values) if values else None
     codex_usage = {"worker_runs": codex_runs, "reported_model_turns": len(codex_turns),
                    **_codex_token_totals(codex_turns)}
-    return {"status": state["status"], "tasks": tasks, "tokens_reported_by_api": totals,
+    report = {"status": state["status"], "tasks": tasks, "tokens_reported_by_api": totals,
             "recorded_api_calls": len(usages),
             "codex_cli_usage": codex_usage,
             "note": "Missing usage is unknown, not zero. Saved failed attempts are included; requests "
                     "without a returned usage record remain unknown. Codex CLI counters are reported by "
                     "the CLI and are not a ChatGPT Plus quota meter. "
                     "Token counts are not subscription limits or monetary cost."}
+    if "dispatch_journal_version" in state:
+        from .dispatch_evidence import cost_report
+        report["dispatch_cost"] = cost_report(directory, state)
+    return report
 
 
 def _codex_token_totals(turns):
@@ -387,13 +391,25 @@ def main(argv=None):
                 continuation["context_tokens"] = args.context_tokens
             cfg = {**cfg, "continuation": continuation}
             runtime = {"selected": selected, "routes": routes, "continuation": continuation}
+            override_route = args.profile or args.base_url or args.model or args.key_env
+            effective_routes = (saved_runtime.get("routes")
+                                if saved_runtime.get("envelope_routes_version") == 1 and not override_route
+                                else None)
+            if effective_routes is None:
+                effective_routes = {}
+                for role, route in routes.items():
+                    route = selected if override_route else route
+                    effective_routes[role] = {**route, "api_timeout": cfg.get("api_timeout", 120)}
+
             def worker(task, directory, context):
                 role = task.get("role", "implementer")
-                route = selected if args.profile else routes[role]
-                # CLI endpoint overrides are intentional and take precedence over configured roles.
-                if args.base_url or args.model or args.key_env:
-                    route = selected
-                return worker_for(route, cfg, root, args.max_turns)(task, directory, context)
+                if "envelope" in context:
+                    route = effective_routes[role]
+                    worker_cfg = {**cfg, "api_timeout": route["api_timeout"]}
+                else:
+                    route = selected if override_route else routes[role]
+                    worker_cfg = cfg
+                return worker_for(route, worker_cfg, root, args.max_turns)(task, directory, context)
             def progress(event, fields):
                 tid = fields.get("task", "")
                 if event == "context_rollover":
@@ -408,6 +424,7 @@ def main(argv=None):
                                   timeout=cfg.get("check_timeout", 120), resume=resume,
                                   retry_failed=getattr(args, "retry_failed", False),
                                   skills_root=root / ".agents/skills", runtime=runtime,
+                                  worker_routes=effective_routes,
                                   on_event=progress if args.progress else None)
             result = runner.execute()
             print(json.dumps({"status": result["status"], "run_dir": str(run_dir),
