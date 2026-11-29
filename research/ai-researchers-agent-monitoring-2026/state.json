@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "id": "ai-researchers-agent-monitoring-2026",
+  "repo": "C:\\Users\\admin\\Desktop\\projects\\vanguard-harness",
+  "question": "Какие ведущие AI-исследователи и практики работы с агентами дают проверяемые рекомендации для Vanguard, и как безопасно мониторить их высказывания без автоматического внедрения неподтверждённых правил?",
+  "phase": "review",
+  "created_at": "2026-11-29T06:02:04.238267+00:00",
+  "updated_at": "2026-11-29T06:18:22.502172+00:00",
+  "next_action": "Review the synthesis and approve the P0 monitor contract; then implement an injected-fetcher adapter with redirect/SSRF checks, bounded retry, GitHub pagination/events and durable raw-evidence records before any live scheduler.",
+  "done": [
+    "Collected and integrated a bounded corpus for ten AI researchers/builders, including nine first-party Karpathy materials; added 62 source records and 30 evidence-linked claims; documented disagreements, monitoring architecture and review-only promotion gates; implemented and tested a bounded RSS/Atom SourceMonitor seam with 7 fixture tests and ruff."
+  ],
+  "open_questions": [
+    "Which exact first-party endpoints and polling cadence should be allowlisted for the initial ten-voice pilot?",
+    "Should claim extraction remain read-only model-assisted, or be deterministic/manual-only for the first pilot?",
+    "What reviewer and minimum local evidence are required before a candidate claim can enter project memory or policy?"
+  ],
+  "budget": {
+    "max_sessions": null,
+    "max_minutes": null,
+    "max_model_calls": null
+  }
+}

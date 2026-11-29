@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "name": "Add bounded source monitor parser seam",
+  "spec": "Implement docs/specs/source-monitor-prototype.md. Parse allowlisted RSS/Atom snapshots as untrusted data, preserve stable identity and hashes, support conditional headers and 304, reject oversized or dangerous XML, and never auto-promote to trusted state.",
+  "tasks": [
+    {
+      "id": "source-monitor-parser",
+      "title": "Implement and test the bounded source monitor seam",
+      "prompt": "Read docs/specs/source-monitor-prototype.md. Add the public parser/monitor seam and behavioral tests. Keep network fetching and trusted-memory promotion out of scope.",
+      "role": "implementer",
+      "depends_on": [],
+      "paths": ["src/vanguard/source_monitor.py", "tests/test_source_monitor.py"],
+      "skills": ["tdd"],
+      "checks": [["{python}", "-m", "pytest", "-q", "tests/test_source_monitor.py"], ["{python}", "-m", "ruff", "check", "src/vanguard/source_monitor.py", "tests/test_source_monitor.py"]],
+      "red": {"check": 0, "contains": "ModuleNotFoundError"}
+    }
+  ],
+  "integration_checks": [["{python}", "-m", "pytest", "-q", "tests/test_source_monitor.py"], ["{python}", "-m", "ruff", "check", "src", "tests"]]
+}
