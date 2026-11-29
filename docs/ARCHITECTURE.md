@@ -66,6 +66,11 @@ flowchart LR
 - `runner.py`: готовность DAG, ограничения одновременной записи, OS-lock одного запуска,
   worktree, machine-readable Git snapshots, коммиты, merge, gates, атомарные снимки состояния и
   продолжение. Агентская Git-процедура — в [GIT-FOR-AGENTS.md](GIT-FOR-AGENTS.md).
+- `evaluation.py`: controller-owned versioned manifests for each task/attempt and run-level
+  checks. It records phase transitions, redacted argv shape, durations, exit codes and Git
+  revisions without copying prompts, transcripts or worker payloads. `evaluation_replay.py`
+  exposes only metadata summaries and built-in read-only Git diagnostics; replay is explicitly
+  diagnostic and never an acceptance verdict.
 - `control_plane.py`: versioned run envelope, optional task-scoped dispatch envelope и fail-closed
   metadata contracts для policy decision и operation evidence. Новый run сохраняет
   `run-envelope.json`/`control-plane.jsonl`; при `VANGUARD_CONTROL_PLANE=1` охваченные локальные
@@ -148,6 +153,12 @@ records.
 при падении процесса. Resume требует того же проекта и hash плана, чистой integration-копии и
 ожидаемого HEAD. Уже объединённые задачи не запускаются снова. Неудачные попытки сохраняются;
 `--retry-failed` создаёт новые worktree и ветки.
+
+Для forensic-разбора дополнительно сохраняется `evaluation/<task>/<attempt>.json` и
+`evaluation/run.json`. Эти записи намеренно имеют `provenance: "unverified"`: общий диск между
+worker и контроллером не является защитной границей. Контроллер всё равно повторяет acceptance,
+integration и final checks собственным вызовом; `vanguard evidence-replay` не может изменить
+worktree и не может авторизовать принятие результата.
 
 Если процесс упал между Git-merge-коммитом и записью state, либо кто-то вручную изменил
 integration HEAD/файлы, resume останавливается для разбора. Полностью транзакционной связи между
