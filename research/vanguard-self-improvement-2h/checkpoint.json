@@ -1,5 +1,6 @@
 {
-  "task": "baseline-and-evidence",
+  "task": "fix-and-handoff",
+  "baseline_task": "baseline-and-evidence",
   "goal": "Подтвердить один повторяющийся сбой Vanguard Harness; передать следующий узкий шаг только при достаточных доказательствах, иначе оставить проверяемый checkpoint.",
   "started_at": "2026-11-29T23:28:23Z",
   "diagnosis_until": "2026-11-30T00:08:23Z",
@@ -39,7 +40,7 @@
   },
   "decision": "stop",
   "stop_reason": "Два независимых журнала подтверждают коллизию меток событий, и путь найден в HEAD. Но единственная разрешённая команда проверяет артефакты, а не поведение runner; воспроизведение на HEAD и RED не выполнены. Без них решение proceed преждевременно.",
-  "next_step": "Если контроллер разрешит отдельную поведенческую проверку, в новом изолированном worktree на этом HEAD запустить узкую регрессию journaling на локальном fixture без LLM: вызвать переход цели и проверить записанную строку events.jsonl. Сначала получить assertion-level RED, затем сопоставить запись реального task_failed и повторить тот же тест после минимальной правки. Не возобновлять исправление в рамках истёкшего дедлайна.",
+  "next_step": "Контроллеру принять handoff. При отдельном разрешении на поведенческие проверки и с новым baseline в чистом зарегистрированном worktree воспроизвести C03 локальным fixture без LLM: получить assertion-level RED для goal_updated в events.jsonl, затем проверить отдельные доменные записи. До воспроизведения не менять код.",
   "hypothesis": {"claim_id": "C03", "evidence": ["S01", "S02", "S03", "S04", "S05"], "mechanism": "transition_goal передаёт event=event, а event() распаковывает fields после записи event=name; в JSONL исчезает goal_updated, а причина перехода становится типом события. Это может дать learning report ложный task_id=unknown."},
   "candidate_comparison": [
     {"candidate": "Коллизия goal_updated", "repeatability": "Одна форма симптома в двух запусках с разными задачами; статически тот же путь на HEAD.", "impact": "Неоднозначный events.jsonl; вероятная ложная запись в learning report, не измерена.", "narrow_cost": "Низкая: поле причины в одной точке записи runner и один тест JSONL.", "disposition": "Приоритет для следующей диагностики, не выбран для исправления."},
@@ -74,6 +75,50 @@
     }
   },
   "constraints": ["Только локальный HEAD и структурированные evidence/state; содержимое пользовательских файлов, сырые стенограммы и секреты не открывались.", "read_context и save_progress недоступны в активном наборе инструментов; спецификация прочитана из сохранённого SPEC.md, handoff сохранён здесь в объявленном пути.", "Рабочая изоляция не является OS sandbox; Git metadata не изменялись worker.", "Исторические манифесты с provenance=unverified используются для диагностики, не для приёмки."],
-  "changed_paths": ["research/vanguard-self-improvement-2h/checkpoint.json", "research/vanguard-self-improvement-2h/sources.jsonl", "research/vanguard-self-improvement-2h/claims.jsonl"],
-  "rollback": "Если нужно отменить только этот результат, оператору удалить ровно три файла из changed_paths только в baseline.worker.root после проверки, что они всё ещё принадлежат этой попытке. Все три отсутствовали до задачи; код и индекс не изменялись. Не использовать git reset/clean и не трогать исходные worktree."
+  "outcome": "stopped",
+  "source_unchanged": true,
+  "worktree": "C:/Users/admin/Desktop/projects/vanguard-harness/.vanguard/runs/77cc33c5c8f6/workers/fix-and-handoff-1",
+  "head": "5ccedbeb3c0b5365460c342fe80f26a0d4259c1f",
+  "handoff": {
+    "clock_sample_utc": "2026-11-29T23:33:56Z",
+    "monotonic_s": 142943,
+    "clock_result": "До дедлайна оставалось время, но decision=stop и пустой scope_paths запрещают исправление в этой задаче.",
+    "isolation": "Worktree зарегистрирован и чист до правок. HEAD отличается от source HEAD только тремя унаследованными артефактами baseline-and-evidence; код и тесты совпадают.",
+    "source_guard_result": "Четыре команды source и четыре команды primary_worktree_guard из commands выполнены до и после записи handoff с теми же argv/cwd и кодами 0 (GIT_OPTIONAL_LOCKS=0, LC_ALL=C, pipefail). HEAD и все три отпечатка оба раза совпали с baseline. В primary_worktree_guard остались ранее существовавшие пользовательские изменения.",
+    "partial_diff": "Код и тесты не изменены; незавершённого исправления нет. Изменён только tracked checkpoint; ledger унаследован от предыдущей задачи."
+  },
+  "commands": [
+    {"argv": ["date", "-u", "+%Y-%m-%dT%H:%M:%SZ"], "cwd": "C:/Users/admin/Desktop/projects/vanguard-harness/.vanguard/runs/77cc33c5c8f6/workers/fix-and-handoff-1", "returncode": 0},
+    {"argv": ["git", "worktree", "list", "--porcelain"], "cwd": "C:/Users/admin/Desktop/projects/vanguard-harness/.vanguard/runs/77cc33c5c8f6/workers/fix-and-handoff-1", "returncode": 0},
+    {"argv": ["git", "rev-parse", "--show-toplevel", "HEAD"], "cwd": "C:/Users/admin/Desktop/projects/vanguard-harness/.vanguard/runs/77cc33c5c8f6/workers/fix-and-handoff-1", "returncode": 0},
+    {"argv": ["git", "status", "--porcelain=v2", "-z", "--branch", "--untracked-files=all"], "cwd": "C:/Users/admin/Desktop/projects/vanguard-harness/.vanguard/runs/77cc33c5c8f6/workers/fix-and-handoff-1", "returncode": 0, "pipeline": "tr '\\0' '\\n'", "result": "Чистый worktree до правок."},
+    {"argv": ["git", "diff", "--name-status", "--no-renames", "27bbdccf55563720458f32ff79a8cbce1c42a1ee", "HEAD"], "cwd": "C:/Users/admin/Desktop/projects/vanguard-harness/.vanguard/runs/77cc33c5c8f6/workers/fix-and-handoff-1", "returncode": 0, "result": "Три унаследованных исследовательских артефакта; других путей нет."},
+    {"argv": ["git", "rev-parse", "--show-toplevel", "HEAD"], "cwd": "C:/Users/admin/Desktop/projects/vanguard-harness-self-improvement", "returncode": 0},
+    {"argv": ["git", "status", "--porcelain=v2", "-z", "--branch", "--untracked-files=all"], "cwd": "C:/Users/admin/Desktop/projects/vanguard-harness-self-improvement", "returncode": 0, "pipeline": "sha256sum"},
+    {"argv": ["git", "ls-files", "--stage", "-z"], "cwd": "C:/Users/admin/Desktop/projects/vanguard-harness-self-improvement", "returncode": 0, "pipeline": "sha256sum"},
+    {"argv": ["git", "ls-files", "-m", "-o", "--exclude-standard", "-z"], "cwd": "C:/Users/admin/Desktop/projects/vanguard-harness-self-improvement", "returncode": 0, "pipeline": "sort -zu; for each path: printf '%s\\0', then stat --printf='%F\\0%s\\0%y\\0%z\\0%a\\0' -- path (or printf 'missing\\0'); sha256sum"},
+    {"argv": ["git", "rev-parse", "--show-toplevel", "HEAD"], "cwd": "C:/Users/admin/Desktop/projects/vanguard-harness", "returncode": 0},
+    {"argv": ["git", "status", "--porcelain=v2", "-z", "--branch", "--untracked-files=all"], "cwd": "C:/Users/admin/Desktop/projects/vanguard-harness", "returncode": 0, "pipeline": "sha256sum"},
+    {"argv": ["git", "ls-files", "--stage", "-z"], "cwd": "C:/Users/admin/Desktop/projects/vanguard-harness", "returncode": 0, "pipeline": "sha256sum"},
+    {"argv": ["git", "ls-files", "-m", "-o", "--exclude-standard", "-z"], "cwd": "C:/Users/admin/Desktop/projects/vanguard-harness", "returncode": 0, "pipeline": "sort -zu; for each path: printf '%s\\0', then stat --printf='%F\\0%s\\0%y\\0%z\\0%a\\0' -- path (or printf 'missing\\0'); sha256sum"},
+    {"argv": ["git", "diff", "--check", "HEAD"], "cwd": "C:/Users/admin/Desktop/projects/vanguard-harness/.vanguard/runs/77cc33c5c8f6/workers/fix-and-handoff-1", "returncode": 0, "result": "Без вывода."},
+    {"argv": ["git", "status", "--porcelain=v2", "-z", "--branch", "--untracked-files=all"], "cwd": "C:/Users/admin/Desktop/projects/vanguard-harness/.vanguard/runs/77cc33c5c8f6/workers/fix-and-handoff-1", "returncode": 0, "pipeline": "tr '\\0' '\\n'", "result": "HEAD не изменился; один unstaged checkpoint, нет staged и untracked файлов."},
+    {"argv": ["git", "diff", "--no-ext-diff", "HEAD"], "cwd": "C:/Users/admin/Desktop/projects/vanguard-harness/.vanguard/runs/77cc33c5c8f6/workers/fix-and-handoff-1", "returncode": 0, "result": "Просмотрен полный diff: только handoff, без изменений кода, проверок и секретов."}
+  ],
+  "changed_paths": ["research/vanguard-self-improvement-2h/checkpoint.json"],
+  "test_results": {
+    "red": {"status": "not_run", "reason": "decision=stop; отдельная поведенческая проверка не разрешена"},
+    "green": {"status": "not_run", "reason": "исправления нет"},
+    "user_scenario": {"status": "not_run", "reason": "только сверка и handoff"},
+    "checkpoint_acceptance": {
+      "argv": ["C:\\Users\\admin\\Desktop\\projects\\vanguard-harness\\.venv\\Scripts\\python.exe", "-c", "import json; from pathlib import Path; c=json.loads(Path('research/vanguard-self-improvement-2h/checkpoint.json').read_text(encoding='utf-8')); assert c['outcome'] in ('fixed','stopped'); assert all(isinstance(x['argv'],list) and x['argv'] and x['cwd'] and type(x['returncode']) is int for x in c['commands']); assert isinstance(c['changed_paths'],list) and 'limitations' in c and c['rollback'] and c['next_step']; assert c['outcome'] != 'stopped' or c['stop_reason']; t=c['test_results']; assert c['outcome'] != 'fixed' or (c['source_unchanged'] is True and c['changed_paths'] and t['red']['argv']==t['green']['argv'] and t['red']['returncode']!=0 and t['green']['returncode']==0 and t['user_scenario']['returncode']==0)"],
+      "cwd": "C:/Users/admin/Desktop/projects/vanguard-harness/.vanguard/runs/77cc33c5c8f6/workers/fix-and-handoff-1",
+      "status": "blocked_before_process_start",
+      "returncode": null,
+      "terminal_tool_exit_code": -1,
+      "result": "Hermes заблокировал -c: в single-query mode недоступно подтверждение. Python не запускался; контроллеру выполнить точный argv в среде приёмки."
+    }
+  },
+  "limitations": ["Сверка источников ограничена baseline.fingerprint_method; пользовательские файлы, ignored paths и секреты не читались.", "read_context и save_progress не предоставлены: прочитан сохранённый SPEC.md, прогресс оставлен в этом checkpoint.", "Два исторических наблюдения не заменяют воспроизведение на HEAD; не заявляется исправление."],
+  "rollback": "Не выполнялось. Оператору после сверки, что в checkpoint.json нет более поздних пользовательских правок, выборочно восстановить только research/vanguard-self-improvement-2h/checkpoint.json из HEAD 5ccedbeb3c0b5365460c342fe80f26a0d4259c1f в worktree fix-and-handoff-1 (git restore --source=HEAD --worktree -- research/vanguard-self-improvement-2h/checkpoint.json). Ledger, индекс и другие worktree не трогать."
 }
