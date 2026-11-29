@@ -5,6 +5,10 @@ max_turns = 24
 max_tokens = 3072
 check_timeout = 120
 api_timeout = 120
+# Overlapping runs wait safely for up to one day; independent path sets still run in parallel.
+coordination_wait_seconds = 86400
+coordination_poll_seconds = 2
+coordination_lease_seconds = 300
 
 [continuation]
 # Context is discovered from the loaded LM Studio instance; fallback: 16384.

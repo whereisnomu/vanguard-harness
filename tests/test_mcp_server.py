@@ -43,6 +43,7 @@ def test_mcp_catalog_exposes_client_agnostic_task_and_research_tools():
     names = {tool.name for tool in catalog}
     assert names == {
         "vanguard_project_status",
+        "vanguard_coordination_status",
         "vanguard_list_tasks",
         "vanguard_prepare_task",
         "vanguard_run_task",
@@ -151,6 +152,30 @@ def test_approved_plan_starts_a_detached_argv_worker_and_persists_pid(tmp_path):
     assert options["stdin"] is not None
     assert (job / "worker.json").is_file()
     assert json.loads((job / "worker.json").read_text(encoding="utf-8"))["pid"] == 4321
+
+
+def test_blocked_coordination_run_can_be_requeued_after_bounded_wait(tmp_path):
+    calls = []
+
+    class FakeProcess:
+        pid = 8765
+
+    def spawn(argv, **options):
+        calls.append((argv, options))
+        return FakeProcess()
+
+    service, job = _saved_job(tmp_path, risk="low", spawn=spawn)
+    run_dir = tmp_path / ".vanguard" / "runs" / job.name
+    run_dir.mkdir(parents=True)
+    (run_dir / "coordination.json").write_text(json.dumps({"status": "blocked"}), encoding="utf-8")
+    lifecycle = json.loads((job / "lifecycle.json").read_text(encoding="utf-8"))
+    lifecycle["phase"] = "failed"
+    (job / "lifecycle.json").write_text(json.dumps(lifecycle), encoding="utf-8")
+
+    result = service.run_task(job.name)
+
+    assert result["status"] == "running"
+    assert calls[0][0][-2:] == ["worker-run", str(job)]
 
 
 def test_task_status_prefers_durable_run_state_over_stale_lifecycle_phase(tmp_path):

@@ -255,6 +255,7 @@ def parser():
             r.add_argument("plan")
             r.add_argument("--repo", required=True)
             r.add_argument("--run-dir")
+            r.add_argument("--base-head", help="Expected planning HEAD; checked again after coordination wait")
         else:
             r.add_argument("run_dir")
             r.add_argument("--retry-failed", action="store_true", help="Retry failed tasks in new worktrees")
@@ -387,6 +388,8 @@ def main(argv=None):
                 continuation["context_tokens"] = args.context_tokens
             cfg = {**cfg, "continuation": continuation}
             runtime = {"selected": selected, "routes": routes, "continuation": continuation}
+            if getattr(args, "base_head", None):
+                runtime["base_head"] = args.base_head
             def worker(task, directory, context):
                 role = task.get("role", "implementer")
                 route = selected if args.profile else routes[role]
@@ -408,7 +411,10 @@ def main(argv=None):
                                   timeout=cfg.get("check_timeout", 120), resume=resume,
                                   retry_failed=getattr(args, "retry_failed", False),
                                   skills_root=root / ".agents/skills", runtime=runtime,
-                                  on_event=progress if args.progress else None)
+                                  on_event=progress if args.progress else None,
+                                  coordination_wait_seconds=cfg.get("coordination_wait_seconds", 86400),
+                                  coordination_poll_seconds=cfg.get("coordination_poll_seconds", 2),
+                                  coordination_lease_seconds=cfg.get("coordination_lease_seconds", 300))
             result = runner.execute()
             print(json.dumps({"status": result["status"], "run_dir": str(run_dir),
                               "integration_branch": result["integration_branch"],
@@ -416,7 +422,18 @@ def main(argv=None):
                               "tasks": {k: v["status"] for k, v in result["tasks"].items()}}, ensure_ascii=False, indent=2))
             return 0 if result["status"] == "complete" else 75 if result["status"] == "paused" else 1
         elif command == "status":
-            result = json.loads((Path(args.run_dir) / "state.json").read_text(encoding="utf-8"))
+            run_path = Path(args.run_dir)
+            state_path = run_path / "state.json"
+            coordination_path = run_path / "coordination.json"
+            if state_path.is_file():
+                result = json.loads(state_path.read_text(encoding="utf-8"))
+                if coordination_path.is_file():
+                    result["coordination"] = json.loads(coordination_path.read_text(encoding="utf-8"))
+            elif coordination_path.is_file():
+                coordination = json.loads(coordination_path.read_text(encoding="utf-8"))
+                result = {"status": coordination.get("status", "unknown"), "coordination": coordination}
+            else:
+                raise FileNotFoundError(f"Vanguard run not found: {run_path}")
         elif command == "usage":
             result = usage_report(args.run_dir)
         elif command == "memory":

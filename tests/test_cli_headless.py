@@ -37,3 +37,15 @@ def test_cli_lists_simple_client_connection_commands():
     connect = cli._subparsers._group_actions[0].choices["connect"]
     connect_help = connect.format_help()
     assert "codex" in connect_help and "opencode" in connect_help
+
+
+def test_cli_status_reports_waiting_run_before_state_exists(tmp_path, capsys):
+    run = tmp_path / "run"
+    run.mkdir()
+    (run / "coordination.json").write_text(json.dumps({"status": "waiting", "run_id": "run-1"}),
+                                            encoding="utf-8")
+
+    assert main(["status", str(run)]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["status"] == "waiting"
+    assert result["coordination"]["run_id"] == "run-1"

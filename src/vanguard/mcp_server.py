@@ -15,6 +15,7 @@ from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations
 
 from .cli import ROOT, planner_for, usage_report as build_usage_report
+from .coordination import ProjectCoordinator
 from .launcher import codex_account_status, prepare_request
 from .process import git
 from .research import init_workspace, status as research_status, validate_workspace
@@ -41,7 +42,17 @@ class VanguardMCPService:
         branch = git(repo, "branch", "--show-current")
         changes = git(repo, "status", "--porcelain=v1").splitlines()
         return {"repo": str(repo), "branch": branch or "(detached)", "head": head,
-                "clean": not changes, "uncommitted_entries": len(changes)}
+                "clean": not changes, "uncommitted_entries": len(changes),
+                "coordination": self.coordination_status(str(repo))["claims"]}
+
+    def coordination_status(self, repo_path):
+        repo = _git_root(repo_path)
+        coordinator = ProjectCoordinator(
+            self.root / ".vanguard", repo,
+            lease_seconds=self.cfg.get("coordination_lease_seconds", 300),
+            poll_seconds=self.cfg.get("coordination_poll_seconds", 2),
+        )
+        return {"repo": str(repo), "claims": coordinator.active_claims()}
 
     def list_tasks(self, repo_path, limit=20):
         repo = _git_root(repo_path)
@@ -101,6 +112,10 @@ class VanguardMCPService:
         phase = lifecycle.get("phase")
         if phase not in ("planned",):
             current = self.task_status(task_id)
+            coordination = current.get("coordination") or {}
+            if (phase == "failed" and current["status"] == "blocked"
+                    and coordination.get("status") == "blocked"):
+                return self._launch(task_id, ["worker-run", str(job)], mode="requeue")
             if current["status"] == "running":
                 return {"task_id": task_id, "status": "running", "run_dir": current.get("run_dir")}
             if current["status"] in ("paused", "failed", "interrupted"):
@@ -119,6 +134,9 @@ class VanguardMCPService:
         state_path = run_dir / "state.json"
         state = _read_json(state_path) if state_path.is_file() else {}
         status = state.get("status", lifecycle.get("phase", "unknown"))
+        coordination = _read_json(run_dir / "coordination.json") if (run_dir / "coordination.json").is_file() else None
+        if not state and coordination and coordination.get("status") in ("waiting", "blocked"):
+            status = coordination["status"]
         if status == "running" and not _pid_is_running(job / "worker.json"):
             status = "interrupted"
         return {"task_id": task_id, "status": status,
@@ -126,7 +144,7 @@ class VanguardMCPService:
                 "run_dir": str(run_dir.resolve()) if run_dir.exists() else None,
                 "tasks": {key: value.get("status", "unknown")
                           for key, value in state.get("tasks", {}).items()},
-                "integration_path": state.get("integration_path"),
+                "integration_path": state.get("integration_path"), "coordination": coordination,
                 "plan_path": str((job / "plan.json").resolve())}
 
     def usage_report(self, repo_path, task_id):
@@ -260,6 +278,11 @@ def create_server(service=None):
     async def vanguard_list_tasks(repo_path: str, limit: int = 20) -> str:
         """List recent saved Vanguard tasks for one Git project."""
         return await _async_json_result(service.list_tasks, repo_path, limit)
+
+    @server.tool(annotations=READ_ONLY)
+    async def vanguard_coordination_status(repo_path: str) -> str:
+        """Read active path leases and owners for one Git project."""
+        return await _async_json_result(service.coordination_status, repo_path)
 
     @server.tool(annotations=WRITES)
     async def vanguard_prepare_task(repo_path: str, request: str, profile: str = "hermes") -> str:

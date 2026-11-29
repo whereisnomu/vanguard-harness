@@ -8,6 +8,7 @@ import pytest
 
 from vanguard.process import git
 from vanguard.memory import Memory
+from vanguard.coordination import ProjectCoordinator
 from vanguard.runner import Orchestrator
 
 
@@ -68,6 +69,35 @@ def test_run_persists_control_plane_envelope_without_raw_model_content(repo, tmp
     assert json.loads((run / "state.json").read_text(encoding="utf-8"))["control_plane"] == {
         "version": 1, "envelope": "run-envelope.json", "log": "control-plane.jsonl"
     }
+    assert json.loads((run / "coordination.json").read_text(encoding="utf-8"))["status"] == "released"
+    assert ProjectCoordinator(tmp_path.parent, repo).active_claims() == []
+
+
+def test_runner_releases_project_lease_when_worker_is_interrupted(repo, tmp_path):
+    def interrupted(t, directory, context):
+        raise KeyboardInterrupt("simulated stop")
+
+    with pytest.raises(KeyboardInterrupt):
+        Orchestrator(repo, contract([task("one")]), tmp_path / "run", worker=interrupted).execute()
+    assert ProjectCoordinator(tmp_path.parent, repo).active_claims() == []
+
+
+def test_runner_rechecks_head_after_waiting_for_a_project_lease(repo, tmp_path):
+    base = git(repo, "rev-parse", "HEAD")
+    orchestrator = Orchestrator(repo, contract([task("one")]), tmp_path / "run", worker=worker,
+                                runtime={"base_head": base})
+    original_acquire = orchestrator.coordination.acquire
+
+    def acquire_then_commit(*args, **kwargs):
+        (repo / "README.md").write_text("changed by another chat\n", encoding="utf-8")
+        git(repo, "add", "README.md")
+        git(repo, "-c", "user.name=Other", "-c", "user.email=other@localhost", "commit", "-m", "other chat")
+        return original_acquire(*args, **kwargs)
+
+    orchestrator.coordination.acquire = acquire_then_commit
+    with pytest.raises(ValueError, match="while waiting"):
+        orchestrator.execute()
+    assert orchestrator.coordination.active_claims() == []
 
 
 def test_resume_rejects_a_valid_but_tampered_control_plane_envelope(repo, tmp_path):

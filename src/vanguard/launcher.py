@@ -124,7 +124,7 @@ def execute_prepared_plan(job_dir, worker_profile, model=None, config_file=None,
     root = Path(config_file).resolve().parent if config_file else ROOT
     argv = (["--config", str(config_file)] if config_file else []) + [
         "run", str(plan_path), "--repo", str(repo), "--run-dir", str(run_dir),
-        "--profile", worker_profile, "--progress"]
+        "--profile", worker_profile, "--progress", "--base-head", lifecycle["base_head"]]
     if model:
         argv.extend(["--model", model])
     if max_sessions is not None:

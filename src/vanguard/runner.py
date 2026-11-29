@@ -2,7 +2,6 @@
 
 import hashlib
 import json
-import os
 import threading
 import uuid
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
@@ -10,6 +9,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from .contracts import overlap, owns, validate
+from .coordination import CoordinationConflict, FileLock, ProjectCoordinator
 from .control_plane import ControlPlaneLog, POLICY_VERSION, make_run_envelope, validate_run_envelope
 from .learning import project_learning_dir, refresh_project_learning
 from .memory import Memory
@@ -18,35 +18,7 @@ from .storage import save_json
 from .sessions import WorkPaused, checkpoint_path
 
 
-class RunLock:
-    """OS releases the lock if the runner crashes, so resume needs no stale lock deletion."""
-    def __init__(self, path):
-        self.path = path
-
-    def __enter__(self):
-        self.file = self.path.open("a+b")
-        self.file.seek(0)
-        self.file.write(b"0")
-        self.file.flush()
-        self.file.seek(0)
-        try:
-            if os.name == "nt":
-                import msvcrt
-                msvcrt.locking(self.file.fileno(), msvcrt.LK_NBLCK, 1)
-            else:
-                import fcntl
-                fcntl.flock(self.file, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except OSError:
-            self.file.close()
-            raise RuntimeError("This run is already executing") from None
-        return self
-
-    def __exit__(self, *args):
-        self.file.seek(0)
-        if os.name == "nt":
-            import msvcrt
-            msvcrt.locking(self.file.fileno(), msvcrt.LK_UNLCK, 1)
-        self.file.close()
+RunLock = FileLock
 
 
 def changed_paths(directory, base="HEAD"):
@@ -68,7 +40,9 @@ def commit(directory, message):
 
 class Orchestrator:
     def __init__(self, repo, plan, run_dir, worker, max_workers=1, timeout=120,
-                 resume=False, retry_failed=False, skills_root=None, runtime=None, on_event=None):
+                 resume=False, retry_failed=False, skills_root=None, runtime=None, on_event=None,
+                 coordination_wait_seconds=0, coordination_poll_seconds=2,
+                 coordination_lease_seconds=300):
         self.repo = Path(repo).resolve()
         self.plan = validate(plan)
         self.root = Path(run_dir).resolve()
@@ -79,6 +53,19 @@ class Orchestrator:
         self.resume, self.retry_failed = resume, retry_failed
         self.skills_root = skills_root
         self.runtime, self.on_event = runtime, on_event
+        if coordination_wait_seconds is not None and (type(coordination_wait_seconds) is not int
+                                                       or coordination_wait_seconds < 0):
+            raise ValueError("coordination_wait_seconds must be a non-negative integer or null")
+        if type(coordination_poll_seconds) is not int or coordination_poll_seconds < 1:
+            raise ValueError("coordination_poll_seconds must be a positive integer")
+        if type(coordination_lease_seconds) is not int or coordination_lease_seconds < 5:
+            raise ValueError("coordination_lease_seconds must be an integer >= 5")
+        self.coordination_wait_seconds = coordination_wait_seconds
+        self.coordination = ProjectCoordinator(
+            self.root.parent.parent, self.repo,
+            lease_seconds=coordination_lease_seconds, poll_seconds=coordination_poll_seconds,
+        )
+        self.coordination_lease = None
         self.event_lock = threading.Lock()
         self.cancel = threading.Event()
         self.fingerprint = hashlib.sha256(json.dumps(self.plan, sort_keys=True).encode()).hexdigest()
@@ -146,6 +133,58 @@ class Orchestrator:
         goal.setdefault("revision", 0)
         goal.setdefault("history", [])
         self.write_goal()
+
+    def _plan_paths(self):
+        return sorted({path for task in self.plan["tasks"] for path in task["paths"]})
+
+    def _write_coordination_status(self, status, run_id, paths, *, conflicts=(), waited_seconds=0):
+        save_json(self.root / "coordination.json", {
+            "version": 1,
+            "status": status,
+            "run_id": run_id,
+            "repo": str(self.repo),
+            "paths": paths,
+            "conflicts": [
+                {key: claim[key] for key in ("run_id", "run_dir", "paths", "pid", "heartbeat_at", "lease_until")}
+                for claim in conflicts
+            ],
+            "waited_seconds": round(waited_seconds, 3),
+            "updated_at": datetime.now(timezone.utc).isoformat(),
+        })
+
+    def _acquire_coordination(self, run_id):
+        paths = self._plan_paths()
+        self._write_coordination_status("waiting", run_id, paths)
+
+        def waiting(conflicts, waited):
+            self._write_coordination_status("waiting", run_id, paths,
+                                            conflicts=conflicts, waited_seconds=waited)
+
+        try:
+            lease = self.coordination.acquire(
+                run_id, self.root, paths,
+                wait_seconds=self.coordination_wait_seconds, on_wait=waiting,
+            )
+        except CoordinationConflict as error:
+            self._write_coordination_status("blocked", run_id, paths,
+                                            conflicts=error.conflicts, waited_seconds=error.waited_seconds)
+            raise
+        except BaseException:
+            self._write_coordination_status("aborted", run_id, paths)
+            raise
+        self.coordination_lease = lease
+        lease.start_heartbeat()
+        self._write_coordination_status("active", run_id, paths)
+
+    def _release_coordination(self, status="released"):
+        lease = self.coordination_lease
+        if lease is None:
+            return
+        try:
+            lease.release()
+        finally:
+            self._write_coordination_status(status, lease.run_id, lease.record["paths"])
+            self.coordination_lease = None
 
     def _control_plane_envelope(self, run_id, base):
         review = self.plan.get("risk_review") or {}
@@ -234,14 +273,23 @@ class Orchestrator:
                     t.pop("error", None)
             self.normalize_saved_goal()
             self.persist()
+            self._acquire_coordination(self.state["run_id"])
             self._ensure_control_plane(self.state["run_id"], self.state["base"])
             return
         if self.resume:
             raise ValueError("No saved run to resume")
         run_id = uuid.uuid4().hex[:12]
+        planned_base = git(self.repo, "rev-parse", "HEAD")
+        expected_base = (self.runtime or {}).get("base_head") if isinstance(self.runtime, dict) else None
+        if expected_base and planned_base != expected_base:
+            raise ValueError("Project HEAD changed after planning; prepare a fresh task")
+        self._acquire_coordination(run_id)
+        base = git(self.repo, "rev-parse", "HEAD")
+        if base != planned_base or (expected_base and base != expected_base) \
+                or git(self.repo, "status", "--porcelain"):
+            raise ValueError("Project changed while waiting for coordination; prepare a fresh task")
         branch = f"vanguard/{run_id}/integration"
         integration = self.root / "integration"
-        base = git(self.repo, "rev-parse", "HEAD")
         git(self.repo, "worktree", "add", "-b", branch, str(integration), base)
         goal = dict(self.plan["goal"])
         goal.update(status="active", revision=0, history=[{
@@ -384,97 +432,102 @@ class Orchestrator:
     def execute(self):
         self.root.mkdir(parents=True, exist_ok=True)
         with RunLock(self.root / "run.lock"):
-            self.initialize()
-            if self.runtime is not None:
-                save_json(self.root / "runtime.json", self.runtime)
-            self.memory = Memory(self.root.parent.parent / "memory.sqlite3")
-            self.state["status"] = "running"
-            if self.resume:
-                self.transition_goal("active", self.next_goal_action(), "run_resumed")
-            self.persist()
-            active = {}
             try:
-                with ThreadPoolExecutor(max_workers=self.max_workers) as pool:
-                    while True:
-                        merged = {k for k, v in self.state["tasks"].items() if v["status"] == "merged"}
-                        failed = {k for k, v in self.state["tasks"].items() if v["status"] in ("failed", "blocked")}
-                        for task in self.plan["tasks"]:
-                            record = self.state["tasks"][task["id"]]
-                            if record["status"] != "pending":
-                                continue
-                            deps = set(task.get("depends_on", []))
-                            if deps & failed:
-                                record.update(status="blocked", error="Dependency failed")
-                                continue
-                            if len(active) >= self.max_workers or not deps <= merged:
-                                continue
-                            if any(overlap(task["paths"], other["paths"]) for other in active.values()):
-                                continue
-                            directory = self.prepare(task)
-                            active[pool.submit(self.perform, task, directory)] = task
-                        self.persist()
-                        if not active:
-                            # Plans need not be stored in topological order. Propagate all failures.
-                            while True:
-                                failed = {k for k, v in self.state["tasks"].items()
-                                          if v["status"] in ("failed", "blocked")}
-                                blocked = [t for t in self.plan["tasks"]
-                                           if self.state["tasks"][t["id"]]["status"] == "pending"
-                                           and set(t.get("depends_on", [])) & failed]
-                                if not blocked:
-                                    break
-                                for t in blocked:
-                                    self.state["tasks"][t["id"]].update(status="blocked", error="Dependency failed")
-                            break
-                        try:
-                            complete, _ = wait(active, return_when=FIRST_COMPLETED)
-                        except KeyboardInterrupt:
-                            self.cancel.set()
-                            raise
-                        for future in complete:
-                            task = active.pop(future)
-                            try:
-                                self.integrate(task, future.result())
-                            except WorkPaused as error:
-                                self.state["tasks"][task["id"]].update(status="paused", error=str(error))
-                                self.transition_goal("paused", f"resume:{task['id']}", "task_paused")
-                                self.event("task_paused", task=task["id"], reason=str(error))
-                                self.persist()
-                            except Exception as error:
-                                self.state["tasks"][task["id"]].update(status="failed", error=str(error))
-                                self.transition_goal("active", f"inspect:{task['id']}", "task_failed")
-                                self.event("task_failed", task=task["id"], error=str(error))
-                                self.persist()
-                if all(t["status"] == "merged" for t in self.state["tasks"].values()):
-                    checks = [run(argv, self.state["integration_path"], self.timeout)
-                              for argv in self.plan["integration_checks"]]
-                    self.state["integration_checks"] = checks
-                    clean = not git(self.state["integration_path"], "status", "--porcelain")
-                    self.state["status"] = "complete" if clean and all(c["code"] == 0 for c in checks) else "failed"
-                    if not clean:
-                        self.state["error"] = "Final checks modified the integration worktree"
-                    self.transition_goal("completed" if self.state["status"] == "complete" else "failed",
-                                         "review-run" if self.state["status"] == "complete" else "inspect-run",
-                                         "run_finished")
-                else:
-                    self.state["status"] = ("paused" if any(t["status"] == "paused"
-                                            for t in self.state["tasks"].values()) else "failed")
-                    self.transition_goal("paused" if self.state["status"] == "paused" else "failed",
-                                         "resume-run" if self.state["status"] == "paused" else "inspect-run",
-                                         "run_finished")
-            except BaseException:
-                self.state["status"] = "interrupted"
-                self.transition_goal("paused", "resume-run", "run_interrupted")
+                self.initialize()
+                if self.runtime is not None:
+                    save_json(self.root / "runtime.json", self.runtime)
+                self.memory = Memory(self.root.parent.parent / "memory.sqlite3")
+                self.state["status"] = "running"
+                if self.resume:
+                    self.transition_goal("active", self.next_goal_action(), "run_resumed")
                 self.persist()
-                raise
-            self.persist()
-            self.event("run_finished", status=self.state["status"])
-            try:
-                learning_root = self.root.parent.parent / "learning"
-                refresh_project_learning(self.root.parent, learning_root, self.repo)
-                self.state["learning_report"] = str(project_learning_dir(learning_root, self.repo) / "REPORT.md")
-            except Exception as error:
-                # Learning/reporting is auxiliary: preserve the accepted run result and expose the failure.
-                self.state["learning_error"] = f"{type(error).__name__}: {str(error)[:500]}"
-            self.persist()
-            return self.state
+                active = {}
+                try:
+                    with ThreadPoolExecutor(max_workers=self.max_workers) as pool:
+                        while True:
+                            merged = {k for k, v in self.state["tasks"].items() if v["status"] == "merged"}
+                            failed = {k for k, v in self.state["tasks"].items()
+                                      if v["status"] in ("failed", "blocked")}
+                            for task in self.plan["tasks"]:
+                                record = self.state["tasks"][task["id"]]
+                                if record["status"] != "pending":
+                                    continue
+                                deps = set(task.get("depends_on", []))
+                                if deps & failed:
+                                    record.update(status="blocked", error="Dependency failed")
+                                    continue
+                                if len(active) >= self.max_workers or not deps <= merged:
+                                    continue
+                                if any(overlap(task["paths"], other["paths"]) for other in active.values()):
+                                    continue
+                                directory = self.prepare(task)
+                                active[pool.submit(self.perform, task, directory)] = task
+                            self.persist()
+                            if not active:
+                                # Plans need not be stored in topological order. Propagate all failures.
+                                while True:
+                                    failed = {k for k, v in self.state["tasks"].items()
+                                              if v["status"] in ("failed", "blocked")}
+                                    blocked = [t for t in self.plan["tasks"]
+                                               if self.state["tasks"][t["id"]]["status"] == "pending"
+                                               and set(t.get("depends_on", [])) & failed]
+                                    if not blocked:
+                                        break
+                                    for t in blocked:
+                                        self.state["tasks"][t["id"]].update(status="blocked", error="Dependency failed")
+                                break
+                            try:
+                                complete, _ = wait(active, return_when=FIRST_COMPLETED)
+                            except KeyboardInterrupt:
+                                self.cancel.set()
+                                raise
+                            for future in complete:
+                                task = active.pop(future)
+                                try:
+                                    self.integrate(task, future.result())
+                                except WorkPaused as error:
+                                    self.state["tasks"][task["id"]].update(status="paused", error=str(error))
+                                    self.transition_goal("paused", f"resume:{task['id']}", "task_paused")
+                                    self.event("task_paused", task=task["id"], reason=str(error))
+                                    self.persist()
+                                except Exception as error:
+                                    self.state["tasks"][task["id"]].update(status="failed", error=str(error))
+                                    self.transition_goal("active", f"inspect:{task['id']}", "task_failed")
+                                    self.event("task_failed", task=task["id"], error=str(error))
+                                    self.persist()
+                    if all(t["status"] == "merged" for t in self.state["tasks"].values()):
+                        checks = [run(argv, self.state["integration_path"], self.timeout)
+                                  for argv in self.plan["integration_checks"]]
+                        self.state["integration_checks"] = checks
+                        clean = not git(self.state["integration_path"], "status", "--porcelain")
+                        self.state["status"] = "complete" if clean and all(c["code"] == 0 for c in checks) else "failed"
+                        if not clean:
+                            self.state["error"] = "Final checks modified the integration worktree"
+                        self.transition_goal("completed" if self.state["status"] == "complete" else "failed",
+                                             "review-run" if self.state["status"] == "complete" else "inspect-run",
+                                             "run_finished")
+                    else:
+                        self.state["status"] = ("paused" if any(t["status"] == "paused"
+                                                for t in self.state["tasks"].values()) else "failed")
+                        self.transition_goal("paused" if self.state["status"] == "paused" else "failed",
+                                             "resume-run" if self.state["status"] == "paused" else "inspect-run",
+                                             "run_finished")
+                except BaseException:
+                    self.state["status"] = "interrupted"
+                    self.transition_goal("paused", "resume-run", "run_interrupted")
+                    self.persist()
+                    raise
+                self.persist()
+                self.event("run_finished", status=self.state["status"])
+                try:
+                    learning_root = self.root.parent.parent / "learning"
+                    refresh_project_learning(self.root.parent, learning_root, self.repo)
+                    self.state["learning_report"] = str(project_learning_dir(learning_root, self.repo) / "REPORT.md")
+                except Exception as error:
+                    # Learning/reporting is auxiliary: preserve the accepted run result and expose the failure.
+                    self.state["learning_error"] = f"{type(error).__name__}: {str(error)[:500]}"
+                self.persist()
+                return self.state
+            finally:
+                if self.coordination_lease is not None:
+                    self._release_coordination("released" if hasattr(self, "state") else "aborted")

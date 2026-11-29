@@ -19,6 +19,7 @@ flowchart LR
     P --> K[contracts.py<br/>risk · spec · task DAG]
     K --> R[runner.py<br/>resume · checkpoints · gates]
     R --> CP[control_plane.py<br/>run envelope · policy/operation evidence]
+    R --> CO[coordination.py<br/>project leases · heartbeat · queue]
     R --> W[Workers<br/>малые задачи · отдельные контексты]
     W -. web-задача .-> FB[Локальный browser_batch MCP]
     FB --> E[Edge · loopback origin]
@@ -69,6 +70,10 @@ flowchart LR
   и operation evidence. Новый run сохраняет `run-envelope.json` и append-only
   `control-plane.jsonl`; это correlation/provenance seam, а не OS sandbox и не готовый
   authorization gateway. Raw prompt/response/secret поля схемой запрещены.
+- `coordination.py`: project-scoped OS-locked registry literal path leases. Непересекающиеся
+  планы могут работать параллельно; пересекающиеся ждут bounded lease с heartbeat и crash expiry.
+  Release проверяет run/owner, а MCP/CLI показывают ожидание и владельца. Это coordination guard,
+  не OS sandbox и не автоматическое разрешение Git-конфликтов.
 - `agents.py`: адаптеры Hermes/Codex и ограниченный OpenAI-compatible tool loop. Hermes planner
   запускается tool-less в `safe-mode`, Hermes worker получает только `file,terminal`; provider и
   credentials изолированы от плана. Выбранные skills подмешиваются только текущей задаче.
@@ -133,7 +138,8 @@ resume.
 ## Состояние и восстановление
 
 `plan.json`, `SPEC.md`, `state.json`, `events.jsonl`, `run-envelope.json`,
-`control-plane.jsonl` и `evidence/` лежат в каталоге запуска. `run-envelope.json` проверяется
+`control-plane.jsonl`, `coordination.json` и `evidence/` лежат в каталоге запуска. Project lease
+registry лежит отдельно под `.vanguard/coordination/`. `run-envelope.json` проверяется
 при `resume`; журнал control plane не переписывается и отклоняет повреждённые/противоречивые
 records.
 `state.json` записывается через replace временного файла. OS-lock снимается операционной системой
