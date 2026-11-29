@@ -958,6 +958,11 @@ def parser():
     h.add_argument("--session", required=True)
     research = sub.add_parser("research", help="Create and maintain durable research workspaces")
     research_sub = research.add_subparsers(dest="research_command", required=True)
+    perspective = research_sub.add_parser("perspective", help="Build a local report for review")
+    perspective.add_argument("--repo", required=True)
+    perspective.add_argument("--input", required=True)
+    perspective.add_argument("--enable", action="store_true")
+    perspective.add_argument("--promote", action="store_true")
     research_init = research_sub.add_parser("init", help="Create a project-local research workspace")
     research_init.add_argument("--repo", required=True)
     research_init.add_argument("--slug", required=True)
@@ -1739,6 +1744,10 @@ def main(argv=None):
             from .cli_anything import run_cli_anything
             return run_cli_anything(args.repo, root, args.hub_args, args.approve)
         elif command == "research":
+            if args.research_command == "perspective":
+                from .philosophical_perspective import run_perspective
+
+                return run_perspective(args.repo, args.input, enable=args.enable, promote=args.promote)
             if args.research_command == "init":
                 from .research import validate_workspace_request
 
