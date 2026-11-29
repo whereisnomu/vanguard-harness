@@ -1,5 +1,5 @@
 # Defaults for this checkout. All model identifiers remain configurable.
-default_profile = "lmstudio"
+default_profile = "hermes"
 max_workers = 1
 max_turns = 24
 max_tokens = 3072
@@ -15,18 +15,13 @@ coordination_lease_seconds = 300
 # Set context_tokens to impose a smaller cap. Generation/tool reserves are separate.
 max_sessions = 8
 
-# Explicit routes. Scheduler, Git, checks, status and memory need no model at all.
-[roles]
-planner = "lmstudio"
-implementer = "lmstudio"
-reviewer = "lmstudio"
-researcher = "lmstudio"
+# Optional [roles] worker routes override the default when no profile is selected.
 
 [profiles.lmstudio]
 backend = "local"
 base_url = "http://127.0.0.1:1234/v1"
 key_env = "LM_STUDIO_API_TOKEN"
-# Set model to the exact id returned by `vanguard models`.
+# Set model to the exact id returned by `vanguard models --profile lmstudio`.
 
 [profiles.hermes]
 backend = "hermes"

@@ -177,7 +177,8 @@ def test_menu_resume_keeps_hermes_backend(tmp_path, monkeypatch):
     run = root / ".vanguard" / "runs" / "hermes-run"
     run.mkdir(parents=True)
     (run / "runtime.json").write_text(json.dumps({
-        "selected": {"backend": "hermes", "provider": "openai-codex", "model": "hermes-model"}
+        "selected": {"backend": "hermes", "provider": "bedrock", "model": "hermes-model",
+                     "executable": "custom/hermes.exe", "home": "custom/home"}
     }), encoding="utf-8")
     (run / "state.json").write_text(json.dumps({"status": "paused", "repo": str(repo)}), encoding="utf-8")
     calls = []
@@ -186,8 +187,7 @@ def test_menu_resume_keeps_hermes_backend(tmp_path, monkeypatch):
     monkeypatch.setattr(cli, "main", lambda argv: calls.append(argv) or 0)
 
     assert launcher.menu({}, root) == 0
-    assert calls == [["--config", str(root / "harness.toml"), "resume", str(run),
-                      "--profile", "hermes", "--progress", "--model", "hermes-model"]]
+    assert calls == [["--config", str(root / "harness.toml"), "resume", str(run), "--progress"]]
 
 
 def test_menu_creates_a_research_workspace_through_the_cli(tmp_path, monkeypatch):

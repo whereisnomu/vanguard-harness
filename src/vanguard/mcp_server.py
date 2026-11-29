@@ -18,6 +18,7 @@ from .cli import ROOT, planner_for, usage_report as build_usage_report
 from .coordination import ProjectCoordinator
 from .launcher import codex_account_status, prepare_request
 from .process import git
+from .profiles import authorize_codex, require_resume_profile, resolve_profile, saved_runtime
 from .research import init_workspace, status as research_status, validate_workspace
 from .runner import save_json
 
@@ -76,15 +77,12 @@ class VanguardMCPService:
                 break
         return {"repo": str(repo), "tasks": rows}
 
-    def prepare_task(self, repo_path, request, profile="hermes"):
+    def prepare_task(self, repo_path, request, profile=None):
         repo = _git_root(repo_path)
         if not isinstance(request, str) or not request.strip() or len(request) > 12_000:
             raise ValueError("request must contain 1..12000 characters")
-        if profile not in self.cfg.get("profiles", {}):
-            raise ValueError(f"Unknown agent profile: {profile}")
-        if profile == "codex":
-            codex_account_status(self.cfg, self.root, require_chatgpt=True)
-        selected = dict(self.cfg["profiles"][profile])
+        profile, selected = resolve_profile(self.cfg, profile)
+        authorize_codex(selected, self.root, codex_account_status)
         planner = planner_for(selected, self.cfg, self.root, repo)
         prepared = prepare_request(repo, request, self.root / ".vanguard" / "jobs", planner,
                                   backend=profile, model=selected.get("model"))
@@ -171,7 +169,7 @@ class VanguardMCPService:
         report = build_usage_report(run_dir)
         return {"repo": str(repo), "task_id": task_id, **report}
 
-    def resume_task(self, task_id, retry_failed=False, approved=False):
+    def resume_task(self, task_id, retry_failed=False, approved=False, profile=None):
         job = job_directory(self.root, task_id)
         lifecycle = _read_json(job / "lifecycle.json")
         plan_bytes = (job / "plan.json").read_bytes()
@@ -194,7 +192,11 @@ class VanguardMCPService:
                 return current
         if status not in ("paused", "failed", "interrupted", "blocked"):
             raise ValueError(f"Run cannot resume from status {status!r}")
+        require_resume_profile(saved_runtime(run_dir), profile)
         args = ["resume", str(run_dir)]
+        if profile:
+            resolve_profile(self.cfg, profile)
+            args.extend(["--profile", profile])
         if retry_failed:
             args.append("--retry-failed")
         return self._launch(task_id, args, mode="resume")
@@ -285,7 +287,7 @@ def create_server(service=None):
         return await _async_json_result(service.coordination_status, repo_path)
 
     @server.tool(annotations=WRITES)
-    async def vanguard_prepare_task(repo_path: str, request: str, profile: str = "hermes") -> str:
+    async def vanguard_prepare_task(repo_path: str, request: str, profile: str | None = None) -> str:
         """Inspect a Git project and persist a validated spec, task DAG, risk review and lifecycle."""
         return await _async_json_result(service.prepare_task, repo_path, request, profile)
 
@@ -305,9 +307,10 @@ def create_server(service=None):
         return await _async_json_result(service.usage_report, repo_path, task_id)
 
     @server.tool(annotations=WRITES)
-    async def vanguard_resume_task(task_id: str, retry_failed: bool = False, approved: bool = False) -> str:
+    async def vanguard_resume_task(task_id: str, retry_failed: bool = False, approved: bool = False,
+                                   profile: str | None = None) -> str:
         """Resume a saved task from its last durable checkpoint."""
-        return await _async_json_result(service.resume_task, task_id, retry_failed, approved)
+        return await _async_json_result(service.resume_task, task_id, retry_failed, approved, profile)
 
     @server.tool(annotations=WRITES)
     async def vanguard_research_init(repo_path: str, slug: str, question: str) -> str:
