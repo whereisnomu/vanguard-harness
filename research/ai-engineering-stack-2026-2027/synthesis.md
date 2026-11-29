@@ -146,6 +146,47 @@ provider/model, tool name, status, latency, token classes, evidence IDs и hashe
 reconciliation, стабильные labels, повторяемые outcomes и достаточная trace completeness. Если
 сигнала нет, остаются ручные `pause/resume`, deterministic routing и local files. [C-015]
 
+## Дополнительный срез: evaluation и debugging агентов, 29 ноября 2026
+
+Новые первичные материалы из США, Китая и международных проектов усиливают, но не отменяют
+предыдущую карту. OpenAI, Anthropic, NIST, OpenTelemetry и Google сходятся в разделении
+`trace/trajectory → verifiable outcome → graders → decision`; финальный текст не является
+достаточным oracle. Нужны code/deterministic checks, model rubric и human calibration, а
+точные версии scenario, evaluator, harness, model, environment и commit должны сохраняться.
+Arguments/results промптов и инструментов по умолчанию должны оставаться redacted или digest-only.
+[C-016] [C-017] [C-018]
+
+Китайская линия добавляет практические акценты: AgentBench — bounded interactive environments и
+playback; ToolBench — typed tool selection/arguments и multi-tool traces; AgentBoard — progress
+rate и state-distance вместо одной бинарной success; Qwen DeepPlanning — hidden constraints и
+rule-based verification; AgentCompass — независимые `benchmark × harness × environment × model`
+и возобновляемый runtime; CAICT — runtime/memory/tools/orchestration/operations/trust и
+baseline/static/dynamic/consistency safety. Это переносится в Vanguard как ScenarioSpec,
+typed tool/state checkers, `pass^k`, failure taxonomy и deterministic replay только в disposable
+fixtures. [C-019] [C-020]
+
+Локальный аудит уточнил текущую границу: Vanguard уже отделяет worker от controller checks,
+Git scope, checkpoints и evidence, но IDs распадаются между `events.jsonl`, checkpoints,
+adapter traces и control-plane records. Отсутствуют единый trace graph, eval manifest, reducer/
+replay и read-only forensic debug surface. Следовательно, P0 должен углубить существующий
+`control_plane.py`/runner seam, а не добавлять второй orchestrator: `ScenarioSpec → Attempt →
+Trace → Outcome → Graders → Gate`, с `unknown` и `inconclusive` как честными результатами.
+[C-021]
+
+### Решение по внедрению
+
+- **Внедрить первым:** repo-local versioned eval manifest, canonical redacted trace metadata,
+  deterministic outcome/tool/state checkers, state-transition matrix, replay/fault fixtures и
+  read-only debug/status command.
+- **Внедрить после baseline:** OTel-compatible adapter, model-based diagnostic judge,
+  human-calibrated holdout, cost/quality dashboard и repeat-trial `pass^k` report.
+- **Не внедрять сейчас:** hosted eval platform as core dependency, autonomous evaluator/policy
+  mutation, raw prompt/hidden-reasoning capture, real external-side-effect replay и новый
+  orchestrator.
+
+Эти рекомендации — engineering decisions for a bounded pilot, не утверждение universal benchmark
+или production certification. [C-017] [C-018] [C-020]
+
 ## Пилотный scorecard
 
 Ниже — **предлагаемые targets для Vanguard, не результаты исследования**:
