@@ -17,6 +17,7 @@ from .contracts import load
 from .memory import Memory
 from .learning import project_learning_dir, refresh_project_learning, review_learning
 from .process import git, run
+from .profiles import authorize_codex, require_resume_profile, resolve_profile, saved_runtime, saved_selection
 from .research import checkpoint as research_checkpoint
 from .research import init_knowledge_base, init_workspace, propose_kb, status as research_status
 from .research import validate_workspace as validate_research_workspace
@@ -31,8 +32,7 @@ def config(args):
 
 
 def profile(args, cfg):
-    name = args.profile or cfg.get("default_profile", "lmstudio")
-    result = dict(cfg["profiles"][name])
+    _, result = resolve_profile(cfg, args.profile)
     for field in ("base_url", "model", "key_env"):
         if getattr(args, field, None):
             result[field] = getattr(args, field)
@@ -174,7 +174,7 @@ def installed(name):
 
 
 def doctor(cfg, root):
-    p = cfg["profiles"][cfg.get("default_profile", "lmstudio")]
+    p = cfg.get("profiles", {}).get("lmstudio", {})
     client = client_for(p, {**cfg, "api_timeout": 3})
     try:
         api = {"reachable": True, "models": client.models()}
@@ -334,7 +334,7 @@ def main(argv=None):
             result = doctor(cfg, root)
         elif command == "start":
             from .launcher import menu
-            return menu(cfg, root)
+            return menu(cfg, root, config_file=args.config)
         elif command == "connect":
             from .client_setup import connect_codex, connect_opencode
             result = (connect_codex(root) if args.client == "codex" else connect_opencode(root))
@@ -342,6 +342,8 @@ def main(argv=None):
             from .launcher import execute_prepared_plan
             job_dir = Path(args.job_dir).expanduser().resolve()
             lifecycle = json.loads((job_dir / "lifecycle.json").read_text(encoding="utf-8"))
+            if not lifecycle.get("backend"):
+                raise ValueError("Saved plan has no worker profile. Prepare it again with an explicit profile.")
             config_file = Path(args.config).resolve() if args.config else root / "harness.toml"
             result = execute_prepared_plan(job_dir, lifecycle["backend"], lifecycle.get("model"),
                                            config_file=config_file, runner=main)
@@ -353,38 +355,49 @@ def main(argv=None):
             plan = load(args.plan)
             result = {"valid": True, "name": plan["name"], "tasks": len(plan["tasks"])}
         elif command == "models":
-            result = client_for(profile(args, cfg), cfg).models()
+            selected = profile(args, cfg)
+            if selected["backend"] != "local":
+                raise ValueError("Model listing requires a local API profile, e.g. --profile lmstudio")
+            result = client_for(selected, cfg).models()
         elif command == "plan":
             if Path(args.out).exists():
                 raise ValueError("Output plan already exists; choose a new path")
             files = git(args.repo, "ls-files").splitlines()
             from .agents import private
+            from .launcher import codex_account_status
+
             files = [f for f in files if not private(f)]
-            result = make_plan(planner_for(profile(args, cfg), cfg, root, args.repo),
+            selected = profile(args, cfg)
+            authorize_codex(selected, root, codex_account_status)
+            result = make_plan(planner_for(selected, cfg, root, args.repo),
                                read_bounded(args.request_file), files)
             save_json(args.out, result)
             result = {"plan": str(Path(args.out).resolve()), "tasks": len(result["tasks"]),
                       "next": "Read the spec, scopes and executable check commands, then run this plan"}
         elif command in ("run", "resume"):
+            from .launcher import codex_account_status
+
             resume = command == "resume"
             run_dir = Path(args.run_dir).resolve() if args.run_dir else root / ".vanguard/runs" / uuid.uuid4().hex[:12]
             plan = load(run_dir / "plan.json" if resume else args.plan)
             repo = json.loads((run_dir / "state.json").read_text(encoding="utf-8"))["repo"] if resume else args.repo
-            runtime_path = run_dir / "runtime.json"
-            saved_runtime = json.loads(runtime_path.read_text(encoding="utf-8")) if resume and runtime_path.exists() else {}
-            selected = (dict(saved_runtime["selected"]) if saved_runtime and not args.profile
-                        else profile(args, cfg))
+            saved = saved_runtime(run_dir) if resume else {}
+            if resume:
+                require_resume_profile(saved, args.profile)
+            selected = dict(saved_selection(saved)) if resume and not args.profile else profile(args, cfg)
             for field in ("model", "base_url", "key_env"):
                 if getattr(args, field):
                     selected[field] = getattr(args, field)
-            if saved_runtime:
-                cfg = {**cfg, "continuation": saved_runtime.get("continuation", cfg.get("continuation", {}))}
-            routes = saved_runtime.get("routes", {}) if saved_runtime and not args.profile else {}
+            if saved:
+                cfg = {**cfg, "continuation": saved.get("continuation", cfg.get("continuation", {}))}
+            routes = dict(saved.get("routes", {})) if resume and not args.profile else {}
             for role in ("implementer", "reviewer", "researcher"):
                 if role not in routes:
-                    routes[role] = (selected if args.profile or args.model or args.base_url or args.key_env
-                                    else cfg["profiles"][cfg.get("roles", {}).get(
-                        role, cfg.get("default_profile", "lmstudio"))])
+                    route_name = cfg.get("roles", {}).get(role)
+                    routes[role] = (resolve_profile(cfg, route_name)[1]
+                                    if route_name and not (resume or args.profile or args.model
+                                                           or args.base_url or args.key_env)
+                                    else selected)
             continuation = dict(cfg.get("continuation", {}))
             if args.max_sessions is not None:
                 continuation["max_sessions"] = args.max_sessions
@@ -395,14 +408,14 @@ def main(argv=None):
             if getattr(args, "base_head", None):
                 runtime["base_head"] = args.base_head
             override_route = args.profile or args.base_url or args.model or args.key_env
-            effective_routes = (saved_runtime.get("routes")
-                                if saved_runtime.get("envelope_routes_version") == 1 and not override_route
-                                else None)
+            effective_routes = routes if saved.get("envelope_routes_version") == 1 and not override_route else None
             if effective_routes is None:
                 effective_routes = {}
                 for role, route in routes.items():
                     route = selected if override_route else route
                     effective_routes[role] = {**route, "api_timeout": cfg.get("api_timeout", 120)}
+            for role in {task.get("role", "implementer") for task in plan["tasks"]}:
+                authorize_codex(effective_routes[role], root, codex_account_status)
 
             def worker(task, directory, context):
                 role = task.get("role", "implementer")

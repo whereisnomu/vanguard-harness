@@ -56,13 +56,15 @@ def test_mcp_catalog_exposes_client_agnostic_task_and_research_tools():
     }
 
 
-def test_prepare_task_defaults_to_hermes_and_returns_durable_goal(tmp_path, monkeypatch):
+@pytest.mark.parametrize("default", ["hermes", "lmstudio"])
+def test_prepare_task_uses_configured_default_and_returns_durable_goal(tmp_path, monkeypatch, default):
     import vanguard.mcp_server as mcp_server
 
     root = tmp_path / "vanguard"
     root.mkdir()
     (root / "harness.toml").write_text(
-        '[profiles.hermes]\nbackend = "hermes"\nprovider = "openai-codex"\n', encoding="utf-8")
+        f'default_profile = "{default}"\n[profiles.hermes]\nbackend = "hermes"\nprovider = "openai-codex"\n'
+        '[profiles.lmstudio]\nbackend = "local"\n', encoding="utf-8")
     repo = create_project(tmp_path / "project")
     plan = {"name": "Greeting", "goal": {"objective": "Create greeting",
             "success_criteria": ["greeting.txt exists"], "status": "active",
@@ -80,9 +82,9 @@ def test_prepare_task_defaults_to_hermes_and_returns_durable_goal(tmp_path, monk
 
     result = mcp_server.VanguardMCPService(root=root).prepare_task(repo, "Create greeting")
 
-    assert seen["backend"] == "hermes"
-    assert seen["selected"]["provider"] == "openai-codex"
-    assert result["profile"] == "hermes"
+    assert seen["backend"] == default
+    assert seen["selected"]["backend"] == {"hermes": "hermes", "lmstudio": "local"}[default]
+    assert result["profile"] == default
     assert result["plan"]["goal"]["objective"] == "Create greeting"
 
 
@@ -233,6 +235,22 @@ def test_resume_refuses_a_plan_changed_after_approval(tmp_path):
 
     with pytest.raises(ValueError, match="changed after review"):
         service.resume_task(job.name)
+
+
+def test_resume_with_missing_profile_requires_explicit_choice(tmp_path, monkeypatch):
+    service, job = _saved_job(tmp_path, risk="low")
+    run_dir = tmp_path / ".vanguard" / "runs" / job.name
+    run_dir.mkdir(parents=True)
+    (run_dir / "state.json").write_text('{"status": "paused"}', encoding="utf-8")
+    launches = []
+    monkeypatch.setattr(service, "_launch", lambda task_id, args, mode: launches.append((args, mode)))
+
+    with pytest.raises(ValueError, match="Specify --profile explicitly"):
+        service.resume_task(job.name)
+    assert launches == []
+
+    service.resume_task(job.name, profile="codex")
+    assert launches == [(["resume", str(run_dir), "--profile", "codex"], "resume")]
 
 
 def _saved_job(root, *, risk, spawn=None):

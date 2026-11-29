@@ -16,6 +16,7 @@ from pathlib import Path
 from .agents import ChatClient, make_plan, private
 from .contracts import ContractError
 from .process import git, run
+from .profiles import DEFAULT_PROFILE, authorize_codex, resolve_profile, saved_runtime, saved_selection
 from .storage import save_json, write_bytes
 
 
@@ -34,7 +35,7 @@ def create_project(path):
 
 
 def execute_request(repo, request, jobs_dir, planner, model, approve, config_file=None, max_sessions=None,
-                    worker_profile="lmstudio"):
+                    worker_profile=DEFAULT_PROFILE):
     prepared = prepare_request(repo, request, jobs_dir, planner, backend=worker_profile, model=model)
     if not approve(prepared["plan"], prepared["plan_path"]):
         return {**prepared, "status": "planned"}
@@ -43,7 +44,7 @@ def execute_request(repo, request, jobs_dir, planner, model, approve, config_fil
                                  runner=cli_main)
 
 
-def prepare_request(repo, request, jobs_dir, planner, backend="lmstudio", model=None):
+def prepare_request(repo, request, jobs_dir, planner, backend=DEFAULT_PROFILE, model=None):
     """Create durable intake, design and task artifacts without starting workers."""
     repo = Path(repo).resolve()
     if not request.strip():
@@ -105,6 +106,8 @@ def execute_prepared_plan(job_dir, worker_profile, model=None, config_file=None,
     """Execute an approved saved plan after confirming the source tree has not changed."""
     from .cli import ROOT
 
+    if not worker_profile:
+        raise ValueError("Saved plan has no worker profile. Prepare it again with an explicit profile.")
     job = Path(job_dir).resolve()
     manifest_path, plan_path = job / "lifecycle.json", job / "plan.json"
     lifecycle = json.loads(manifest_path.read_text(encoding="utf-8"))
@@ -259,17 +262,12 @@ def resumable_runs(root):
     fixtures = (root / ".vanguard/demo").resolve()
     saved = []
     for state_path in (root / ".vanguard/runs").glob("*/state.json"):
-        runtime_path = state_path.parent / "runtime.json"
-        if not runtime_path.exists():
-            continue
         data = json.loads(state_path.read_text(encoding="utf-8"))
-        routing = json.loads(runtime_path.read_text(encoding="utf-8"))
-        if data.get("status") == "complete" or routing.get("selected", {}).get("backend") not in (
-                "local", "codex", "hermes"):
+        if data.get("status") == "complete":
             continue
         if Path(data["repo"]).resolve().is_relative_to(fixtures):
             continue
-        saved.append((state_path, data, routing))
+        saved.append((state_path, data, saved_runtime(state_path.parent)))
     saved.sort(key=lambda row: row[0].stat().st_mtime, reverse=True)
     return saved
 
@@ -285,9 +283,10 @@ def show_result(result):
     print("Основная рабочая копия проекта сохраняется. Готовые изменения находятся в отдельной ветке.")
 
 
-def menu(cfg, root):
-    from .cli import client_for, main as cli_main, planner_for
+def menu(cfg, root, config_file=None):
+    from .cli import main as cli_main, planner_for
     root = Path(root)
+    config_file = Path(config_file).resolve() if config_file else root / "harness.toml"
     while True:
         print("\nVANGUARD — агенты\n1. Новая задача\n2. Продолжить сохранённую работу\n"
               "3. Проверить / загрузить LM Studio\n4. Проверочный пример с реальным локальным агентом\n"
@@ -369,20 +368,13 @@ def menu(cfg, root):
                     print("Этот запуск завершился ошибкой. Сначала изучите state.json; "
                           "явный --retry-failed начинает новую попытку и сохраняет старую.")
                     continue
-                backend = routing["selected"]["backend"]
-                profile = "codex" if backend == "codex" else "hermes" if backend == "hermes" else "lmstudio"
-                argv = ["--config", str(root / "harness.toml"), "resume", str(path.parent),
-                        "--profile", profile, "--progress"]
-                if backend == "codex":
-                    codex_account_status(cfg, root, require_chatgpt=True)
-                    if routing["selected"].get("model"):
-                        argv.extend(["--model", routing["selected"]["model"]])
-                elif backend == "hermes":
-                    if routing["selected"].get("model"):
-                        argv.extend(["--model", routing["selected"]["model"]])
-                else:
-                    model = ensure_model(cfg, root, routing["selected"].get("model"))
-                    argv.extend(["--model", model])
+                argv = ["--config", str(config_file), "resume", str(path.parent), "--progress"]
+                if saved_selection(routing) is None:
+                    profile = input("Профиль не сохранён. Укажите имя профиля для продолжения: ").strip()
+                    if not profile:
+                        continue
+                    resolve_profile(cfg, profile)
+                    argv.extend(["--profile", profile])
                 code = cli_main(argv)
                 print("Продолжение завершилось с кодом", code)
                 continue
@@ -405,20 +397,14 @@ def menu(cfg, root):
             while (line := input()) != ".":
                 lines.append(line)
             request = "\n".join(lines).strip()
-            engine = input("Исполнитель [1=Codex с ChatGPT Plus, 2=LM Studio]: ").strip() or "1"
-            if engine == "1":
-                codex_account_status(cfg, root, require_chatgpt=True)
-                selected = cfg["profiles"]["codex"]
-                model = selected.get("model")
-                planner = planner_for(selected, cfg, root, repo)
-                worker_profile = "codex"
-            elif engine == "2":
-                model = ensure_model(cfg, root)
-                selected = {**cfg["profiles"]["lmstudio"], "model": model}
-                planner = client_for(selected, cfg)
-                worker_profile = "lmstudio"
-            else:
-                raise ValueError("Выберите 1 для Codex или 2 для LM Studio")
+            choices = ", ".join(cfg.get("profiles", {}))
+            engine = input(f"Профиль исполнителя ({choices}, Enter — по умолчанию): ").strip()
+            worker_profile, selected = resolve_profile(cfg, {"1": "codex", "2": "lmstudio"}.get(engine, engine))
+            authorize_codex(selected, root, codex_account_status)
+            if worker_profile == "lmstudio" and selected["backend"] == "local":
+                selected["model"] = ensure_model(cfg, root, selected.get("model"))
+            model = selected.get("model")
+            planner = planner_for(selected, cfg, root, repo)
             def approve(plan, path):
                 print("\n" + plan["name"] + "\n" + plan["spec"])
                 for i, task in enumerate(plan["tasks"], 1):
@@ -429,7 +415,7 @@ def menu(cfg, root):
                 return input("Enter — запустить этот план; n — только сохранить: ").strip().lower() not in ("n", "нет")
             print("Готовлю спецификацию и небольшие задачи…")
             result = execute_request(repo, request, root / ".vanguard/jobs", planner, model, approve,
-                                     config_file=root / "harness.toml", worker_profile=worker_profile)
+                                     config_file=config_file, worker_profile=worker_profile)
             show_result(result)
         except (EOFError, KeyboardInterrupt):
             print("\nВыход. Уже записанные контрольные точки остаются на диске.")
@@ -444,7 +430,7 @@ def main():
     parser.add_argument("--config")
     args = parser.parse_args()
     cfg, root = config(args)
-    return menu(cfg, root)
+    return menu(cfg, root, config_file=args.config)
 
 
 if __name__ == "__main__":
