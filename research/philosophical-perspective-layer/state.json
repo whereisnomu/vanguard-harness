@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "id": "philosophical-perspective-layer",
+  "repo": "C:\\Users\\admin\\Desktop\\projects\\vanguard-harness\\.vanguard\\runs\\f57fb1e335b2\\workers\\charter-philosophy-1",
+  "question": "Как представить исторически и культурно обусловленные объяснения в проверяемом многоперспективном отчёте?",
+  "phase": "searching",
+  "created_at": "2026-11-29T07:03:53.748584+00:00",
+  "updated_at": "2026-11-29T07:05:58.003690+00:00",
+  "next_action": "Собрать независимые пакеты history, language-region и agent-evidence по notes/README.md, затем передать их координатору синтеза.",
+  "done": [
+    "Созданы charter, протокол и формат тематических пакетов. Сверены 6 первичных источников и 7 утверждений."
+  ],
+  "open_questions": [
+    "Сверить немецкую транскрипцию Дильтея с нумерованным печатным изданием.",
+    "Проверить перенос эвристик на другие регионы и типы свидетельств."
+  ],
+  "budget": {
+    "max_sessions": null,
+    "max_minutes": null,
+    "max_model_calls": null
+  }
+}
