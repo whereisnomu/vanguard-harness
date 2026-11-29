@@ -49,7 +49,7 @@ class Orchestrator:
     def __init__(self, repo, plan, run_dir, worker, max_workers=1, timeout=120,
                  resume=False, retry_failed=False, skills_root=None, runtime=None, on_event=None,
                  coordination_wait_seconds=0, coordination_poll_seconds=2,
-                 coordination_lease_seconds=300, worker_routes=None):
+                 coordination_lease_seconds=300, worker_routes=None, memory_settings=None, memory_path=None):
         self.repo = Path(repo).resolve()
         self.plan = validate(plan)
         self.root = Path(run_dir).resolve()
@@ -61,6 +61,8 @@ class Orchestrator:
         self.skills_root = skills_root
         self.runtime, self.on_event = runtime, on_event
         self.worker_routes = worker_routes or {}
+        self.memory_settings = memory_settings
+        self.memory_path = memory_path if memory_path is not None else self.root.parent.parent / "memory.sqlite3"
         self.envelopes = RunEnvelopes(self.root, self.plan, self.worker_routes, timeout)
         if coordination_wait_seconds is not None and (type(coordination_wait_seconds) is not int
                                                        or coordination_wait_seconds < 0):
@@ -401,6 +403,9 @@ class Orchestrator:
                 raise ValueError("RED gate did not reproduce the expected failing behavior")
         goal_context = {key: self.state["goal"][key]
                         for key in ("objective", "success_criteria", "status", "next_action", "source")}
+        recall = self.memory.recall(str(self.repo), query=task["title"], limit=3)
+        if recall["status"] == "degraded":
+            self.event("memory_degraded", task=task["id"], source=recall["source"])
         context = {"spec": self.plan["spec"], "goal": goal_context, "run_dir": str(self.root),
                    "project_root": str(self.repo),
                    "attempt": self.state["tasks"][task["id"]]["attempt"],
@@ -408,7 +413,7 @@ class Orchestrator:
                    "report": lambda event, **fields: self.event(event, task=task["id"], **fields),
                    "skills_root": str(self.skills_root) if self.skills_root else None,
                    "timeout": self.timeout,
-                   "memory": self.memory.search(str(self.repo), query=task["title"], limit=3)}
+                   "memory": recall["facts"]}
         if envelope is not None:
             context["envelope"] = deepcopy(envelope)
             dispatch = TaskDispatch(self.dispatch_journal, envelope, record["envelope_sha256"],
@@ -527,7 +532,7 @@ class Orchestrator:
                 if self.envelopes.tasks:
                     self.dispatch_journal = DispatchJournal(self.root, self.state)
                     self.state["dispatch_journal_version"] = 1
-                self.memory = Memory(self.root.parent.parent / "memory.sqlite3")
+                self.memory = Memory(self.memory_path, self.memory_settings)
                 self.state["status"] = "running"
                 if self.resume:
                     self.transition_goal("active", self.next_goal_action(), "run_resumed")

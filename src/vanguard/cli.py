@@ -203,9 +203,9 @@ def doctor(cfg, root):
                            hermes_profile.get("model")),
                        "auth": "not probed; authenticate Hermes explicitly"},
             "ouroboros_installed": ouroboros.exists(), "honcho_sdk": installed("honcho-ai"),
-            "honcho_key_configured": bool(os.environ.get(cfg["memory"]["honcho_key_env"])),
+            "honcho_key_configured": bool(os.environ.get(cfg.get("memory", {}).get("honcho_key_env", ""))),
             "project_skills": sorted(p.parent.name for p in (root / ".agents/skills").glob("*/SKILL.md")),
-            "memory_backend": "sqlite (local); Honcho requires explicit sync"}
+            "memory_backend": cfg.get("memory", {}).get("backend", "sqlite")}
 
 
 def honcho_sync(cfg, export_file, session_id):
@@ -283,9 +283,17 @@ def parser():
     reconcile_parser = sub.add_parser("reconcile", help="Inspect saved run evidence without resuming")
     reconcile_parser.add_argument("run_dir")
     m = sub.add_parser("memory")
-    m.add_argument("--repo", required=True)
+    m.add_argument("--repo")
     m.add_argument("--query", default="")
     m.add_argument("--export")
+    memory_sub = m.add_subparsers(dest="memory_command")
+    for action in ("status", "flush", "retry", "migrate"):
+        operation = memory_sub.add_parser(action)
+        operation.add_argument("--repo", default=argparse.SUPPRESS)
+        if action in ("flush", "migrate"):
+            operation.add_argument("--dry-run", action="store_true")
+        if action == "migrate":
+            operation.add_argument("--from-export", required=True)
     learn = sub.add_parser("learn", help="Review evidence-backed learning across this project's runs")
     learn_sub = learn.add_subparsers(dest="learn_command", required=True)
     learn_status = learn_sub.add_parser("status", help="Refresh and show automatic run-quality observations")
@@ -460,7 +468,9 @@ def main(argv=None):
                                   coordination_wait_seconds=cfg.get("coordination_wait_seconds", 86400),
                                   coordination_poll_seconds=cfg.get("coordination_poll_seconds", 2),
                                   coordination_lease_seconds=cfg.get("coordination_lease_seconds", 300),
-                                  worker_routes=effective_routes)
+                                  worker_routes=effective_routes, memory_settings=cfg.get("memory"),
+                                  memory_path=(root / ".vanguard/memory.sqlite3"
+                                               if cfg.get("memory", {}).get("backend") == "honcho" else None))
             result = runner.execute()
             print(json.dumps({"status": result["status"], "run_dir": str(run_dir),
                               "integration_branch": result["integration_branch"],
@@ -487,14 +497,30 @@ def main(argv=None):
         elif command == "usage":
             result = usage_report(args.run_dir)
         elif command == "memory":
-            memory = Memory(root / ".vanguard/memory.sqlite3")
+            if not args.repo:
+                raise ValueError("memory requires --repo")
+            if args.memory_command and (args.export or args.query):
+                raise ValueError("Use --export or --query with memory search")
             project = str(Path(args.repo).resolve())
-            if args.export:
+            dry_run = getattr(args, "dry_run", False)
+            memory = Memory(root / ".vanguard/memory.sqlite3", cfg.get("memory"),
+                            readonly=dry_run or args.memory_command == "status")
+            if args.memory_command == "migrate":
+                selection = json.loads(read_bounded(args.from_export, 1024 * 1024))
+                result = memory.migrate(project, selection, dry_run=dry_run)
+            elif args.memory_command == "flush":
+                result = memory.flush(project, dry_run=dry_run)
+            elif args.memory_command == "status":
+                result = memory.status(project)
+            elif args.memory_command == "retry":
+                result = memory.retry(project)
+            elif args.export:
                 if Path(args.export).exists():
                     raise ValueError("Export file exists; choose a new path")
                 result = {"exported": memory.export(project, args.export), "file": args.export}
             else:
-                result = memory.search(project, args.query)
+                recall = memory.recall(project, args.query)
+                result = recall if memory.backend == "honcho" else recall["facts"]
         elif command == "learn":
             learning_root = root / ".vanguard/learning"
             if args.learn_command == "status":
