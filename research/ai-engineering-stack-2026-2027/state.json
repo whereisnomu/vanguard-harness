@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "id": "ai-engineering-stack-2026-2027",
+  "repo": "C:\\Users\\admin\\Desktop\\projects\\vanguard-harness",
+  "question": "Что в конце 2026 года и с горизонтом 2027 должен иметь уважающий себя AI-инженер сверх обычного agent harness, чтобы проектная разработка была стандартизированной, безопасной, практичной и экономичной? Как сопоставить capability map с текущим Vanguard, что внедрять сначала, а что не строить пока?",
+  "phase": "review",
+  "created_at": "2026-11-29T06:14:11.326833+00:00",
+  "updated_at": "2026-11-29T06:23:29.219491+00:00",
+  "next_action": "Human-review synthesis.md and choose one bounded P0 pilot; do not promote findings to shared knowledge or change runtime until approval and a frozen benchmark.",
+  "done": [
+    "Completed three independent evidence notes, reconciled the capability map, mapped current Vanguard gaps, and wrote a 2026-to-2027 roadmap with pilot metrics, rollback triggers, limitations and open questions. Research validation passes with 28 sources and 15 claims."
+  ],
+  "open_questions": [
+    "Which Windows OS/container boundary is acceptable for a restricted Hermes worker?",
+    "Which redacted telemetry exporter and retention policy are approved?",
+    "Which real external effects and 50-100 task baseline should anchor the first pilot?",
+    "Does manual pause/resume remain sufficient after P0/P1, or is a durable service justified by measured queue/reconciliation cost?"
+  ],
+  "budget": {
+    "max_sessions": null,
+    "max_minutes": null,
+    "max_model_calls": null
+  }
+}
