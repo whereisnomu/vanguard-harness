@@ -1,13 +1,13 @@
 # Control plane P0: run envelope and operation evidence
 
-Статус: реализовано в ограниченном первом срезе, 29.11.2026.
+Статус: реализовано в P0 и усилено локальным P1 enforcement-срезом, 29.11.2026.
 
 ## Решение
 
 Vanguard получает минимальный control-plane поверх существующего controller/worker lifecycle:
 
 - `src/vanguard/control_plane.py` задаёт версионированные JSON-контракты `run_envelope`,
-  `policy_decision` и `operation`;
+  `policy_decision` и `operation`, а P1 дополняет их task envelope;
 - `runner.py` создаёт `run-envelope.json` при старте запуска и проверяет его при `resume`;
 - `control-plane.jsonl` — локальный append-only журнал; он хранит metadata, correlation IDs,
   evidence references, usage class и digest, но не prompt, response или секрет;
@@ -15,9 +15,9 @@ Vanguard получает минимальный control-plane поверх су
   несовместимая запись обнаруживается как ошибка; неизвестный outcome и неизвестная стоимость
   остаются явными состояниями.
 
-Это evidence и enforcement seam, а не готовый security sandbox или policy gateway. В текущем
-P0 controller ещё не authorizes произвольные model/tool calls через этот журнал. Поэтому
-`policy_decision` нельзя трактовать как разрешение внешнего эффекта до P1 gateway.
+P0 остаётся evidence seam, а P1 authorizes только охваченные локальные model/tool seams через
+отдельный append-only `dispatch.jsonl`. Это не OS sandbox и не готовый внешний policy gateway:
+Codex/Hermes subprocess internals, planner calls и controller checks остаются opaque.
 
 ## Почему это выбрано
 
@@ -69,9 +69,9 @@ normalized usage и optional SHA-256 digest редактированного pay
 
 ## Отложено
 
-P1: реальный PEP/политика для двух synthetic tools, short-lived mock identity, deny-by-default
-egress и 20–30 adversarial system eval cases. Это требует отдельной спецификации и выбора OS
-boundary на Windows.
+P2: реальный PEP/политика для внешних subprocess/tools, short-lived mock identity,
+deny-by-default egress и 20–30 adversarial system eval cases. Это требует отдельной спецификации
+и выбора OS boundary на Windows.
 
 P2: redacted OTel adapter, append-only cost ledger с versioned price snapshots, security scan
 gates, release packet и restore drills. Learned router, swarm, vector DB, второй orchestrator и

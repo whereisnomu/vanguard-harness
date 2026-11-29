@@ -66,10 +66,12 @@ flowchart LR
 - `runner.py`: готовность DAG, ограничения одновременной записи, OS-lock одного запуска,
   worktree, machine-readable Git snapshots, коммиты, merge, gates, атомарные снимки состояния и
   продолжение. Агентская Git-процедура — в [GIT-FOR-AGENTS.md](GIT-FOR-AGENTS.md).
-- `control_plane.py`: versioned run envelope и fail-closed metadata contracts для policy decision
-  и operation evidence. Новый run сохраняет `run-envelope.json` и append-only
-  `control-plane.jsonl`; это correlation/provenance seam, а не OS sandbox и не готовый
-  authorization gateway. Raw prompt/response/secret поля схемой запрещены.
+- `control_plane.py`: versioned run envelope, optional task-scoped dispatch envelope и fail-closed
+  metadata contracts для policy decision и operation evidence. Новый run сохраняет
+  `run-envelope.json`/`control-plane.jsonl`; при `VANGUARD_CONTROL_PLANE=1` охваченные локальные
+  model/tool seams дополнительно пишут `envelope.json`/`dispatch.jsonl`. Это application policy
+  boundary, а не OS sandbox; Codex/Hermes subprocess internals остаются opaque. Raw
+  prompt/response/secret поля схемами запрещены.
 - `coordination.py`: project-scoped OS-locked registry literal path leases. Непересекающиеся
   планы могут работать параллельно; пересекающиеся ждут bounded lease с heartbeat и crash expiry.
   Release проверяет run/owner, а MCP/CLI показывают ожидание и владельца. Это coordination guard,
@@ -214,9 +216,9 @@ Worktree — изоляция рабочих копий, а не доступа 
 изоляция процессов, очищенное окружение и более узкие лимиты до запуска проекта. Подробный анализ
 и план усиления находятся в [LONG-RUNNING-RESEARCH.md](LONG-RUNNING-RESEARCH.md).
 
-Control-plane P0 пока фиксирует metadata и решение контроллера, но не перехватывает каждый
-model/tool call и не выдаёт short-lived identity. До отдельного P1 policy gateway запись
-`policy_decision` является evidence seam, а не самостоятельным security boundary.
+Control-plane P0 фиксирует metadata, а P1 перехватывает охваченные локальные model/tool calls до
+dispatch и оставляет redacted evidence. Это всё ещё не short-lived identity, egress boundary или
+OS sandbox; для внешних subprocess нужен отдельный P2 gateway.
 
 Независимое содержательное ревью не заменяется зелёными тестами. Навык `code-review` доступен;
 перед переносом integration в основную ветку проверьте спецификацию и diff отдельным проходом.
