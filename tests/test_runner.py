@@ -134,6 +134,36 @@ def test_goal_is_persisted_and_reaches_each_worker(repo, tmp_path):
     assert "Status: completed" in goal_text
 
 
+def test_c03_goal_update_on_task_failure(repo, tmp_path):
+    def broken(t, directory, context):
+        raise RuntimeError("C03 fixture failure")
+
+    run = tmp_path / "run"
+    result = Orchestrator(repo, contract([task("one")]), run, worker=broken).execute()
+    events = [json.loads(line) for line in (run / "events.jsonl").read_text(encoding="utf-8").splitlines()]
+    failure_events = [
+        {key: value for key, value in entry.items() if key != "at"}
+        for entry in events if entry["event"] in {"goal_updated", "task_failed", "run_finished"}
+    ]
+    assert failure_events == [
+        {"event": "goal_updated", "reason": "task_failed", "status": "active",
+         "next_action": "inspect:one", "revision": 1},
+        {"event": "task_failed", "task": "one", "error": "C03 fixture failure"},
+        {"event": "goal_updated", "reason": "run_finished", "status": "failed",
+         "next_action": "inspect-run", "revision": 2},
+        {"event": "run_finished", "status": "failed"},
+    ]
+    assert result["tasks"]["one"]["status"] == "failed"
+    assert result["status"] == "failed"
+    goal = result["goal"]
+    assert (goal["status"], goal["next_action"], goal["revision"]) == ("failed", "inspect-run", 2)
+    assert [{key: value for key, value in entry.items() if key != "at"} for entry in goal["history"]] == [
+        {"event": "run_started", "status": "active", "next_action": "one", "revision": 0},
+        {"event": "task_failed", "status": "active", "next_action": "inspect:one", "revision": 1},
+        {"event": "run_finished", "status": "failed", "next_action": "inspect-run", "revision": 2},
+    ]
+
+
 def test_reviewed_memory_is_only_injected_into_matching_project_task(repo, tmp_path):
     harness_state = tmp_path / ".vanguard"
     memory = Memory(harness_state / "memory.sqlite3")
