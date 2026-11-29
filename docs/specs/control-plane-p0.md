@@ -74,7 +74,7 @@ deny-by-default egress и 20–30 adversarial system eval cases. Это треб
 и выбора OS boundary на Windows.
 
 P2: redacted OTel adapter, append-only cost ledger с versioned price snapshots, security scan
-gates, release packet и restore drills. Learned router, swarm, vector DB, второй orchestrator и
+gates и release packet. Learned router, swarm, vector DB, второй orchestrator и
 автоматическая promotion trusted policies не входят в дорожную карту без собственных eval/labels
 и human review.
 
@@ -83,3 +83,42 @@ gates, release packet и restore drills. Learned router, swarm, vector DB, вт�
 Поведением покрыты `tests/test_control_plane.py` и публичный runner сценарий в
 `tests/test_runner.py`. Полная приёмка остаётся обязательной командами из `AGENTS.md`: pytest,
 ruff, demo и просмотр diff.
+
+
+## Read-only reconciliation
+
+`vanguard reconcile <run-dir>` использует позиционный путь, как `status` и `usage`.
+`from vanguard.reconciliation import reconcile` предоставляет тот же отчёт через
+`reconcile(run_dir)`. Результат версии 1 содержит `version`, `run_id`, `checked_sources`,
+`findings`, `observed_head`, `expected_head`, `rollback_target` и `decision`. Неизвестные
+OID и run ID представлены как JSON `null`. `rollback_target` берётся из P0 envelope,
+`expected_head` — из state, `observed_head` — из Git. Каждый элемент `findings` включает
+`source`, `status`, стабильный `reason` и собственный `decision`. Для отдельных находок
+добавляются `task_id` и `correlation_id`.
+
+| Свидетельство | Статус | Решение |
+| --- | --- | --- |
+| Неполная последняя строка P0/P1 или невалидный обязательный JSON, схема или связь строк | `corruption` | `blocked` |
+| Несовпадение P0 envelope и журнала, run ID, плана, rollback target, сохранённого route digest, task envelope или scope | `mismatch` | `blocked` |
+| Integration HEAD отличается от state | `mismatch` | `blocked` |
+| Число новых попыток превысило лимит либо требуется новая попытка при исчерпанном лимите | `mismatch` | `blocked` |
+| Отсутствует ожидаемый артефакт, запись P0 envelope или успешный worker result для merged attempt | `missing` | `human_review` |
+| Сохранённые итоги учёта расходятся с журналом | `mismatch` | `human_review` |
+| Не завершён billable allow, недоступны Git или сохранённые маршруты, записан сбой записи dispatch либо для нужной новой попытки лимит равен `null` | `unknown` | `human_review` |
+
+Приоритет `blocked` выше `human_review`. При отсутствии находок итог
+`safe_to_continue`. Коды CLI соответственно 2, 1 и 0. Наличие P1 устанавливается по
+маркерам state, хешам задач или наличию файлов P1. При отсутствии этих признаков
+P0-only run не требует файлов P1. Обычное продолжение running/paused с checkpoint
+учитывается как та же попытка. Сверка не проверяет содержимое checkpoint. В P1
+`max_retries: null` сохраняет ручную семантику runner и требует решения оператора,
+если нужна новая попытка после первой.
+
+Проверка рассчитана на остановленный запуск. Она не меняет артефакты, Git или
+блокировки и не вызывает worker, rollback или провайдера. Она обнаруживает полный
+обрыв журнала, только когда сохранилось независимое свидетельство, например merged
+attempt без успешного worker result или расхождение итогов учёта. У журналов нет
+внешнего доверенного хеша или независимого подтверждения каждого эффекта. Завершённый
+вызов Codex или Hermes подтверждает исход адаптера, а внутренние вызовы, операции
+инструментов и оплата остаются непрозрачными. Отчёт не заменяет условия `resume`,
+отдельную проверку чистоты Git worktree и ручную оценку внешних эффектов.

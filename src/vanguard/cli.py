@@ -280,6 +280,8 @@ def parser():
     replay.add_argument("check", choices=SAFE_CHECKS)
     u = sub.add_parser("usage", help="Summarize observed worker calls and API usage; no model call")
     u.add_argument("run_dir")
+    reconcile_parser = sub.add_parser("reconcile", help="Inspect saved run evidence without resuming")
+    reconcile_parser.add_argument("run_dir")
     m = sub.add_parser("memory")
     m.add_argument("--repo", required=True)
     m.add_argument("--query", default="")
@@ -336,8 +338,14 @@ def parser():
 def main(argv=None):
     args = parser().parse_args(argv)
     try:
-        cfg, root = config(args)
         command = args.command
+        if command == "reconcile":
+            from .reconciliation import reconcile
+
+            result = reconcile(args.run_dir)
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+            return {"safe_to_continue": 0, "human_review": 1, "blocked": 2}[result["decision"]]
+        cfg, root = config(args)
         if command == "doctor":
             result = doctor(cfg, root)
         elif command == "start":

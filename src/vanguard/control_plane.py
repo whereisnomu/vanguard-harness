@@ -514,7 +514,7 @@ class RunEnvelopes:
         self.plan, self.routes, self.timeout = plan, routes, timeout
         self.tasks = {}
 
-    def _build(self, state):
+    def build(self, state):
         run_id, base = state["run_id"], state["base"]
         if not isinstance(run_id, str) or not re.fullmatch(r"[0-9a-f]{12}", run_id):
             raise ValueError("Invalid envelope run_id")
@@ -565,7 +565,7 @@ class RunEnvelopes:
             raise ValueError("VANGUARD_CONTROL_PLANE must be 0 or 1")
         if not resume:
             if flag == "1":
-                saved = self._build(state)
+                saved = self.build(state)
                 route_hash = digest(self.routes)
                 save_json(self.path, saved)
                 state["envelope_sha256"] = digest(saved)
@@ -585,7 +585,7 @@ class RunEnvelopes:
             saved_hash = digest(saved)
         except (OSError, ValueError) as error:
             raise ValueError("Invalid or missing control plane envelope") from error
-        if saved_hash != state["envelope_sha256"] or saved_hash != digest(self._build(state)):
+        if saved_hash != state["envelope_sha256"] or saved_hash != digest(self.build(state)):
             raise ValueError("Control plane envelope does not match run identity, scope or metadata")
         if digest(self.routes) != state.get("envelope_routes_sha256"):
             raise ValueError("Control plane envelope requires the original worker routes")

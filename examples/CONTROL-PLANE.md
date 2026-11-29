@@ -44,3 +44,41 @@ For security review, count expected dispatches and compare them with journal dec
 and results per route. Inspect unmatched billable allows and results with missing
 usage or price, then record which provider or adapter boundaries remain opaque.
 Repeat alongside scope and integration checks on the reviewed result.
+
+
+## Local restore drill
+
+Use a completed disposable local run and keep its integration worktree available.
+The earlier fixture can provide such a run. Pick the `run` directory that has
+`state.json` with status `complete`. With the runner stopped, copy its top-level
+artifacts to a new directory. The drill uses the disposable fixture's integration
+worktree at the path recorded in the copied state.
+
+```powershell
+$sourceRun = Read-Host 'Path to the completed disposable run'
+$restoreRun = Join-Path ([System.IO.Path]::GetTempPath()) ("vanguard-restore-" + [guid]::NewGuid())
+New-Item -ItemType Directory -Path $restoreRun | Out-Null
+Get-ChildItem -LiteralPath $sourceRun -File | Copy-Item -Destination $restoreRun
+vanguard reconcile $restoreRun
+$LASTEXITCODE
+```
+
+Expect `safe_to_continue` and exit code 0 when the copied evidence and integration
+HEAD agree. To exercise the missing-evidence path, move only the copied P0 log
+aside, reconcile again, then restore the copy from the fixture.
+
+```powershell
+Rename-Item -LiteralPath (Join-Path $restoreRun 'control-plane.jsonl') -NewName 'control-plane.backup'
+vanguard reconcile $restoreRun
+$LASTEXITCODE
+Copy-Item -LiteralPath (Join-Path $sourceRun 'control-plane.jsonl') -Destination $restoreRun
+vanguard reconcile $restoreRun
+$LASTEXITCODE
+```
+
+Expect exit code 1 and an `artifact_missing` finding on the second report, followed
+by exit code 0 once the log is available. A copied run directory preserves its
+absolute Git paths. In an isolated restore, restore the Git worktree and its
+metadata at those paths before trusting the Git result. Use the drill to inform
+manual recovery of the actual run. The copied artifacts alone do not relocate a
+resumable run.

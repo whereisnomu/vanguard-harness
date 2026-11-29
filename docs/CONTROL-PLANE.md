@@ -150,3 +150,26 @@ Swarm is deferred because coordination and conflict handling would add complexit
 single-worker evidence coverage is established. Vector DB is deferred because this
 workflow has no retrieval need. A learned router is deferred until Vanguard has its own
 labels for route outcomes and a basis for evaluating routing decisions.
+
+
+## Reconcile before recovery
+
+Run `vanguard reconcile <run-dir>` with the run stopped. The JSON report compares
+the saved plan, state, P0 evidence and, when expected, P1 task and dispatch evidence.
+It reads the integration worktree at the absolute path recorded in `state.json`.
+`expected_head` is the saved integration tip. `rollback_target` is the original base
+commit recorded in the envelope. An unavailable value is reported as `null`.
+
+| Decision and exit code | Operator action |
+| --- | --- |
+| `safe_to_continue` (0) | Review the run status and choose the normal next action. Use ordinary `resume` only if there is work to continue. Inspect failed tasks before requesting a fresh attempt. |
+| `human_review` (1) | Keep a copy of the evidence. Locate the missing source or verify the uncertain operation using independent records. An unmatched billable allow can precede or follow an external effect. Confirm that effect before retrying. |
+| `blocked` (2) | Stop continuation and preserve the original evidence. Compare the recorded and observed OIDs, route and scope digests, or damaged rows. Select a matching local backup and Git state, then rerun the drill before resuming. If the policy or budget must change, approve a new plan and start a new run. |
+
+Use the original base OID to identify the intended recovery commit before making
+any manual Git changes. Compare it with the recorded integration tip and preserve
+work created after that base. Reconcile operates on the available local evidence
+and has no view of provider billing or commands inside Codex/Hermes. It cannot prove
+that a complete suffix was preserved when no independent record describes it.
+See the [restore drill](../examples/CONTROL-PLANE.md#local-restore-drill) and the
+[decision matrix](specs/control-plane-p0.md#read-only-reconciliation).

@@ -11,7 +11,11 @@ class DispatchStopped(ValueError):
     """The covered action did not receive a durable allow decision."""
 
 
-def _read(path, state):
+class DispatchIdentityMismatch(DispatchStopped):
+    """A dispatch row contradicts the identity or scope in the saved state."""
+
+
+def read_dispatch_rows(path, state):
     if path.is_symlink():
         raise DispatchStopped("Invalid dispatch journal path")
     if not path.exists():
@@ -29,11 +33,13 @@ def _read(path, state):
                 correlation = row["correlation_id"]
                 if row["version"] != 1:
                     raise ValueError("Unsupported dispatch record version")
-                task = state["tasks"][row["task_id"]]
-                if (row["run_id"] != state["run_id"]
-                        or row["scope"]["envelope_sha256"] != task["envelope_sha256"]
-                        or type(row["attempt"]) is not int or not 1 <= row["attempt"] <= task["attempt"]):
-                    raise ValueError("Dispatch identity does not match run state")
+                task = state["tasks"].get(row["task_id"])
+                if type(row["attempt"]) is not int or row["attempt"] < 1:
+                    raise ValueError("Invalid dispatch attempt")
+                if (task is None or row["run_id"] != state["run_id"]
+                        or row["scope"]["envelope_sha256"] != task.get("envelope_sha256")
+                        or row["attempt"] > task["attempt"]):
+                    raise DispatchIdentityMismatch("Dispatch identity does not match run state")
                 if row["kind"] == "decision":
                     if (correlation != f"{row['run_id']}:{len(rows) + 1}"
                             or row["decision"] not in ("allow", "deny", "review_required")
@@ -51,11 +57,13 @@ def _read(path, state):
                     raise ValueError("Unknown dispatch record kind")
                 rows.append(row)
             return rows
+    except DispatchIdentityMismatch:
+        raise
     except (OSError, ValueError, TypeError, KeyError) as error:
         raise DispatchStopped("Dispatch journal cannot be read") from error
 
 
-def _cost_totals(rows, task_id=None):
+def dispatch_totals(rows, task_id=None):
     pending = {}
     known = []
     for row in rows:
@@ -76,7 +84,7 @@ def cost_report(root, state):
     path = Path(root) / "dispatch.jsonl"
     if not path.is_file():
         raise DispatchStopped("Missing dispatch journal")
-    totals = _cost_totals(_read(path, state))
+    totals = dispatch_totals(read_dispatch_rows(path, state))
     failed = state.get("dispatch_cost", {}).get("journal_write_failed", False)
     return {**totals, "complete": totals["complete"] and not failed, "journal_write_failed": failed}
 
@@ -88,14 +96,14 @@ class DispatchJournal:
         version = state.get("dispatch_journal_version")
         if version is not None and (version != 1 or not self.path.is_file()):
             raise DispatchStopped("Missing or unsupported dispatch journal")
-        self.rows = _read(self.path, state)
+        self.rows = read_dispatch_rows(self.path, state)
         if not self.path.exists():
             with self.path.open("xb") as journal:
                 os.fsync(journal.fileno())
         self.broken = False
 
     def totals(self):
-        totals = _cost_totals(self.rows)
+        totals = dispatch_totals(self.rows)
         return {**totals, "complete": totals["complete"] and not self.broken,
                 "journal_write_failed": self.broken}
 
@@ -128,7 +136,7 @@ class TaskDispatch:
         allowed_tools = self.envelope["allowed_tools"]
         allowed_tool = tool in allowed_tools
         with self.journal.lock:
-            totals = _cost_totals(self.journal.rows, self.envelope["task_id"]) if billable else None
+            totals = dispatch_totals(self.journal.rows, self.envelope["task_id"]) if billable else None
             limit = self.envelope["budgets"]["max_cost"]
             if not scope_ok or (operation == "tool" and not allowed_tool):
                 decision, reason = "deny", "outside_scope"
