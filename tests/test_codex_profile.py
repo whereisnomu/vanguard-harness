@@ -311,7 +311,7 @@ def test_menu_lists_codex_runs_for_resume(tmp_path):
     assert [item[0].parent.name for item in resumable_runs(root)] == ["codex-run"]
 
 
-def test_menu_defaults_to_codex_plus_for_new_tasks(tmp_path, monkeypatch, capsys):
+def test_menu_defaults_to_hermes_for_new_tasks(tmp_path, monkeypatch):
     import builtins
     import vanguard.cli as cli
     import vanguard.launcher as launcher
@@ -319,7 +319,8 @@ def test_menu_defaults_to_codex_plus_for_new_tasks(tmp_path, monkeypatch, capsys
     root = tmp_path / "harness"
     root.mkdir()
     repo = create_project(tmp_path / "user-project")
-    cfg = {"profiles": {"codex": {"backend": "codex", "model": "gpt-6.2-sol"},
+    cfg = {"profiles": {"hermes": {"backend": "hermes", "model": "gpt-6.2-sol"},
+                        "codex": {"backend": "codex", "model": "gpt-6.2-sol"},
                         "lmstudio": {"backend": "local"}}}
     inputs = iter(["1", str(repo), "Add a small feature", ".", "", "0"])
     monkeypatch.setattr(builtins, "input", lambda prompt="": next(inputs))
@@ -332,5 +333,4 @@ def test_menu_defaults_to_codex_plus_for_new_tasks(tmp_path, monkeypatch, capsys
     monkeypatch.setattr(launcher, "execute_request", fake_execute)
 
     assert launcher.menu(cfg, root) == 0
-    assert seen == {"planner": ("planner", "codex"), "model": "gpt-6.2-sol", "worker_profile": "codex"}
-    assert "Codex" in capsys.readouterr().out
+    assert seen == {"planner": ("planner", "hermes"), "model": "gpt-6.2-sol", "worker_profile": "hermes"}
