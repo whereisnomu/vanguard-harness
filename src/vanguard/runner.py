@@ -14,6 +14,7 @@ from .coordination import CoordinationConflict, FileLock, ProjectCoordinator
 from .control_plane import (ControlPlaneLog, POLICY_VERSION, RunEnvelopes, digest,
                             make_run_envelope, validate_run_envelope)
 from .dispatch_evidence import DispatchJournal, TaskDispatch
+from .evaluation import Evaluation, RevisionChanged, git_bytes, revision
 from .learning import project_learning_dir, refresh_project_learning
 from .memory import Memory
 from .process import git, git_snapshot, run
@@ -25,13 +26,16 @@ RunLock = FileLock
 
 
 def changed_paths(directory, base="HEAD"):
-    tracked = git(directory, "diff", "--name-only", "--no-renames", "-z", base).split("\0")
-    untracked = git(directory, "ls-files", "--others", "--exclude-standard", "-z").split("\0")
-    return sorted(set(p for p in tracked + untracked if p))
+    tracked = git_bytes(directory, "diff", "--name-only", "--no-renames", "-z", base)
+    untracked = git_bytes(directory, "ls-files", "--others", "--exclude-standard", "-z")
+    return sorted({p.decode("utf-8", errors="surrogateescape") for p in (tracked + untracked).split(b"\0") if p})
 
 
 def assert_scope(directory, paths, base="HEAD"):
-    unexpected = [p for p in changed_paths(directory, base) if not owns(p, paths)]
+    staged = git_bytes(directory, "diff", "--cached", "--name-only", "--no-renames", "-z", base)
+    staged_paths = staged.decode("utf-8", errors="surrogateescape").split("\0")
+    unexpected = sorted(p for p in set(changed_paths(directory, base) + staged_paths)
+                        if p and not owns(p, paths))
     if unexpected:
         raise ValueError(f"Write scope violation: {unexpected}")
 
@@ -328,7 +332,8 @@ class Orchestrator:
                 raise ValueError("Saved worker path is outside this run")
             if git(directory, "branch", "--show-current") != record["branch"]:
                 raise ValueError("Worker branch changed outside the runner")
-            assert_scope(directory, task["paths"], record["base_head"])
+            self.start_evaluation(task, record, resumed=True)
+            self.observe_scope(task, directory, record["base_head"], "resume")
             record.update(status="running", continued=True)
             self.transition_goal("active", task["id"], "task_continued")
             self.persist()
@@ -344,10 +349,32 @@ class Orchestrator:
         git(self.repo, "worktree", "add", "-b", branch, str(directory), self.state["integration_head"])
         record.update(status="running", attempt=attempt, path=str(directory), branch=branch,
                       base_head=self.state["integration_head"], continued=False)
+        self.start_evaluation(task, record)
         self.transition_goal("active", task["id"], "task_started")
         self.persist()
         self.event("task_started", task=task["id"], attempt=attempt)
         return directory
+
+    def attempt_key(self, task_id):
+        return task_id, self.state["tasks"][task_id]["attempt"]
+
+    def start_evaluation(self, task, record, *, resumed=False):
+        runtime = self.runtime or {}
+        role = task.get("role", "implementer")
+        selection = self.worker_routes.get(role) or runtime.get("routes", {}).get(role) or runtime.get("selected", {})
+        self.evaluation.start((task["id"], record["attempt"]), selection, record["base_head"], resumed=resumed)
+
+    def observe_scope(self, task, directory, base, phase):
+        return self.evaluation.observe(
+            self.attempt_key(task["id"]), phase, "literal_scope", directory,
+            lambda: assert_scope(directory, task["paths"], base), base=base, stable=True,
+        )
+
+    def observe_check(self, key, phase, index, argv, directory, *, links=None, expected=None):
+        return self.evaluation.observe(
+            key, phase, index, directory, lambda: run(argv, directory, self.timeout),
+            argv=argv, stable=phase != "red", links=links, expected=expected,
+        )
 
     def perform(self, task, directory):
         record = self.state["tasks"][task["id"]]
@@ -362,10 +389,15 @@ class Orchestrator:
         if record.get("continued") and red_file.exists():
             evidence["red"] = json.loads(red_file.read_text(encoding="utf-8"))
         elif "red" in task:
-            red = run(task["checks"][task["red"]["check"]], directory, self.timeout)
+            index = task["red"]["check"]
+            red = self.observe_check(self.attempt_key(task["id"]), "red", index,
+                                     task["checks"][index], directory)
             evidence["red"] = red
             save_json(red_file, red)
-            if red["code"] == 0 or red["timeout"] or task["red"]["contains"] not in red["output"]:
+            reproduced = red["code"] != 0 and not red["timeout"] and task["red"]["contains"] in red["output"]
+            self.evaluation.append(self.attempt_key(task["id"]), kind="gate", source="controller",
+                                   phase="red", status="passed" if reproduced else "failed")
+            if not reproduced:
                 raise ValueError("RED gate did not reproduce the expected failing behavior")
         goal_context = {key: self.state["goal"][key]
                         for key in ("objective", "success_criteria", "status", "next_action", "source")}
@@ -383,26 +415,45 @@ class Orchestrator:
                                     record["attempt"],
                                     (self.plan.get("risk_review") or {}).get("human_gate_required"))
             context["dispatch_policy"] = dispatch
-            result = dispatch.invoke("worker", lambda: self.worker(task, directory, context),
-                                     billable=envelope["backend"] != "local")
+            def invoke_worker():
+                return dispatch.invoke("worker", lambda: self.worker(task, directory, context),
+                                       billable=envelope["backend"] != "local")
         else:
-            result = self.worker(task, directory, context)
+            def invoke_worker():
+                return self.worker(task, directory, context)
+        result = self.evaluation.observe(self.attempt_key(task["id"]), "worker", "invoke", directory,
+                                         invoke_worker, source="worker")
         evidence["worker"] = result
         evidence["git_after_worker"] = git_snapshot(directory)
-        assert_scope(directory, task["paths"], base)
-        checks = [run(argv, directory, self.timeout) for argv in task["checks"]]
+        self.observe_scope(task, directory, base, "post_worker")
+        if changed_paths(directory):
+            git(directory, "add", "-A")
+        self.observe_scope(task, directory, base, "candidate")
+        git(directory, "diff", "--cached", "--check")
+        candidate = revision(directory)
+        tree = git(directory, "write-tree")
+        checks = [self.observe_check(self.attempt_key(task["id"]), "acceptance", index, argv, directory,
+                                     expected=candidate)
+                  for index, argv in enumerate(task["checks"])]
         evidence["checks"] = checks
         evidence["git_after_checks"] = git_snapshot(directory)
         save_json(self.root / "evidence" / f"{task['id']}-{self.state['tasks'][task['id']]['attempt']}.json", evidence)
         if any(c["code"] != 0 for c in checks):
             raise ValueError("Task acceptance check failed; inspect evidence")
-        assert_scope(directory, task["paths"], base)
-        if changed_paths(directory):
-            git(directory, "add", "-A")
-            git(directory, "diff", "--cached", "--check")
+        self.observe_scope(task, directory, base, "pre_commit")
+        if revision(directory) != candidate or git(directory, "write-tree") != tree:
+            raise ValueError("Checked revision differs from the commit candidate")
+        if git(directory, "diff", "--name-only") or git(directory, "ls-files", "--others", "--exclude-standard"):
+            raise ValueError("Checked files differ from the staged candidate")
+        if git(directory, "diff", "--cached", "--name-only"):
             commit(directory, f"feat: {task['title']}")
+        if git(directory, "rev-parse", "HEAD^{tree}") != tree:
+            raise ValueError("Committed tree differs from the checked candidate")
         evidence["commit"] = git(directory, "rev-parse", "HEAD")
         evidence["git_after_commit"] = git_snapshot(directory)
+        self.evaluation.append(self.attempt_key(task["id"]), kind="candidate", source="controller",
+                               phase="commit", status="completed", revision=candidate,
+                               commit=evidence["commit"], tree=tree)
         save_json(self.root / "evidence" / f"{task['id']}-{self.state['tasks'][task['id']]['attempt']}.json", evidence)
         return evidence
 
@@ -413,16 +464,21 @@ class Orchestrator:
         try:
             git(directory, "-c", "core.hooksPath=", "merge", "--no-ff", "--no-commit", evidence["commit"])
             staged_tree = git(directory, "write-tree")
+            candidate = revision(directory)
             # Recheck earlier tasks too: a worker may have started from an older tip.
             selected = [t for t in self.plan["tasks"] if t["id"] == task["id"]
                         or self.state["tasks"][t["id"]]["status"] == "merged"]
-            checks = [{"task": t["id"], **run(argv, directory, self.timeout)}
-                      for t in selected for argv in t["checks"]]
+            checks = [{"task": t["id"], **self.observe_check(
+                self.attempt_key(t["id"]), "integration", index, argv, directory,
+                links=[self.attempt_key(task["id"])], expected=candidate,
+            )} for t in selected for index, argv in enumerate(t["checks"])]
             merge_evidence["checks"] = checks
             if any(c["code"] for c in checks):
                 raise ValueError("Merged task regressed acceptance checks")
             if git(directory, "write-tree") != staged_tree:
                 raise ValueError("Acceptance checks changed staged merge content")
+            if revision(directory) != candidate:
+                raise ValueError("Checked revision differs from the merge candidate")
             git(directory, "diff", "--check")
             # merge --no-commit leaves the intended changes staged. Checks must not edit them.
             if git(directory, "diff", "--name-only") or git(directory, "ls-files", "--others", "--exclude-standard"):
@@ -462,6 +518,7 @@ class Orchestrator:
         with RunLock(self.root / "run.lock"):
             try:
                 self.initialize()
+                self.evaluation = Evaluation(self.root, self.state["run_id"])
                 if self.runtime is not None:
                     runtime = self.runtime
                     if self.envelopes.tasks:
@@ -532,10 +589,23 @@ class Orchestrator:
                                     self.event("task_failed", task=task["id"], error=str(error))
                                     self.persist()
                     if all(t["status"] == "merged" for t in self.state["tasks"].values()):
-                        checks = [run(argv, self.state["integration_path"], self.timeout)
-                                  for argv in self.plan["integration_checks"]]
+                        links = [self.attempt_key(t["id"]) for t in self.plan["tasks"]]
+                        checks = []
+                        clean = False
+                        final_directory = self.state["integration_path"]
+                        final_candidate = revision(final_directory)
+                        try:
+                            for index, argv in enumerate(self.plan["integration_checks"]):
+                                checks.append(self.observe_check(
+                                    (None, None), "final", index, argv, final_directory,
+                                    links=links, expected=final_candidate,
+                                ))
+                        except RevisionChanged as error:
+                            checks.append(error.result)
+                        else:
+                            clean = (revision(final_directory) == final_candidate
+                                     and not git(final_directory, "status", "--porcelain"))
                         self.state["integration_checks"] = checks
-                        clean = not git(self.state["integration_path"], "status", "--porcelain")
                         self.state["status"] = "complete" if clean and all(c["code"] == 0 for c in checks) else "failed"
                         if not clean:
                             self.state["error"] = "Final checks modified the integration worktree"
