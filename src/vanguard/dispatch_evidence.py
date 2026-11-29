@@ -1,0 +1,177 @@
+"""Append-only policy decisions, dispatch outcomes and observed spend."""
+
+import json
+import os
+from decimal import Decimal
+from pathlib import Path
+from threading import Lock
+
+
+class DispatchStopped(ValueError):
+    """The covered action did not receive a durable allow decision."""
+
+
+def _read(path, state):
+    if path.is_symlink():
+        raise DispatchStopped("Invalid dispatch journal path")
+    if not path.exists():
+        return []
+    try:
+        with path.open(encoding="utf-8") as journal:
+            rows = []
+            open_decisions = {}
+            for line in journal:
+                if not line.endswith("\n"):
+                    raise ValueError("Incomplete dispatch record")
+                row = json.loads(line)
+                identity = tuple(row[key] for key in (
+                    "version", "run_id", "task_id", "attempt", "policy_version", "scope"))
+                correlation = row["correlation_id"]
+                if row["version"] != 1:
+                    raise ValueError("Unsupported dispatch record version")
+                task = state["tasks"][row["task_id"]]
+                if (row["run_id"] != state["run_id"]
+                        or row["scope"]["envelope_sha256"] != task["envelope_sha256"]
+                        or type(row["attempt"]) is not int or not 1 <= row["attempt"] <= task["attempt"]):
+                    raise ValueError("Dispatch identity does not match run state")
+                if row["kind"] == "decision":
+                    if (correlation != f"{row['run_id']}:{len(rows) + 1}"
+                            or row["decision"] not in ("allow", "deny", "review_required")
+                            or type(row["billable"]) is not bool):
+                        raise ValueError("Invalid dispatch decision")
+                    if row["decision"] == "allow":
+                        open_decisions[correlation] = identity
+                elif row["kind"] == "result":
+                    if open_decisions.pop(correlation, None) != identity:
+                        raise ValueError("Result without matching allow decision")
+                    cost = row["cost_usd"]
+                    if cost is not None and (type(cost) not in (int, float) or not 0 <= cost <= 1_000_000_000):
+                        raise ValueError("Invalid recorded cost")
+                else:
+                    raise ValueError("Unknown dispatch record kind")
+                rows.append(row)
+            return rows
+    except (OSError, ValueError, TypeError, KeyError) as error:
+        raise DispatchStopped("Dispatch journal cannot be read") from error
+
+
+def _cost_totals(rows, task_id=None):
+    pending = {}
+    known = []
+    for row in rows:
+        if task_id is not None and row["task_id"] != task_id:
+            continue
+        if row["kind"] == "decision" and row["decision"] == "allow" and row["billable"]:
+            pending[row["correlation_id"]] = True
+        elif row["kind"] == "result" and row["correlation_id"] in pending:
+            if row["cost_usd"] is not None:
+                known.append(row["cost_usd"])
+                del pending[row["correlation_id"]]
+    return {"known_usd": float(sum(Decimal(str(value)) for value in known)) if known else None,
+            "known_calls": len(known),
+            "unknown_calls": len(pending), "complete": not pending}
+
+
+def cost_report(root, state):
+    path = Path(root) / "dispatch.jsonl"
+    if not path.is_file():
+        raise DispatchStopped("Missing dispatch journal")
+    totals = _cost_totals(_read(path, state))
+    failed = state.get("dispatch_cost", {}).get("journal_write_failed", False)
+    return {**totals, "complete": totals["complete"] and not failed, "journal_write_failed": failed}
+
+
+class DispatchJournal:
+    def __init__(self, root, state):
+        self.path = root / "dispatch.jsonl"
+        self.lock = Lock()
+        version = state.get("dispatch_journal_version")
+        if version is not None and (version != 1 or not self.path.is_file()):
+            raise DispatchStopped("Missing or unsupported dispatch journal")
+        self.rows = _read(self.path, state)
+        if not self.path.exists():
+            with self.path.open("xb") as journal:
+                os.fsync(journal.fileno())
+        self.broken = False
+
+    def totals(self):
+        totals = _cost_totals(self.rows)
+        return {**totals, "complete": totals["complete"] and not self.broken,
+                "journal_write_failed": self.broken}
+
+    def append(self, row):
+        if self.broken:
+            raise DispatchStopped("Dispatch journal unavailable")
+        try:
+            if self.path.is_symlink() or not self.path.is_file():
+                raise OSError("Missing or linked journal")
+            with self.path.open("a", encoding="utf-8") as journal:
+                journal.write(json.dumps(row, allow_nan=False) + "\n")
+                journal.flush()
+                os.fsync(journal.fileno())
+        except OSError as error:
+            self.broken = True
+            raise DispatchStopped("Dispatch journal write failed") from error
+        self.rows.append(row)
+
+
+class TaskDispatch:
+    def __init__(self, journal, envelope, envelope_sha256, attempt, human_gate):
+        self.journal = journal
+        self.envelope = envelope
+        self.human_gate = human_gate
+        self.identity = {"version": 1, "run_id": envelope["run_id"], "task_id": envelope["task_id"],
+                         "attempt": attempt, "policy_version": envelope["policy_version"],
+                         "scope": {"envelope_sha256": envelope_sha256}}
+
+    def begin(self, operation, *, tool=None, scope_ok=True, billable=False):
+        allowed_tools = self.envelope["allowed_tools"]
+        allowed_tool = tool in allowed_tools
+        with self.journal.lock:
+            totals = _cost_totals(self.journal.rows, self.envelope["task_id"]) if billable else None
+            limit = self.envelope["budgets"]["max_cost"]
+            if not scope_ok or (operation == "tool" and not allowed_tool):
+                decision, reason = "deny", "outside_scope"
+            elif billable and limit is not None and (totals["known_usd"] or 0) >= limit:
+                decision, reason = "deny", "cost_budget_reached"
+            elif (self.human_gate or self.envelope["risk_tier"] == "high"
+                  or self.envelope["data_class"] in ("confidential", "restricted")):
+                decision, reason = "review_required", "risk_or_data_review"
+            elif billable and limit is not None and not totals["complete"]:
+                decision, reason = "review_required", "cost_incomplete"
+            else:
+                decision, reason = "allow", "within_policy"
+            correlation = f"{self.envelope['run_id']}:{len(self.journal.rows) + 1}"
+            self.journal.append({**self.identity, "kind": "decision", "correlation_id": correlation,
+                                 "operation": operation, "tool": tool if allowed_tool else None,
+                                 "decision": decision, "reason": reason, "billable": billable})
+        if decision != "allow":
+            raise DispatchStopped(f"Dispatch {decision}: {reason} ({correlation})")
+        return correlation
+
+    def finish(self, correlation, outcome, usage=None, *, billable=False):
+        usage = usage if isinstance(usage, dict) else {}
+        counters = {key: usage[key] for key in ("prompt_tokens", "completion_tokens", "total_tokens")
+                    if type(usage.get(key)) is int and 0 <= usage[key] <= 2**53}
+        observed_usage = ("total_tokens" in counters
+                          or {"prompt_tokens", "completion_tokens"} <= counters.keys())
+        price = usage.get("cost_usd")
+        observed_price = type(price) in (int, float) and 0 <= price <= 1_000_000_000
+        known = billable and observed_usage and observed_price
+        with self.journal.lock:
+            self.journal.append({**self.identity, "kind": "result", "correlation_id": correlation,
+                                 "outcome": outcome, "usage": counters,
+                                 "usage_complete": observed_usage if billable else None,
+                                 "price_reported": observed_price if billable else None,
+                                 "cost_usd": price if known else None})
+
+    def invoke(self, operation, dispatch, *, billable=False, model_usage=False):
+        correlation = self.begin(operation, billable=billable)
+        try:
+            result = dispatch()
+        except BaseException:
+            if not self.journal.broken:
+                self.finish(correlation, "error", billable=billable)
+            raise
+        self.finish(correlation, "returned", result[1] if model_usage else None, billable=billable)
+        return result
