@@ -86,12 +86,12 @@
       "url": "https://anthropologie.kunstkamera.ru/files/pdf/eng003/eng3_pulkin.pdf",
       "publisher": "Forum for Anthropology and Culture / Кунсткамера",
       "source_type": "peer-reviewed",
-      "publication_date": null,
+      "publication_date": "2006",
       "accessed_at": "2026-11-29",
       "trust_level": "high",
-      "edition": "Англоязычный выпуск № 3, c. 155, редакционное примечание 2",
+      "edition": "Англоязычный выпуск № 3 (2006), с. 155, редакционное примечание 2",
       "language": "en; ru (транслитерация)",
-      "trust_note": "Примечание атрибутировано редакции. Статья задаёт региональный контекст."
+      "trust_note": "Примечание атрибутировано редакции. Печатная с. 155 и примечание 2 сверены по индексированному тексту издательского PDF. При предыдущих прямых открытиях был HTTP 502. При повторной сверке отрисовка страницы недоступна."
     },
     {
       "id": "S-207",
@@ -104,7 +104,7 @@
       "trust_level": "high",
       "edition": "Публичная карточка сообщества № 98",
       "language": "pqm / en",
-      "trust_note": "Свидетельствует о выбранных публичных обозначениях Indian Township."
+      "trust_note": "Свидетельствует о публичных обозначениях Indian Township на дату сверки. Датированная запись раздела Community Labels used сохранена в workstreams/language-region/notes.md. Версия раздела на странице не указана."
     },
     {
       "id": "S-208",
