@@ -119,7 +119,7 @@ class Orchestrator:
         })
         self.write_goal()
         self.persist()
-        self.event("goal_updated", event=event, status=status, next_action=next_action,
+        self.event("goal_updated", reason=event, status=status, next_action=next_action,
                    revision=goal["revision"])
 
     def next_goal_action(self):
