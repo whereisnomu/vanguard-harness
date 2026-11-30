@@ -149,7 +149,9 @@ class Orchestrator:
         self.worker_routes = worker_routes or {}
         self.memory_settings = memory_settings
         self.memory_path = memory_path if memory_path is not None else self.root.parent.parent / "memory.sqlite3"
-        self.envelopes = RunEnvelopes(self.root, self.plan, self.worker_routes, timeout,
+        # Preserve the public envelope's historical default when the check default changes.
+        self.envelope_timeout = 120 if timeout == 300 else timeout
+        self.envelopes = RunEnvelopes(self.root, self.plan, self.worker_routes, self.envelope_timeout,
                                       web_search_enabled=web_search_enabled)
         if coordination_wait_seconds is not None and (type(coordination_wait_seconds) is not int
                                                        or coordination_wait_seconds < 0):
@@ -458,7 +460,7 @@ class Orchestrator:
             model=route.get("model") or "unknown",
             model_version=route.get("version") or "unknown",
             policy_version=POLICY_VERSION,
-            time_seconds=self.timeout,
+            time_seconds=self.envelope_timeout,
             retry_limit=None,
             cost_limit_microunits=None,
             cost_status="unknown",

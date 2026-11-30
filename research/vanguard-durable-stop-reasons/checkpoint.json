@@ -1,7 +1,7 @@
 {
   "task": "durable-stop-reasons",
   "base": "423234d4af79312b046035cb109afc5123de2c72",
-  "phase": "green_controller_recovered",
+  "phase": "integrated_verified",
   "timeout_evidence": "../vanguard-durable-run-heartbeat/evidence.md#controller-recovery-and-integration",
   "red": {
     "argv": ["C:\\Users\\admin\\Desktop\\projects\\vanguard-harness\\.venv\\Scripts\\python.exe", "-m", "pytest", "-q", "tests/test_durable_stop_reasons.py"],
@@ -16,5 +16,10 @@
     "result": "19 passed in 57.77s"
   },
   "recovery": "controller implemented after Hermes provider HTTP 429; see evidence.md",
-  "next": "Commit the verified worker diff, integrate it, then run the three authorized checks."
+  "integration": {
+    "runner_heartbeat_stop": "51 passed in 392.14s",
+    "continuation": "11 passed in 74.99s",
+    "contracts_control_plane": "56 passed in 178.24s"
+  },
+  "next": "Run release-wide pytest, Ruff, demo, then merge the verified integration head into release."
 }
