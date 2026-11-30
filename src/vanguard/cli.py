@@ -19,6 +19,7 @@ from .agents import (ChatClient, CodexClient, CodexWorker, HermesClient, HermesW
 from .contracts import load
 from .evaluation_replay import SAFE_CHECKS, replay as replay_evidence, summary as evidence_summary
 from .gate import evaluate as evaluate_gate
+from .local_run_quality import evaluate_quality_files, quality_exit_code
 from .memory import Memory
 from .opencode_adapter import OpenCodeClient, OpenCodeWorker
 from .learning import project_learning_dir, refresh_project_learning, review_learning
@@ -671,6 +672,9 @@ def parser():
     templates_sub.add_parser("list")
     templates_show = templates_sub.add_parser("show")
     templates_show.add_argument("name")
+    quality = sub.add_parser("quality-evaluate", help="Evaluate a local artifact with a fail-closed rubric")
+    quality.add_argument("manifest", help="Local quality manifest JSON")
+    quality.add_argument("evaluator_json", help="Local evaluator response JSON")
     evidence = sub.add_parser("evidence", help="Show metadata-only evaluation evidence for a run")
     evidence.add_argument("run_dir")
     evidence.add_argument("--task")
@@ -1333,6 +1337,14 @@ def main(argv=None):
                 result = {"status": coordination.get("status", "unknown"), "coordination": coordination}
             else:
                 raise FileNotFoundError(f"Vanguard run not found: {run_path}")
+        elif command == "quality-evaluate":
+            result = evaluate_quality_files(args.manifest, args.evaluator_json)
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+            return quality_exit_code(result["decision"])
+        elif command == "quality-evaluate":
+            result = evaluate_quality_files(args.manifest, args.evaluator_json)
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+            return quality_exit_code(result["decision"])
         elif command == "evidence":
             result = evidence_summary(args.run_dir, args.task, args.attempt)
         elif command == "evidence-replay":
