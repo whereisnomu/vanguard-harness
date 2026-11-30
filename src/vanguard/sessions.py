@@ -10,6 +10,10 @@ from .storage import save_json, write_bytes
 class WorkPaused(RuntimeError):
     """Progress is durable and the same attempt can be continued with resume."""
 
+    def __init__(self, message, *, reason_code=None):
+        super().__init__(message)
+        self.reason_code = reason_code
+
 
 class UncertainAction(RuntimeError):
     """A process died during a check; its external effects cannot be inferred safely."""
@@ -28,6 +32,7 @@ class Session:
     def __init__(self, task, directory, context, seed):
         self.task = task
         self.directory = Path(directory).resolve()
+        self.cancel = context.get("cancel")
         self.path = checkpoint_path(context["run_dir"], task["id"], context.get("attempt", 1))
         self.root = self.path.parent
         signature = hashlib.sha256(json.dumps({"task": task, "spec": context["spec"]},
@@ -205,4 +210,10 @@ class Session:
     def pause(self, reason):
         self.data.update(phase="paused", pause_reason=reason)
         self.save()
-        raise WorkPaused(reason)
+        reason_code = None
+        if self.cancel is not None and self.cancel.is_set():
+            reason_code = "user_pause"
+        elif any(marker in reason.casefold() for marker in (
+                "budget", "context", "session", "stagnation", "progress")):
+            reason_code = "budget_or_stagnation"
+        raise WorkPaused(reason, reason_code=reason_code)
