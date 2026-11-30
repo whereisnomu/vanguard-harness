@@ -141,7 +141,7 @@ def connect_codex(root=ROOT, *, home=None, config_dir=None, executable=None,
     user_home = Path(home).expanduser().resolve() if home else Path.home()
     config_path = (Path(config_dir).expanduser().resolve() / "config.toml" if config_dir
                    else _client_config("codex", user_home))
-    python = str(Path(python_executable or sys.executable).expanduser().absolute())
+    python = _mcp_python_executable(python_executable)
     legacy = {"command": python, "args": SERVER_ARGS, "env": _server_env(config_file, root)}
     expected = {**legacy, "env": _client_env("codex", legacy["env"])}
     cfg = _read_toml(config_path)
@@ -199,7 +199,7 @@ def connect_opencode(root=ROOT, *, home=None, python_executable=None, config_fil
 
     document = _read_json(config_path)
 
-    python = str(Path(python_executable or sys.executable).expanduser().absolute())
+    python = _mcp_python_executable(python_executable)
     env = _server_env(config_file, root)
     server = _opencode_server(python, root, _client_env("opencode", env))
     servers = _object(_object(document, "mcp"), "servers")
@@ -234,7 +234,7 @@ def connect_pi(root=ROOT, *, home=None, python_executable=None, config_file=None
     home = Path(home).expanduser().resolve() if home else Path.home()
     path = _client_config("pi", home)
     document = _read_json(path)
-    python = str(Path(python_executable or sys.executable).expanduser().absolute())
+    python = _mcp_python_executable(python_executable)
     env = _server_env(config_file, root)
     changed = _register(_object(document, "mcpServers"), _pi_server(python, _client_env("pi", env)),
                         path, _pi_server(python, env))
@@ -267,7 +267,7 @@ def check_connection(client, root=ROOT, *, home=None, project=None, python_execu
     home = Path(home).expanduser().resolve() if home else Path.home()
     project = Path(project or Path.cwd()).resolve()
     path = _client_config(client, home)
-    python = str(Path(python_executable or sys.executable).expanduser().absolute())
+    python = _mcp_python_executable(python_executable)
     env = _server_env(config_file, root)
     discovery = None
     if client == "opencode":
@@ -510,6 +510,16 @@ def _codex_executable(root, executable):
             if resolved.is_file():
                 return str(resolved.resolve())
     raise FileNotFoundError("Codex CLI was not found; install it or set profiles.codex.executable in harness.toml.")
+
+
+def _mcp_python_executable(python_executable=None):
+    """Use pythonw for Windows MCP clients so stdio servers do not open a console."""
+    candidate = Path(python_executable or sys.executable).expanduser().absolute()
+    if os.name == "nt" and candidate.name.casefold() == "python.exe":
+        hidden = candidate.with_name("pythonw.exe")
+        if hidden.is_file():
+            return str(hidden)
+    return str(candidate)
 
 
 def _same_command(existing, expected):

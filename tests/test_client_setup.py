@@ -51,6 +51,35 @@ def test_connect_codex_refuses_a_different_server_with_the_same_name(tmp_path):
         connect_codex(root, home=home, executable="codex", python_executable="python")
 
 
+def test_connect_codex_uses_pythonw_for_windows_mcp_process(tmp_path):
+    root = _harness_root(tmp_path)
+    home = tmp_path / "user"
+    executable = tmp_path / "codex.exe"
+    executable.touch()
+    python = tmp_path / "venv" / "Scripts" / "python.exe"
+    pythonw = python.with_name("pythonw.exe")
+    python.parent.mkdir(parents=True)
+    python.touch()
+    pythonw.touch()
+    calls = []
+
+    def run(argv, **options):
+        calls.append(argv)
+        config = Path(options["env"]["CODEX_HOME"]) / "config.toml"
+        config.parent.mkdir(parents=True, exist_ok=True)
+        config.write_text(
+            f"[mcp_servers.vanguard]\ncommand = '{argv[argv.index('--') + 1]}'\n"
+            'args = ["-m", "vanguard.mcp_server"]\n'
+            '[mcp_servers.vanguard.env]\nVANGUARD_CLIENT_HINT = "codex"\n', encoding="utf-8",
+        )
+        return SimpleNamespace(returncode=0, stdout="added", stderr="")
+
+    connect_codex(root, home=home, executable=executable,
+                  python_executable=str(python), runner=run)
+
+    assert calls[0][calls[0].index("--") + 1] == str(pythonw.resolve())
+
+
 def test_connect_opencode_merges_global_stdio_server_permissions_and_skill(tmp_path):
     root = _harness_root(tmp_path)
     home = tmp_path / "user"
