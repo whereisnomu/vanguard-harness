@@ -3,7 +3,7 @@ default_profile = "hermes"
 max_workers = 1
 max_turns = 24
 max_tokens = 3072
-check_timeout = 120
+check_timeout = 300
 api_timeout = 120
 # Overlapping runs wait safely for up to one day; independent path sets still run in parallel.
 coordination_wait_seconds = 86400
