@@ -1530,7 +1530,7 @@ def main(argv=None):
                 print(message, file=sys.stderr, flush=True)
             runner = Orchestrator(repo, plan, run_dir, worker=worker,
                                   max_workers=args.workers if args.workers is not None else cfg.get("max_workers", 1),
-                                  timeout=cfg.get("check_timeout", 120), resume=resume,
+                                  timeout=cfg.get("check_timeout", 300), resume=resume,
                                   retry_failed=getattr(args, "retry_failed", False),
                                   skills_root=paths.skills_dir(), runtime=runtime,
                                   on_event=progress if args.progress else None,

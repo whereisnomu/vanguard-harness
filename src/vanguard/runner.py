@@ -40,6 +40,8 @@ from .redact import redact, secrets_from_environ
 from .storage import save_json
 from .sessions import WorkPaused, checkpoint_path
 from .scorecard import build_scorecard
+from .stop_reasons import (ObservedFailure, append_best_effort, classify_check,
+                           classify_exception)
 
 
 RunLock = FileLock
@@ -113,7 +115,7 @@ def commit(directory, message):
 
 
 class Orchestrator:
-    def __init__(self, repo, plan, run_dir, worker, max_workers=1, timeout=120,
+    def __init__(self, repo, plan, run_dir, worker, max_workers=1, timeout=300,
                  resume=False, retry_failed=False, skills_root=None, runtime=None, on_event=None,
                  coordination_wait_seconds=0, coordination_poll_seconds=2,
                  coordination_lease_seconds=300, worker_routes=None, memory_settings=None, memory_path=None,
@@ -184,6 +186,20 @@ class Orchestrator:
                 out.write(json.dumps(value, ensure_ascii=False) + "\n")
         if self.on_event:
             self.on_event(name, fields)
+
+    def stop_record(self, *, scope, task_id=None, attempt=0, status, reason,
+                    next_action, error_type=None):
+        return append_best_effort(
+            self.root, self.state, scope=scope, task_id=task_id, attempt=attempt,
+            status=status, reason=reason, next_action=next_action, error_type=error_type,
+        )
+
+    def task_stop_record(self, task, status, error, next_action):
+        reason, error_type = classify_exception(error)
+        record = self.state["tasks"][task["id"]]
+        self.stop_record(scope="task", task_id=task["id"], attempt=record.get("attempt", 0),
+                         status=status, reason=reason, next_action=next_action,
+                         error_type=error_type)
 
     def persist(self):
         if self.deadline_budget is not None and "run_budget" in self.state:
@@ -970,7 +986,9 @@ class Orchestrator:
             self.evaluation.append(self.attempt_key(task["id"]), kind="gate", source="controller",
                                    phase="red", status="passed" if reproduced else "failed")
             if not reproduced:
-                raise ValueError("RED gate did not reproduce the expected failing behavior")
+                reason, error_type = classify_check(red)
+                raise ObservedFailure("RED gate did not reproduce the expected failing behavior",
+                                      reason, error_type)
         goal_context = {key: self.state["goal"][key]
                         for key in ("objective", "success_criteria", "status", "next_action", "source")}
         recall = self.memory.recall(str(self.repo), query=task["title"], limit=3)
@@ -1086,7 +1104,9 @@ class Orchestrator:
                 if repair_count >= repair_budget:
                     error = ("Task acceptance checks still fail after the bounded repair; inspect evidence"
                              if repair_count else "Task acceptance check failed; inspect evidence")
-                    raise ValueError(error)
+                    failed = checks[failures[0]]
+                    reason, error_type = classify_check(failed)
+                    raise ObservedFailure(error, reason, error_type)
                 feedback_task = {**task, "checks": task["checks"] + [item["argv"] for item in quality_checks]}
                 feedback = failed_check_feedback(feedback_task, checks)
                 repair_count += 1
@@ -1166,7 +1186,9 @@ class Orchestrator:
             )} for t in selected for index, argv in enumerate(t["checks"])]
             merge_evidence["checks"] = checks
             if any(c["code"] for c in checks):
-                raise IntegrationBlocked("acceptance_failed", "Merged task regressed acceptance checks")
+                failed = next(c for c in checks if c["code"])
+                reason, error_type = classify_check(failed)
+                raise ObservedFailure("Merged task regressed acceptance checks", reason, error_type)
             merge_evidence["quality"] = self.run_quality(
                 self.attempt_key(task["id"]), "integration", directory, self.state["base"], candidate,
                 links=[self.attempt_key(task["id"])],
@@ -1266,6 +1288,10 @@ class Orchestrator:
                                 deps = set(task.get("depends_on", []))
                                 if deps & failed:
                                     record.update(status="blocked", error="Dependency failed")
+                                    self.stop_record(scope="task", task_id=task["id"],
+                                                     attempt=record.get("attempt", 0),
+                                                     status="blocked", reason="unknown",
+                                                     next_action="inspect_dependencies")
                                     continue
                                 if len(active) >= self.max_workers or not deps <= merged:
                                     continue
@@ -1293,7 +1319,12 @@ class Orchestrator:
                                     if not blocked:
                                         break
                                     for t in blocked:
-                                        self.state["tasks"][t["id"]].update(status="blocked", error="Dependency failed")
+                                        blocked_record = self.state["tasks"][t["id"]]
+                                        blocked_record.update(status="blocked", error="Dependency failed")
+                                        self.stop_record(scope="task", task_id=t["id"],
+                                                         attempt=blocked_record.get("attempt", 0),
+                                                         status="blocked", reason="unknown",
+                                                         next_action="inspect_dependencies")
                                 break
                             if heartbeat_deadline is None:
                                 heartbeat_deadline = monotonic() + _WORKER_HEARTBEAT_INTERVAL
@@ -1330,6 +1361,7 @@ class Orchestrator:
                                     record["_learning_attempt"]["checks"] = checks
                                     record.update(status="paused", error=str(error))
                                     self._save_handoff(task, "worker-paused")
+                                    self.task_stop_record(task, "paused", error, "resume_task")
                                     self.transition_goal("paused", f"resume:{task['id']}", "task_paused")
                                     self.event("task_paused", task=task["id"], reason=str(error))
                                     self.persist()
@@ -1350,6 +1382,7 @@ class Orchestrator:
                                     self._save_handoff(task, "controller-check-failed")
                                     self.queue_episode(task["id"], "unknown" if isinstance(error, DispatchStopped)
                                                        else "rejected")
+                                    self.task_stop_record(task, "failed", error, "inspect_task")
                                     self.transition_goal("active", f"inspect:{task['id']}", "task_failed")
                                     self.event("task_failed", task=task["id"], error=str(error))
                                     self.persist()
@@ -1402,6 +1435,12 @@ class Orchestrator:
                             self.state["error"] = quality_error
                         elif not clean and not self.state.get("budget_stop"):
                             self.state["error"] = "Final checks modified the integration worktree"
+                        if self.state["status"] == "failed":
+                            failed = next((c for c in checks if c.get("code") != 0), None)
+                            reason, error_type = classify_check(failed) if failed else (
+                                "unexpected_failure", "check_failure")
+                            self.stop_record(scope="run", attempt=None, status="failed", reason=reason,
+                                             next_action="inspect_run", error_type=error_type)
                         self.transition_goal("paused" if self.state["status"] == "paused" else
                                              "completed" if self.state["status"] == "complete" else "failed",
                                              "resume-run" if self.state["status"] == "paused" else
@@ -1417,6 +1456,9 @@ class Orchestrator:
                     raise
                 except BaseException:
                     self.state["status"] = "interrupted"
+                    self.stop_record(scope="run", attempt=None, status="interrupted",
+                                     reason=("user_pause" if self.cancel.is_set() else "unknown"),
+                                     next_action="resume_run", error_type="keyboard_interrupt")
                     self.transition_goal("paused", "resume-run", "run_interrupted")
                     self.persist()
                     raise
