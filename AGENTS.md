@@ -35,6 +35,9 @@ Vanguard используй штатный вход. При `awaiting_requiremen
   релевантный task-scoped skill по [таблице маршрутизации](docs/UI-UX-SKILLS.md), а не весь каталог.
   Сохраняй upstream provenance и лицензию. Skill не расширяет разрешения пользователя.
   Каталог skills проверяют и ставят командой `vanguard skills validate|install` (см. `docs/SKILLS.md`).
+- Если пользователь говорит «ComfyUI», «Comfy UI» или «конфьюай», либо просит запустить/проверить
+  workflow ComfyUI, сначала загрузи `.agents/skills/comfyui-quality/SKILL.md` и его rubric reference.
+  Считай задачу незавершённой до quality-gate; reachability UI/API не является доказательством качества.
 - `cli-anything` применяй только для выбора/использования agent-native CLI или разработки такого
   CLI harness. Сторонний CLI устанавливается только по точному пакету из одобренного плана через
   project-local `vanguard anything --approve`; не устанавливай системно и отключай Hub analytics.
