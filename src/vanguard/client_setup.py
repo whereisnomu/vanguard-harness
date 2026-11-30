@@ -25,7 +25,7 @@ def connect_codex(root=ROOT, *, home=None, config_dir=None, executable=None,
         Path(os.environ.get("CODEX_HOME", user_home / ".codex")).expanduser().resolve()
     )
     config_path = codex_dir / "config.toml"
-    python = str(Path(python_executable or sys.executable).expanduser().resolve())
+    python = _mcp_python_executable(python_executable)
     expected = {"command": python, "args": ["-m", "vanguard.mcp_server"]}
     cfg = _read_toml(config_path)
     existing = cfg.get("mcp_servers", {}).get(MCP_NAME)
@@ -80,7 +80,7 @@ def connect_opencode(root=ROOT, *, home=None, python_executable=None):
     if not isinstance(document, dict):
         raise ValueError(f"OpenCode configuration root must be an object: {config_path}")
 
-    python = str(Path(python_executable or sys.executable).expanduser().resolve())
+    python = _mcp_python_executable(python_executable)
     server = {"type": "local", "command": [python, "-m", "vanguard.mcp_server"],
               "cwd": str(root), "protocol": "legacy", "codemode": False}
     mcp = document.setdefault("mcp", {})
@@ -141,6 +141,16 @@ def _codex_executable(root, executable):
     if resolved:
         return resolved
     raise FileNotFoundError("Codex CLI was not found; install it or set profiles.codex.executable in harness.toml.")
+
+
+def _mcp_python_executable(python_executable=None):
+    """Use pythonw for Windows MCP clients so stdio servers do not open a console."""
+    candidate = Path(python_executable or sys.executable).expanduser().resolve()
+    if os.name == "nt" and candidate.name.casefold() == "python.exe":
+        hidden = candidate.with_name("pythonw.exe")
+        if hidden.is_file():
+            return str(hidden)
+    return str(candidate)
 
 
 def _same_command(existing, expected):
