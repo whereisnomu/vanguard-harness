@@ -1,7 +1,7 @@
 {
   "task": "durable-stop-reasons",
   "base": "423234d4af79312b046035cb109afc5123de2c72",
-  "phase": "integrated_verified",
+  "phase": "release_verified",
   "timeout_evidence": "../vanguard-durable-run-heartbeat/evidence.md#controller-recovery-and-integration",
   "red": {
     "argv": ["C:\\Users\\admin\\Desktop\\projects\\vanguard-harness\\.venv\\Scripts\\python.exe", "-m", "pytest", "-q", "tests/test_durable_stop_reasons.py"],
@@ -21,5 +21,11 @@
     "continuation": "11 passed in 74.99s",
     "contracts_control_plane": "56 passed in 178.24s"
   },
-  "next": "Run release-wide pytest, Ruff, demo, then merge the verified integration head into release."
+  "release": {
+    "pytest": "310 passed, 3 skipped in 821.60s",
+    "ruff": "passed",
+    "diff_check": "passed",
+    "demo": "passed; fixture backend, complete"
+  },
+  "next": "Review release diff, commit, push, and verify PR checks."
 }
