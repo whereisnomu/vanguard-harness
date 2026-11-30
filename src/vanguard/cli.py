@@ -23,6 +23,7 @@ from .research import checkpoint as research_checkpoint
 from .research import init_knowledge_base, init_workspace, propose_kb, status as research_status
 from .research import validate_workspace as validate_research_workspace
 from .runner import Orchestrator, save_json
+from .skill_security import audit_skills
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -188,8 +189,11 @@ def doctor(cfg, root):
         hermes_home = root / hermes_home
     hermes_cli = {"reachable": False, "reason": "Hermes executable is not installed"}
     if hermes.exists():
-        # Version probing must not load the project provider/auth configuration or start inference.
-        result = run([str(hermes), "--version"], root, 5)
+        # Version probing must not start inference, but it must use the same isolated
+        # Hermes home as planner/worker calls. Without HERMES_HOME Hermes can hang on
+        # Windows while resolving the user's unrelated default profile.
+        result = run([str(hermes), "--version"], root, 5,
+                     env={"HERMES_HOME": str(hermes_home), "TERMINAL_CWD": str(root)})
         hermes_cli = {"reachable": result["code"] == 0, "code": result["code"],
                       "version": result["output"].strip()[-500:]}
     ouroboros = root / ".tools/ouroboros-env/Scripts/ooo.exe"
@@ -328,6 +332,18 @@ def parser():
     research_propose.add_argument("--kb-root")
     research_kb = research_sub.add_parser("kb-init", help="Initialize the separate shared knowledge-base Git repo")
     research_kb.add_argument("--path")
+    skills = sub.add_parser("skills", help="Audit installed agent skills before loading them")
+    skills_sub = skills.add_subparsers(dest="skills_command", required=True)
+    for command, help_text in (("audit", "Run a deterministic read-only skill security audit"),
+                               ("gate", "Require a clean security audit before installation or use")):
+        skills_command = skills_sub.add_parser(command, help=help_text)
+        skills_command.add_argument("--root", default=str(ROOT / ".agents" / "skills"))
+        skills_command.add_argument("--skill", action="append", dest="skills", default=None,
+                                    help="Audit one skill; repeat for multiple skills (default: all direct children)")
+        if command == "audit":
+            skills_command.add_argument("--strict", action="store_true",
+                                        help="Treat high-severity findings as blocking")
+        skills_command.add_argument("--format", choices=("json", "text"), default="json")
     anything = sub.add_parser("anything", help="Discover and use project-scoped CLI-Anything tools")
     anything.add_argument("--repo", default=".", help="Git project (defaults to the current directory)")
     anything.add_argument("--approve", action="store_true",
@@ -561,6 +577,24 @@ def main(argv=None):
                 result = {"knowledge_base": init_knowledge_base(kb_path)}
             else:
                 raise ValueError("Unknown research command")
+        elif command == "skills":
+            if args.skills_command not in ("audit", "gate"):
+                raise ValueError("Unknown skills command")
+            is_gate = args.skills_command == "gate"
+            report = audit_skills(args.root, args.skills, strict=True if is_gate else args.strict)
+            return_code = (2 if report.status != "pass" else 0) if is_gate else (
+                2 if report.status == "blocked" else 0)
+            if args.format == "text":
+                print(f"status: {report.status}")
+                for skill in report.skills:
+                    print(f"{skill.status:7} {skill.name} ({len(skill.findings)} findings)")
+                    for finding in skill.findings:
+                        print(f"  {finding.path}:{finding.line} {finding.severity} "
+                              f"{finding.category}: {finding.message}")
+                return return_code
+            result = report.as_dict()
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+            return return_code
         else:
             raise ValueError("Unknown command")
         print(json.dumps(result, ensure_ascii=False, indent=2))

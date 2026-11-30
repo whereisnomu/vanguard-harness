@@ -14,6 +14,9 @@ def test_research_init_creates_a_git_versioned_durable_workspace(tmp_path):
     assert (workspace / "charter.md").is_file()
     assert (workspace / "protocol.md").is_file()
     assert '"source_type"' in (workspace / "protocol.md").read_text(encoding="utf-8")
+    protocol = (workspace / "protocol.md").read_text(encoding="utf-8")
+    assert "parent query" in protocol
+    assert "bounded concurrency" in protocol
     assert (workspace / "state.json").is_file()
     assert (workspace / "events.jsonl").is_file()
     assert (workspace / "sources.jsonl").read_text(encoding="utf-8") == ""
@@ -76,6 +79,30 @@ def test_research_checkpoint_survives_a_new_cli_invocation(tmp_path, capsys):
     assert status["open_questions"] == ["Which sandbox works on Windows?"]
     events = [json.loads(line) for line in (workspace / "events.jsonl").read_text(encoding="utf-8").splitlines()]
     assert [event["event"] for event in events] == ["research_initialized", "checkpoint"]
+
+
+def test_research_checkpoints_preserve_cumulative_done_history(tmp_path, capsys):
+    repo = create_project(tmp_path / "project")
+    assert main(["research", "init", "--repo", str(repo), "--slug", "history",
+                 "--question", "How should research progress survive context rollover?"]) == 0
+    capsys.readouterr()
+    workspace = repo / "research" / "history"
+
+    assert main(["research", "checkpoint", "--workspace", str(workspace),
+                 "--done", "Scoped the question.", "--next-action", "Collect sources.",
+                 "--phase", "searching"]) == 0
+    capsys.readouterr()
+    assert main(["research", "checkpoint", "--workspace", str(workspace),
+                 "--done", "Validated the first source batch.", "--next-action", "Compare claims.",
+                 "--phase", "extracting"]) == 0
+    status = json.loads(capsys.readouterr().out)
+
+    assert status["done"] == ["Scoped the question.", "Validated the first source batch."]
+    events = [json.loads(line) for line in (workspace / "events.jsonl").read_text(encoding="utf-8").splitlines()]
+    assert [event["done"] for event in events[1:]] == [
+        ["Scoped the question."],
+        ["Scoped the question.", "Validated the first source batch."],
+    ]
 
 
 def test_research_validate_checks_claim_evidence_against_registered_sources(tmp_path, capsys):

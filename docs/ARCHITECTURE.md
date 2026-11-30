@@ -86,6 +86,9 @@ flowchart LR
   запускается tool-less в `safe-mode`, Hermes worker получает только `file,terminal`; provider и
   credentials изолированы от плана. Выбранные skills подмешиваются только текущей задаче.
   API-агент не имеет свободного shell-инструмента.
+- `skill_security.py`: read-only zero-dependency audit bundle до prompt/tool setup. Сканер не исполняет
+  skill, не следует symlink и не отправляет его текст наружу; критические high-confidence findings
+  блокируют preload, а отчёт остаётся review-сигналом, не OS sandbox и не доказательством безопасности.
 - `integrations/fast-browser`: только выбранная задача Codex получает отдельный stdio MCP через
   вызовные `-c` настройки CLI; auto-approval задаётся только конкретному `browser_batch` tool.
   `browser_batch` объединяет до 16 role/label/placeholder-действий,

@@ -14,6 +14,7 @@ from pathlib import Path
 from .contracts import owns, safe_relative
 from .dispatch_evidence import DispatchStopped
 from .process import python_executable, run
+from .skill_security import selected_skills_safe
 from .storage import save_json, write_bytes
 from .sessions import Session, digest
 
@@ -238,6 +239,7 @@ def edited_bytes(target, old, new):
 def skill_context(task, root):
     if not root:
         return ""
+    selected_skills_safe(task, root)
     result = []
     for name in task.get("skills", []):
         p = Path(root) / name / "SKILL.md"
@@ -283,6 +285,9 @@ def messages_for(task, directory, context):
         if "vanguard-research" not in skills:
             skills.append("vanguard-research")
         task = {**task, "skills": skills}
+    style = Path(context.get("skills_root")) / "clear-prose" / "SKILL.md" if context.get("skills_root") else None
+    if style and style.is_file() and "clear-prose" not in task.get("skills", []):
+        task = {**task, "skills": [*task.get("skills", []), "clear-prose"]}
     rules = []
     if (directory / "AGENTS.md").exists():
         rules.append(read_bounded(directory / "AGENTS.md", 16000))
@@ -727,7 +732,10 @@ class HermesClient:
         prompt = "\n\n".join(m.get("content", "") for m in messages)
         argv = [self.executable, "chat", "--query-file", "-", "--oneshot", "--source", "tool",
                 "--quiet", "--ignore-rules",
-                "--toolsets", "", "--format", "text", "--in", self.cwd,
+                # Hermes treats an empty --toolsets value as "use the defaults".  A
+                # comma-separated list with no names is its explicit zero-tool form;
+                # the planner must not start doing repository work before returning JSON.
+                "--toolsets", ",", "--format", "text", "--in", self.cwd,
                 "--max-turns", "1", "--cli"]
         if self.provider != "openai-codex":
             argv.extend(["--run-budget", str(self.timeout)])
@@ -740,6 +748,11 @@ class HermesClient:
         if result["code"]:
             raise RuntimeError(f"Hermes planner exited with code {result['code']}; inspect terminal output")
         content = result["output"].strip()
+        # Hermes writes its session trailer to stderr.  Vanguard captures stdout and
+        # stderr together, so remove that transport metadata before make_plan parses
+        # the model's JSON document.
+        if "\nsession_id:" in content:
+            content = content.split("\nsession_id:", 1)[0].rstrip()
         if not content:
             raise RuntimeError("Hermes planner returned an empty final message")
         return {"role": "assistant", "content": content}, {}

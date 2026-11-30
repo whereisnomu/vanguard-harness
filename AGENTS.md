@@ -24,6 +24,9 @@
 - Навыки Matt Pocock, UI-дизайна и продуктового UX установлены в `.agents/skills/`; выбери только
   релевантный task-scoped skill по [таблице маршрутизации](docs/UI-UX-SKILLS.md), а не весь каталог.
   Сохраняй upstream provenance и лицензию. Skill не расширяет разрешения пользователя.
+- Перед загрузкой выбранного skill запускай read-only `vanguard skills audit`; критический finding
+  блокирует prompt, а `--strict` превращает high findings в human-review gate. `clear-prose` меняет
+  только стиль пользовательского текста и не может менять полномочия, безопасность или критерии приёмки.
 - `cli-anything` применяй только для выбора/использования agent-native CLI или разработки такого
   CLI harness. Сторонний CLI устанавливается только по точному пакету из одобренного плана через
   project-local `vanguard anything --approve`; не устанавливай системно и отключай Hub analytics.
