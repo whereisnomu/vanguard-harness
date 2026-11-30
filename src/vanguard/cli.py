@@ -19,6 +19,7 @@ from .memory import Memory
 from .learning import project_learning_dir, refresh_project_learning, review_learning
 from .process import git, run
 from .profiles import authorize_codex, require_resume_profile, resolve_profile, saved_runtime, saved_selection
+from .quality import evaluate_quality_files, quality_exit_code
 from .research import checkpoint as research_checkpoint
 from .research import init_knowledge_base, init_workspace, propose_kb, status as research_status
 from .research import validate_workspace as validate_research_workspace
@@ -271,6 +272,9 @@ def parser():
         r.add_argument("--progress", action="store_true", help="Print task/tool/context progress to stderr")
     s = sub.add_parser("status")
     s.add_argument("run_dir")
+    quality = sub.add_parser("quality-evaluate", help="Evaluate a local artifact with a fail-closed rubric")
+    quality.add_argument("manifest", help="Local quality manifest JSON")
+    quality.add_argument("evaluator_json", help="Local evaluator response JSON")
     evidence = sub.add_parser("evidence", help="Show metadata-only evaluation evidence for a run")
     evidence.add_argument("run_dir")
     evidence.add_argument("--task")
@@ -490,6 +494,10 @@ def main(argv=None):
                 result = {"status": coordination.get("status", "unknown"), "coordination": coordination}
             else:
                 raise FileNotFoundError(f"Vanguard run not found: {run_path}")
+        elif command == "quality-evaluate":
+            result = evaluate_quality_files(args.manifest, args.evaluator_json)
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+            return quality_exit_code(result["decision"])
         elif command == "evidence":
             result = evidence_summary(args.run_dir, args.task, args.attempt)
         elif command == "evidence-replay":
