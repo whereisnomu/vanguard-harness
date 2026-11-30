@@ -188,8 +188,11 @@ def doctor(cfg, root):
         hermes_home = root / hermes_home
     hermes_cli = {"reachable": False, "reason": "Hermes executable is not installed"}
     if hermes.exists():
-        # Version probing must not load the project provider/auth configuration or start inference.
-        result = run([str(hermes), "--version"], root, 5)
+        # Version probing must not start inference, but it must use the same isolated
+        # Hermes home as planner/worker calls. Without HERMES_HOME Hermes can hang on
+        # Windows while resolving the user's unrelated default profile.
+        result = run([str(hermes), "--version"], root, 5,
+                     env={"HERMES_HOME": str(hermes_home), "TERMINAL_CWD": str(root)})
         hermes_cli = {"reachable": result["code"] == 0, "code": result["code"],
                       "version": result["output"].strip()[-500:]}
     ouroboros = root / ".tools/ouroboros-env/Scripts/ooo.exe"

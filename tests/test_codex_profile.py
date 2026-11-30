@@ -45,7 +45,7 @@ def test_hermes_planner_uses_configured_read_only_cli(tmp_path, monkeypatch):
             return {"code": 0, "output": json.dumps({"provider": "openai-codex",
                     "default": "gpt-6.2-sol", "context_length": 500000}), "seconds": 0}
         seen.update(argv=argv, cwd=cwd, timeout=timeout, env=env, prompt=input_text)
-        return {"code": 0, "output": '{"version": 1}', "seconds": 1.0}
+        return {"code": 0, "output": '{"version": 1}\n\nsession_id: local-test', "seconds": 1.0}
 
     monkeypatch.setattr(agents, "run", fake_run)
     executable = tmp_path / "hermes.exe"
@@ -63,7 +63,7 @@ def test_hermes_planner_uses_configured_read_only_cli(tmp_path, monkeypatch):
     assert "--ignore-user-config" not in seen["argv"]
     assert "--ignore-rules" in seen["argv"]
     assert "--toolsets" in seen["argv"]
-    assert seen["argv"][seen["argv"].index("--toolsets") + 1] == ""
+    assert seen["argv"][seen["argv"].index("--toolsets") + 1] == ","
     assert seen["argv"][seen["argv"].index("--provider") + 1] == "openai-codex"
     assert "--run-budget" not in seen["argv"]
     assert Path(seen["cwd"]) == tmp_path
@@ -144,6 +144,8 @@ def test_doctor_reports_hermes_provider_without_probing_auth(tmp_path, monkeypat
     assert result["hermes"]["preflight"]["ready"] is True
     assert result["hermes"]["auth"].startswith("not probed")
     assert calls[0][0][-1] == "--version"
+    assert Path(calls[0][1]["HERMES_HOME"]) == tmp_path / ".hermes"
+    assert Path(calls[0][1]["TERMINAL_CWD"]) == tmp_path
 
 
 def test_codex_worker_registers_browser_only_for_opted_in_task(tmp_path, monkeypatch):

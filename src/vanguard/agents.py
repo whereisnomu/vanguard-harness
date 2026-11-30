@@ -727,7 +727,10 @@ class HermesClient:
         prompt = "\n\n".join(m.get("content", "") for m in messages)
         argv = [self.executable, "chat", "--query-file", "-", "--oneshot", "--source", "tool",
                 "--quiet", "--ignore-rules",
-                "--toolsets", "", "--format", "text", "--in", self.cwd,
+                # Hermes treats an empty --toolsets value as "use the defaults".  A
+                # comma-separated list with no names is its explicit zero-tool form;
+                # the planner must not start doing repository work before returning JSON.
+                "--toolsets", ",", "--format", "text", "--in", self.cwd,
                 "--max-turns", "1", "--cli"]
         if self.provider != "openai-codex":
             argv.extend(["--run-budget", str(self.timeout)])
@@ -740,6 +743,11 @@ class HermesClient:
         if result["code"]:
             raise RuntimeError(f"Hermes planner exited with code {result['code']}; inspect terminal output")
         content = result["output"].strip()
+        # Hermes writes its session trailer to stderr.  Vanguard captures stdout and
+        # stderr together, so remove that transport metadata before make_plan parses
+        # the model's JSON document.
+        if "\nsession_id:" in content:
+            content = content.split("\nsession_id:", 1)[0].rstrip()
         if not content:
             raise RuntimeError("Hermes planner returned an empty final message")
         return {"role": "assistant", "content": content}, {}
