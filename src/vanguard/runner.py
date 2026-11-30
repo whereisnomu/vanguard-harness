@@ -13,6 +13,7 @@ from contextlib import contextmanager
 from copy import deepcopy
 from datetime import datetime, timezone
 from pathlib import Path
+from time import monotonic
 
 from .agents import (SPECIALIZED_TOOLS, CodexWorker, HermesWorker, LocalWorker,
                      continuation_kind, validate_task_route)
@@ -42,6 +43,7 @@ from .scorecard import build_scorecard
 
 
 RunLock = FileLock
+_WORKER_HEARTBEAT_INTERVAL = 5
 
 
 class RunDeadlineExpired(RuntimeError):
@@ -666,6 +668,50 @@ class Orchestrator:
     def attempt_key(self, task_id):
         return task_id, self.state["tasks"][task_id]["attempt"]
 
+    def _heartbeat_path(self, key):
+        task_id, attempt = key
+        return self.root / "worker-heartbeats" / f"{task_id}-{attempt}.json"
+
+    def _previous_heartbeat_sequence(self, key):
+        # A resumed attempt reuses the display counter only, never the phase or freshness.
+        path = self._heartbeat_path(key)
+        try:
+            if path.parent.resolve() == path.parent and not path.is_symlink():
+                snapshot = json.loads(path.read_text(encoding="utf-8"))
+                if (isinstance(snapshot, dict) and snapshot.get("run_id") == self.state["run_id"]
+                        and (snapshot.get("task_id"), snapshot.get("attempt")) == key
+                        and type(snapshot.get("sequence")) is int and snapshot["sequence"] > 0):
+                    return snapshot["sequence"]
+        except (OSError, ValueError, RuntimeError):
+            pass
+        return 0
+
+    def _publish_worker_heartbeat(self, key, phase, sequence):
+        path = self._heartbeat_path(key)
+        task_id, attempt = key
+        try:
+            if path.parent.resolve() != path.parent:
+                return sequence
+            save_json(path, {"run_id": self.state["run_id"], "task_id": task_id, "attempt": attempt,
+                             "phase": phase, "sequence": sequence + 1,
+                             "observed_at_utc": datetime.now(timezone.utc).isoformat()})
+        except (OSError, ValueError, RuntimeError):
+            return sequence  # Diagnostics must not affect the outcome or claim a fresh observation.
+        return sequence + 1
+
+    def _tick_worker_heartbeats(self, active, sequences, deadline):
+        now = monotonic()
+        if now < deadline or any(future.done() for future in active):
+            return deadline  # Collect completions before any further waiting snapshots.
+        for future, task in active.items():
+            if not future.done():
+                sequences[future] = self._publish_worker_heartbeat(
+                    self.attempt_key(task["id"]), "waiting_worker", sequences[future],
+                )
+        # Coalesce missed ticks without shifting the monotonic cadence.
+        elapsed_ticks = (now - deadline) // _WORKER_HEARTBEAT_INTERVAL
+        return deadline + (elapsed_ticks + 1) * _WORKER_HEARTBEAT_INTERVAL
+
     def start_evaluation(self, task, record, *, resumed=False):
         selection = self.worker_selection(task)
         self.evaluation.start((task["id"], record["attempt"]), selection, record["base_head"],
@@ -1198,6 +1244,8 @@ class Orchestrator:
                     self.transition_goal("active", self.next_goal_action(), "run_resumed")
                 self.persist()
                 active = {}
+                heartbeat_sequences = {}
+                heartbeat_deadline = None
                 try:
                     with self._worker_pool(active) as pool:
                         while True:
@@ -1228,7 +1276,11 @@ class Orchestrator:
                                 self._check_deadline()
                                 directory = self.prepare(task)
                                 self._check_deadline()
-                                active[pool.submit(self.perform, task, directory)] = task
+                                key = self.attempt_key(task["id"])
+                                sequence = self._previous_heartbeat_sequence(key) if record.get("continued", False) else 0
+                                future = pool.submit(self.perform, task, directory)
+                                active[future] = task
+                                heartbeat_sequences[future] = sequence
                             self.persist()
                             if not active:
                                 # Plans need not be stored in topological order. Propagate all failures.
@@ -1243,13 +1295,29 @@ class Orchestrator:
                                     for t in blocked:
                                         self.state["tasks"][t["id"]].update(status="blocked", error="Dependency failed")
                                 break
-                            try:
-                                timeout = max(0, self.deadline - time.monotonic()) if self.deadline is not None else None
-                                complete, _ = wait(active, timeout=timeout, return_when=FIRST_COMPLETED)
+                            if heartbeat_deadline is None:
+                                heartbeat_deadline = monotonic() + _WORKER_HEARTBEAT_INTERVAL
+                            while True:
+                                try:
+                                    remaining = max(0, heartbeat_deadline - monotonic())
+                                    if self.deadline is not None:
+                                        remaining = min(remaining, max(0, self.deadline - time.monotonic()))
+                                    complete, _ = wait(active, timeout=remaining,
+                                                       return_when=FIRST_COMPLETED)
+                                except KeyboardInterrupt:
+                                    self.cancel.set()
+                                    raise
                                 self._check_deadline()
-                            except KeyboardInterrupt:
-                                self.cancel.set()
-                                raise
+                                complete.update(future for future in active if future.done())
+                                if complete:
+                                    break
+                                heartbeat_deadline = self._tick_worker_heartbeats(
+                                    active, heartbeat_sequences, heartbeat_deadline,
+                                )
+                            for future in complete:
+                                self._publish_worker_heartbeat(self.attempt_key(active[future]["id"]),
+                                                               "future_completed",
+                                                               heartbeat_sequences.pop(future))
                             for future in complete:
                                 task = active.pop(future)
                                 try:
@@ -1286,6 +1354,12 @@ class Orchestrator:
                                     self.event("task_failed", task=task["id"], error=str(error))
                                     self.persist()
                                 self.flush_episodes()
+                            if not active:
+                                heartbeat_deadline = None
+                            else:
+                                heartbeat_deadline = self._tick_worker_heartbeats(
+                                    active, heartbeat_sequences, heartbeat_deadline,
+                                )
                     if self.state.get("budget_stop"):
                         self.state["status"] = "paused"
                         self.transition_goal("paused", "resume-run", "budget_stopped")
