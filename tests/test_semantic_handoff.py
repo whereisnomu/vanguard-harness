@@ -1,5 +1,7 @@
 import json
 
+import pytest
+
 from vanguard import handoffs
 from vanguard.agents import HermesWorker, LocalWorker, continuation_kind
 
@@ -42,3 +44,20 @@ def test_adapter_continuation_kind_does_not_call_fresh_cli_a_native_resume():
     assert continuation_kind(opaque_cli) == "fresh_invocation"
     opaque_cli.supports_native_session_resume = True
     assert continuation_kind(opaque_cli, native_session_id="session-1") == "native_session"
+
+
+@pytest.mark.parametrize("extra", [
+    {"transcript": "untrusted canary"},
+    {"criteria": [{"id": "persistence", "status": ["pass"]}]},
+    {"attempt": 0},
+    {"continuation_kind": "invented-session"},
+    {"spec_sha256": "invalid"},
+])
+def test_saved_handoff_fields_are_validated_before_use(extra):
+    handoff = handoffs.create(
+        spec="current", task_id="task-one", attempt=1, criteria=[],
+        verified_revision=None, changed_artifacts=[], blockers=[], next_action="inspect",
+        capabilities=[], continuation_kind="fresh_invocation",
+    )
+    with pytest.raises(ValueError):
+        handoffs.validate({**handoff, **extra}, current_spec="current", current_revision=None)

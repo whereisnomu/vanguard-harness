@@ -10,6 +10,10 @@ _DIGEST = re.compile(r"[a-f0-9]{40,64}\Z")
 _ID = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,159}\Z")
 _KINDS = {"native_session", "fresh_invocation", "local_checkpoint"}
 _STATUSES = {"pass", "fail", "unknown", "blocked", "pending"}
+_INPUT_FIELDS = {
+    "task_id", "attempt", "criteria", "verified_revision", "changed_artifacts",
+    "blockers", "next_action", "capabilities", "continuation_kind",
+}
 
 
 def _safe_id(value, label):
@@ -36,14 +40,14 @@ def create(*, spec, task_id, attempt, criteria, verified_revision,
     _safe_id(task_id, "task id")
     if type(attempt) is not int or attempt < 1:
         raise ValueError("Attempt must be positive")
-    if continuation_kind not in _KINDS:
+    if not isinstance(continuation_kind, str) or continuation_kind not in _KINDS:
         raise ValueError("Invalid continuation kind")
     if not isinstance(criteria, list) or len(criteria) > 256:
         raise ValueError("Invalid criteria")
     safe_criteria = []
     for item in criteria:
         if (not isinstance(item, dict) or set(item) != {"id", "status"}
-                or item["status"] not in _STATUSES):
+                or not isinstance(item["status"], str) or item["status"] not in _STATUSES):
             raise ValueError("Invalid criterion status")
         safe_criteria.append({"id": _safe_id(item["id"], "criterion id"), "status": item["status"]})
     collections = (changed_artifacts, blockers, capabilities)
@@ -72,23 +76,23 @@ def create(*, spec, task_id, attempt, criteria, verified_revision,
 
 def validate(handoff, *, current_spec, current_revision):
     """Check provenance; stale context becomes a blocker and cannot replace current truth."""
-    if not isinstance(handoff, dict) or handoff.get("version") != 1:
+    if (not isinstance(handoff, dict) or type(handoff.get("version")) is not int
+            or handoff["version"] != 1):
         raise ValueError("Unsupported handoff")
+    if set(handoff) != _INPUT_FIELDS | {"version", "spec_sha256"}:
+        raise ValueError("Invalid handoff fields")
+    saved_spec_hash = handoff["spec_sha256"]
+    if not isinstance(saved_spec_hash, str) or not re.fullmatch(r"[a-f0-9]{64}", saved_spec_hash):
+        raise ValueError("Invalid handoff specification digest")
     encoded = json.dumps(handoff, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     if len(encoded) > MAX_BYTES:
         raise ValueError("Handoff exceeds 16 KiB")
-    if not isinstance(current_spec, str):
-        raise ValueError("Current specification is required")
     current_revision = _revision(current_revision)
-    current_spec_hash = hashlib.sha256(current_spec.encode("utf-8")).hexdigest()
-    spec_stale = handoff.get("spec_sha256") != current_spec_hash
-    revision_stale = handoff.get("verified_revision") != current_revision
-    stale = spec_stale or revision_stale
-    result = dict(handoff)
-    result["stale"] = stale
-    blockers = handoff.get("blockers", [])
-    if not isinstance(blockers, list):
-        raise ValueError("Invalid handoff blockers")
+    result = create(spec=current_spec, **{key: handoff[key] for key in _INPUT_FIELDS})
+    spec_stale = saved_spec_hash != result["spec_sha256"]
+    revision_stale = result["verified_revision"] != current_revision
+    result["spec_sha256"] = saved_spec_hash
+    result["stale"] = spec_stale or revision_stale
     added = (["stale-spec"] if spec_stale else []) + (["stale-revision"] if revision_stale else [])
-    result["blockers"] = list(dict.fromkeys([*blockers, *added]))
+    result["blockers"] = list(dict.fromkeys([*result["blockers"], *added]))
     return result
