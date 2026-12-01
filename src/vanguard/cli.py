@@ -17,6 +17,7 @@ from . import __version__, approvals, paths, requirements_intake
 from .agents import (ChatClient, CodexClient, CodexWorker, HermesClient, HermesWorker, LocalWorker,
                      hermes_config_preflight, make_plan, read_bounded)
 from .contracts import load
+from .capabilities import capability_report
 from .evaluation_replay import SAFE_CHECKS, replay as replay_evidence, summary as evidence_summary
 from .gate import evaluate as evaluate_gate
 from .local_run_quality import evaluate_quality_files, quality_exit_code
@@ -670,9 +671,13 @@ def parser():
     intake.add_argument("--kind", choices=("task", "research"), default="task")
     intake.add_argument("--answers-file", help="UTF-8 JSON object keyed by question ID")
     plan = sub.add_parser("plan", help="Draft and validate a JSON plan; does not execute it")
-    plan.add_argument("--request-file", required=True)
+    plan.add_argument("--request-file")
     plan.add_argument("--repo", required=True)
-    plan.add_argument("--out", required=True)
+    plan.add_argument("--out")
+    plan.add_argument("--mode", choices=("write", "audit"), default="write")
+    capabilities = sub.add_parser("capabilities", help="Report safe capability knowledge for a selected route")
+    capabilities.add_argument("--profile", required=True)
+    capabilities.add_argument("--json", action="store_true")
     for name in ("run", "resume"):
         r = sub.add_parser(name, help="Execute an explicit plan" if name == "run" else "Resume a saved run")
         if name == "run":
@@ -1269,13 +1274,21 @@ def main(argv=None):
                 result = client_for(selected, cfg).models()
             else:
                 raise ValueError("Model listing requires an OpenAI-compatible API or FCC profile")
+        elif command == "capabilities":
+            result = capability_report(profile(args, cfg))
         elif command == "plan":
-            if Path(args.out).exists():
-                raise ValueError("Output plan already exists; choose a new path")
-            options = {key: getattr(args, key) for key in ("profile", "model", "base_url", "key_env")}
-            options["out"] = str(Path(args.out).resolve())
-            return _intake_exit(_start_intake("plan", read_bounded(args.request_file), args.repo,
-                                              options, cfg, root, config_path))
+            if args.mode == "audit":
+                from .audit_snapshot import create_snapshot
+                result = create_snapshot(args.repo)
+            else:
+                if not args.request_file or not args.out:
+                    raise ValueError("Write planning requires --request-file and --out")
+                if Path(args.out).exists():
+                    raise ValueError("Output plan already exists; choose a new path")
+                options = {key: getattr(args, key) for key in ("profile", "model", "base_url", "key_env")}
+                options["out"] = str(Path(args.out).resolve())
+                return _intake_exit(_start_intake("plan", read_bounded(args.request_file), args.repo,
+                                                  options, cfg, root, config_path))
         elif command in ("run", "resume"):
             from .launcher import codex_account_status
 
@@ -1300,6 +1313,8 @@ def main(argv=None):
                 if args.answers_file is not None:
                     raise ValueError("--answers-file requires a pending requirements job")
             plan = load(run_dir / "plan.json" if resume else args.plan)
+            if plan.get("execution_allowed") is False:
+                raise ValueError("Audit snapshots are read-only and cannot be executed")
             repo = json.loads((run_dir / "state.json").read_text(encoding="utf-8"))["repo"] if resume else args.repo
             if getattr(args, "dry_run", False):
                 print(json.dumps(dry_run_plan(plan, repo, run_dir, cfg, resume=resume),

@@ -19,6 +19,7 @@ from .cli import planner_for, usage_report as build_usage_report
 from .client_identity import mcp_client_identity
 from .contracts import PLAN_SCHEMA
 from .coordination import ProjectCoordinator
+from .capabilities import capability_report
 from .launcher import codex_account_status, prepare_request
 from .process import git, process_identity
 from .profiles import authorize_codex, require_resume_profile, resolve_profile, saved_runtime
@@ -154,8 +155,15 @@ class VanguardMCPService:
         return handoff_preview(client, session_id, repo, target_task, harness_root=self.root)
 
     def prepare_task(self, repo_path, request, profile=None, client_identity=None, intake_id=None, answers=None,
-                     client_model=None):
+                     client_model=None, mode="write"):
         repo = _git_root(repo_path)
+        if mode == "audit":
+            from .audit_snapshot import create_snapshot
+            selected_name, selected = resolve_profile(self.cfg, profile)
+            return {"status": "audit", "repo": str(repo), "profile": selected_name,
+                    **create_snapshot(repo), "capabilities": capability_report(selected)}
+        if mode != "write":
+            raise ValueError("Preparation mode must be write or audit")
         if not isinstance(request, str) or not request.strip() or len(request) > 12_000:
             raise ValueError("request must contain 1..12000 characters")
         jobs = self.root / ".vanguard/jobs"
@@ -267,6 +275,10 @@ class VanguardMCPService:
         self.check_client_route(task_id, identity, profile, resume=True)
         return self.resume_task(task_id, retry_failed, approved, profile)
 
+    def capabilities(self, profile):
+        _, selected = resolve_profile(self.cfg, profile)
+        return capability_report(selected)
+
     def run_task(self, task_id, approved=False):
         job = job_directory(self.root, task_id)
         plan_path = job / "plan.json"
@@ -276,6 +288,8 @@ class VanguardMCPService:
         if hashlib.sha256(plan_bytes).hexdigest() != lifecycle.get("plan_sha256"):
             raise ValueError("Saved plan changed after review. Prepare a fresh task.")
         plan = json.loads(plan_bytes.decode("utf-8-sig"))
+        if plan.get("execution_allowed") is False:
+            raise ValueError("Audit snapshots are read-only and cannot be executed")
         if self.cfg.get("data_policy") is not None:
             from .data_policy import configured_routes, enforce_policy
 
@@ -640,10 +654,10 @@ def create_server(service=None):
     @server.tool(annotations=WRITES)
     async def vanguard_prepare_task(ctx: Context, repo_path: str, request: str, profile: str | None = None,
                                     intake_id: str | None = None, answers: dict[str, str] | None = None,
-                                    client_model: str | None = None) -> str:
+                                    client_model: str | None = None, mode: str = "write") -> str:
         """Ask open requirements before planning. Repeat original arguments with intake_id and answers by gap ID."""
         return await _async_json_result(service.prepare_task, repo_path, request, profile, mcp_client_identity(ctx),
-                                        intake_id, answers, client_model)
+                                        intake_id, answers, client_model, mode)
 
     @server.tool(annotations=READ_ONLY)
     async def vanguard_verify_citations(repo_path: str, revision: str, citations: list[dict],
@@ -724,6 +738,11 @@ def create_server(service=None):
     async def vanguard_research_validate(repo_path: str, slug: str) -> str:
         """Validate source and claim provenance in one project-local research workspace."""
         return await _async_json_result(service.research_validate, repo_path, slug)
+
+    @server.tool(name="vanguard_capabilities", annotations=READ_ONLY)
+    async def vanguard_capabilities(profile: str) -> str:
+        """Report safe capability knowledge for an already selected worker route."""
+        return await _async_json_result(service.capabilities, profile)
 
     return server
 
