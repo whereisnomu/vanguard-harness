@@ -18,6 +18,7 @@ from . import __version__, approvals, gate, paths, requirements_intake as intake
 from .cli import planner_for, usage_report as build_usage_report
 from .client_identity import mcp_client_identity
 from .contracts import PLAN_SCHEMA
+from .cli import outcome_summary, scorecard_summary
 from .coordination import ProjectCoordinator
 from .capabilities import capability_report
 from .launcher import codex_account_status, prepare_request
@@ -339,7 +340,28 @@ class VanguardMCPService:
                 "tasks": {key: value.get("status", "unknown")
                           for key, value in state.get("tasks", {}).items()},
                 "integration_path": state.get("integration_path"), "coordination": coordination,
+                "outcomes": {"run_id": task_id, "tool": "vanguard_outcomes"},
+                "scorecard": {"run_id": task_id, "tool": "vanguard_scorecard"},
                 "plan_path": str((job / "plan.json").resolve())}
+
+    def outcome_report(self, repo_path, run_id):
+        return self._run_summary(repo_path, run_id, outcome_summary)
+
+    def scorecard_report(self, repo_path, run_id):
+        return self._run_summary(repo_path, run_id, scorecard_summary)
+
+    def _run_summary(self, repo_path, run_id, summarize):
+        repo = _git_root(repo_path)
+        if not isinstance(run_id, str) or not JOB_ID_RE.fullmatch(run_id):
+            raise ValueError("Invalid run ID")
+        run_dir = (self.root / ".vanguard" / "runs" / run_id).resolve()
+        runs_root = (self.root / ".vanguard" / "runs").resolve()
+        if not run_dir.is_relative_to(runs_root) or not (run_dir / "state.json").is_file():
+            raise FileNotFoundError(f"Vanguard run not found: {run_id}")
+        state = _read_json(run_dir / "state.json")
+        if Path(state.get("repo", "")).resolve() != repo:
+            raise ValueError("Vanguard run belongs to another Git project")
+        return summarize(run_dir)
 
     def usage_report(self, repo_path, task_id):
         repo, run_dir = self.project_run(repo_path, task_id)
@@ -715,6 +737,16 @@ def create_server(service=None):
     async def vanguard_usage_report(repo_path: str, task_id: str) -> str:
         """Read saved usage counters for one project run; Codex counters are not a subscription meter."""
         return await _async_json_result(service.usage_report, repo_path, task_id)
+
+    @server.tool(annotations=READ_ONLY)
+    async def vanguard_outcomes(repo_path: str, run_id: str) -> str:
+        """Show controller-verified outcomes for one run in the selected Git project."""
+        return await _async_json_result(service.outcome_report, repo_path, run_id)
+
+    @server.tool(annotations=READ_ONLY)
+    async def vanguard_scorecard(repo_path: str, run_id: str) -> str:
+        """Show outcome, attempt, latency and nullable usage summary for one project run."""
+        return await _async_json_result(service.scorecard_report, repo_path, run_id)
 
     @server.tool(annotations=WRITES)
     async def vanguard_resume_task(ctx: Context, task_id: str, retry_failed: bool = False, approved: bool = False,

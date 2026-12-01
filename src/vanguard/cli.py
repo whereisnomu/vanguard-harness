@@ -21,6 +21,7 @@ from .capabilities import capability_report
 from .evaluation_replay import SAFE_CHECKS, replay as replay_evidence, summary as evidence_summary
 from .gate import evaluate as evaluate_gate
 from .local_run_quality import evaluate_quality_files, quality_exit_code
+from .evaluation import Evaluation
 from .memory import Memory
 from .opencode_adapter import OpenCodeClient, OpenCodeWorker
 from .learning import project_learning_dir, refresh_project_learning, review_learning
@@ -393,6 +394,96 @@ def _claude_usage_totals(calls):
     return totals
 
 
+def outcome_summary(directory):
+    """Return current outcomes only when controller events and artifacts still verify."""
+    from .artifacts import ArtifactCollector
+    from .outcomes import OutcomeStore
+
+    root = Path(directory).expanduser().resolve()
+    state = json.loads((root / "state.json").read_text(encoding="utf-8"))
+    run_id = state.get("run_id")
+    result = {"version": 1, "run_id": run_id, "tasks": {}}
+    tasks = state.get("tasks", {})
+    plan_path = root / "plan.json"
+    plan = json.loads(plan_path.read_text(encoding="utf-8")) if plan_path.is_file() else {}
+    definitions = {task.get("id"): task for task in plan.get("tasks", [])}
+    collector = ArtifactCollector(root)
+    for task_id, record in tasks.items():
+        attempt = record.get("attempt")
+        row = {"status": "unknown", "execution_status": record.get("status", "unknown"),
+               "attempt": attempt, "criteria": [], "uncertainty": "No trusted current-attempt outcome records"}
+        result["tasks"][task_id] = row
+        if type(attempt) is not int or attempt < 1:
+            row["uncertainty"] = "Task has no valid current attempt"
+            continue
+        try:
+            _, manifest = Evaluation(root, run_id).read(task_id, attempt)
+            outcome_doc = OutcomeStore(root, run_id).read(task_id, attempt)
+            candidates = [event.get("revision") for event in manifest["events"]
+                          if event.get("kind") == "candidate" and event.get("phase") == "commit"
+                          and event.get("source") == "controller" and event.get("revision")]
+            accepted = []
+            for item in outcome_doc["outcomes"]:
+                verdict = item.get("verdict")
+                trusted = (item.get("observer") == "controller" and verdict in {"pass", "fail", "blocked"}
+                           and item.get("revision") in candidates and item.get("artifacts"))
+                if trusted:
+                    for pointer in item["artifacts"]:
+                        stored = dict(pointer)
+                        artifact_revision = stored.pop("revision", None)
+                        if artifact_revision != item["revision"]:
+                            trusted = False
+                            break
+                        collector.validate(stored)
+                entry_status = verdict if trusted else "unknown"
+                row["criteria"].append({"criterion_id": item.get("criterion_id"), "status": entry_status,
+                                        "revision": item.get("revision") if trusted else None,
+                                        "artifact_paths": [p.get("path") for p in item.get("artifacts", [])]
+                                        if trusted else []})
+                if trusted:
+                    accepted.append(entry_status)
+            required = {o["id"] for o in definitions.get(task_id, {}).get("outcomes", [])
+                        if o.get("required") is True}
+            by_id = {entry.get("criterion_id"): entry["status"] for entry in row["criteria"]}
+            if required and all(by_id.get(criterion) == "pass" for criterion in required):
+                row["status"] = "pass"
+                row["uncertainty"] = None
+            elif any(by_id.get(criterion) == "fail" for criterion in required):
+                row["status"] = "fail"
+                row["uncertainty"] = None
+            elif any(by_id.get(criterion) == "blocked" for criterion in required):
+                row["status"] = "blocked"
+                row["uncertainty"] = None
+            elif not required and accepted:
+                row["status"] = "unknown"
+                row["uncertainty"] = "No required criteria are defined for this task"
+        except (OSError, ValueError, TypeError, KeyError, json.JSONDecodeError):
+            row["uncertainty"] = "Current evidence is missing, stale, or invalid"
+    return result
+
+
+def scorecard_summary(directory):
+    from .scorecard import build_scorecard
+
+    root = Path(directory).expanduser().resolve()
+    state = json.loads((root / "state.json").read_text(encoding="utf-8"))
+    evaluation = Evaluation(root, state.get("run_id"))
+    events = {}
+    for task_id, record in state.get("tasks", {}).items():
+        count = record.get("attempt")
+        if type(count) is not int or not 1 <= count <= 100:
+            continue
+        events[task_id] = []
+        for attempt in range(1, count + 1):
+            try:
+                _, document = evaluation.read(task_id, attempt)
+                events[task_id].append(document["events"])
+            except (OSError, ValueError, TypeError, KeyError, json.JSONDecodeError):
+                events[task_id].append([])
+    return {"version": 1, **build_scorecard(state, events, usage={"coverage": "unknown"}),
+            "uncertainty": "Usage and cost are unknown unless independently recorded"}
+
+
 def _codex_token_totals(turns):
     totals = {}
     for key in ("input_tokens", "cached_input_tokens", "output_tokens", "reasoning_output_tokens"):
@@ -755,6 +846,11 @@ def parser():
     evidence.add_argument("run_dir")
     evidence.add_argument("--task")
     evidence.add_argument("--attempt", type=int)
+    for name in ("outcomes", "scorecard"):
+        summary = sub.add_parser(name, help="Show verified run outcomes" if name == "outcomes"
+                                 else "Show run outcome, latency and usage scorecard")
+        summary.add_argument("run_dir")
+        summary.add_argument("--json", action="store_true", help="Emit safe structured JSON")
     replay = sub.add_parser("evidence-replay", help="Run one safe, read-only diagnostic check")
     replay.add_argument("run_dir")
     replay.add_argument("check", choices=SAFE_CHECKS)
@@ -1461,6 +1557,10 @@ def main(argv=None):
                 usage = attempts.get((manifest["task_id"], manifest["attempt"]))
                 if usage is not None:
                     manifest["claude_sdk_usage"] = _claude_usage_totals([usage])
+        elif command == "outcomes":
+            result = outcome_summary(args.run_dir)
+        elif command == "scorecard":
+            result = scorecard_summary(args.run_dir)
         elif command == "evidence-replay":
             result = replay_evidence(args.run_dir, args.check)
         elif command == "usage":
