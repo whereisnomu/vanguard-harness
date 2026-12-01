@@ -46,9 +46,14 @@ def execute_request(repo, request, jobs_dir, planner, model, approve, config_fil
 
 
 def prepare_request(repo, request, jobs_dir, planner, backend=DEFAULT_PROFILE, model=None, *,
-                    requirements=None, job_dir=None, worker_backend=None, skills_root=None):
+                    requirements=None, job_dir=None, worker_backend=None, skills_root=None, mode="write")
     """Create durable intake, design and task artifacts without starting workers."""
     repo = Path(repo).resolve()
+    if mode == "audit":
+        from .audit_snapshot import create_snapshot
+        return create_snapshot(repo)
+    if mode != "write":
+        raise ValueError("Preparation mode must be write or audit")
     if not request.strip():
         raise ValueError("Describe the desired result first")
     from .requirements_formalizer import require_ready
