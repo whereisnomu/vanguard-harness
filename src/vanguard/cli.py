@@ -1438,6 +1438,12 @@ def main(argv=None):
                         return _intake_exit(_finish_intake(run_dir, pending, decision, cfg, root, config_path))
                 if args.answers_file is not None:
                     raise ValueError("--answers-file requires a pending requirements job")
+                from .reconciliation import resume_blocker
+
+                blocker = resume_blocker(run_dir)
+                if blocker is not None:
+                    print(json.dumps({"status": "blocked", "run_dir": str(run_dir), **blocker}, ensure_ascii=False))
+                    return 2
             plan = load(run_dir / "plan.json" if resume else args.plan)
             if plan.get("execution_allowed") is False:
                 raise ValueError("Audit snapshots are read-only and cannot be executed")
@@ -1563,6 +1569,9 @@ def main(argv=None):
             coordination_path = run_path / "coordination.json"
             if state_path.is_file():
                 result = json.loads(state_path.read_text(encoding="utf-8"))
+                from .reconciliation import budget_diagnostic, handoff_summary
+                result["run_budget_status"] = budget_diagnostic(run_path)
+                result["handoffs"] = handoff_summary(run_path, result)
                 if coordination_path.is_file():
                     result["coordination"] = json.loads(coordination_path.read_text(encoding="utf-8"))
             elif coordination_path.is_file():

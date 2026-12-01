@@ -529,6 +529,10 @@ class Orchestrator:
             for tid, route in routes.items():
                 if self.state["tasks"][tid].get("route") != route:
                     raise ContractError(f"{tid}: resume requires the original classified worker route")
+            from .reconciliation import app_operation_blocker
+
+            if app_blocker := app_operation_blocker(self.root):
+                raise ValueError(app_blocker["next_action"])
             self.envelopes.initialize(self.state, resume=True)
             self._resume_budget(self.run_budget_seconds)
             integration = Path(self.state["integration_path"])

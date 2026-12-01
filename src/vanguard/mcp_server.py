@@ -24,6 +24,7 @@ from .capabilities import capability_report
 from .launcher import codex_account_status, prepare_request
 from .process import git, process_identity
 from .profiles import authorize_codex, require_resume_profile, resolve_profile, saved_runtime
+from .reconciliation import budget_diagnostic, handoff_summary, resume_blocker
 from .research import init_workspace, status as research_status, validate_workspace
 from .runner import save_json
 from .storage import read_text
@@ -353,6 +354,8 @@ class VanguardMCPService:
                 "tasks": {key: value.get("status", "unknown")
                           for key, value in state.get("tasks", {}).items()},
                 "integration_path": state.get("integration_path"), "coordination": coordination,
+                "run_budget_status": budget_diagnostic(run_dir) if state else None,
+                "handoffs": handoff_summary(run_dir, state) if state else [],
                 "outcomes": {"run_id": task_id, "tool": "vanguard_outcomes"},
                 "scorecard": {"run_id": task_id, "tool": "vanguard_scorecard"},
                 "plan_path": str((job / "plan.json").resolve())}
@@ -505,6 +508,10 @@ class VanguardMCPService:
                 return current
         if status not in ("paused", "failed", "interrupted", "blocked"):
             raise ValueError(f"Run cannot resume from status {status!r}")
+        blocker = resume_blocker(run_dir)
+        if blocker is not None:
+            return {"task_id": task_id, "status": "blocked", "run_dir": str(run_dir),
+                    **blocker, "next": blocker["next_action"]}
         require_resume_profile(saved_runtime(run_dir), profile)
         args = ["resume", str(run_dir)]
         if profile:
