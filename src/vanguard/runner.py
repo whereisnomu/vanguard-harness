@@ -32,6 +32,7 @@ from .quality import changed_coverage, changed_lines, compare_benchmarks, git_do
 from .redact import redact, secrets_from_environ
 from .storage import save_json
 from .sessions import WorkPaused, checkpoint_path
+from .scorecard import build_scorecard
 
 
 RunLock = FileLock
@@ -149,9 +150,13 @@ class Orchestrator:
             lease_seconds=coordination_lease_seconds, poll_seconds=coordination_poll_seconds,
         )
         self.coordination_lease = None
+        self.queue_wait_seconds = 0.0
+        self.dispatch_journal = None
         self.event_lock = threading.Lock()
         self.cancel = threading.Event()
+        fingerprint_started = time.monotonic()
         self.fingerprint = hashlib.sha256(json.dumps(self.plan, sort_keys=True).encode()).hexdigest()
+        self.fingerprint_seconds = round(time.monotonic() - fingerprint_started, 6)
 
     def event(self, name, **fields):
         value = {"at": datetime.now(timezone.utc).isoformat(), "event": name, **fields}
@@ -245,6 +250,7 @@ class Orchestrator:
         self.event("coordination_waiting", status="waiting")
 
         def waiting(conflicts, waited):
+            self.queue_wait_seconds = waited
             self._write_coordination_status("waiting", run_id, paths,
                                             conflicts=conflicts, waited_seconds=waited)
 
@@ -438,6 +444,7 @@ class Orchestrator:
             "status": "active", "next_action": goal["next_action"], "revision": 0,
         }])
         self.state = {"run_id": run_id, "repo": str(self.repo), "base": base,
+                      "started_at": time.time(), "fingerprint_seconds": self.fingerprint_seconds,
                       "plan_hash": self.fingerprint, "integration_branch": branch,
                       "integration_path": str(integration), "integration_head": base,
                       "status": "running", "goal": goal, "check_policy": self.check_policy,
@@ -1147,6 +1154,7 @@ class Orchestrator:
                     raise
                 if self.envelopes.tasks:
                     self.state["dispatch_cost"] = self.dispatch_journal.totals()
+                self.refresh_scorecard()
                 self.persist()
                 self.event("run_finished", status=self.state["status"])
                 try:
@@ -1161,6 +1169,37 @@ class Orchestrator:
             finally:
                 if self.coordination_lease is not None:
                     self._release_coordination("released" if hasattr(self, "state") else "aborted")
+
+    def refresh_scorecard(self):
+        events = {}
+        for task_id, record in self.state["tasks"].items():
+            attempts = []
+            for attempt in range(1, record.get("attempt", 0) + 1):
+                path = self.root / "evaluation" / task_id / f"{attempt}.json"
+                if path.is_file():
+                    attempts.append(json.loads(path.read_text(encoding="utf-8")).get("events", []))
+            events[task_id] = attempts
+        phases = {"fingerprint": self.state.get("fingerprint_seconds", 0.0)}
+        phases["queue"] = self.state.get("queue_wait_seconds", 0.0) + self.queue_wait_seconds
+        usage = {"prompt_tokens": None, "completion_tokens": None, "total_tokens": None,
+                 "cost_usd": None, "coverage": "unknown"}
+        rows = getattr(self.dispatch_journal, "rows", [])
+        results = [row for row in rows if row.get("kind") == "result"]
+        billed = [row for row in results if row.get("usage_complete") is not None]
+        if billed and all(row.get("cost_usd") is not None for row in billed):
+            usage["cost_usd"] = round(sum(row["cost_usd"] for row in billed), 8)
+        token_rows = [row.get("usage", {}) for row in results]
+        for key in ("prompt_tokens", "completion_tokens", "total_tokens"):
+            if token_rows and all(type(row.get(key)) is int for row in token_rows):
+                usage[key] = sum(row[key] for row in token_rows)
+        if results and all(row.get("usage_complete") is True for row in results):
+            usage["coverage"] = "complete"
+        elif results:
+            usage["coverage"] = "partial"
+        scorecard = build_scorecard(self.state, events, usage=usage)
+        scorecard["phase_seconds"].update(phases)
+        self.state["scorecard"] = scorecard
+        self.state["queue_wait_seconds"] = phases["queue"]
 
     def admit_strict_tasks(self):
         """Block strict tasks whose requirements are not available on their effective route."""
