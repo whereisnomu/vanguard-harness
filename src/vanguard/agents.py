@@ -263,13 +263,19 @@ def web_search_allowed(task, enabled):
     return enabled is True and task.get("role") == "researcher" and task.get("web_search") is True
 
 
+SPECIALIZED_TOOLS = {
+    "modern-web-guidance": MODERN_WEB_GUIDANCE_TOOL,
+    "cli-anything": CLI_ANYTHING_CATALOG_TOOL,
+}
+
+
 def tools_for(task, *, web_search_enabled=False):
-    """Expose narrowly scoped integration tools according to task permissions."""
+    """Expose tools permitted by task skills, classification and web-search policy."""
     schemas = list(TOOLS)
-    if "modern-web-guidance" in task.get("skills", []):
-        schemas.append(MODERN_WEB_GUIDANCE_TOOL)
-    if "cli-anything" in task.get("skills", []):
-        schemas.append(CLI_ANYTHING_CATALOG_TOOL)
+    route = task.get("classification")
+    for skill, schema in SPECIALIZED_TOOLS.items():
+        if skill in task.get("skills", []) and (route is None or schema["function"]["name"] in route["tools"]):
+            schemas.append(schema)
     if web_search_allowed(task, web_search_enabled):
         schemas.append(WEB_SEARCH_TOOL)
     return schemas
@@ -864,6 +870,10 @@ class LocalWorker:
             else:
                 self.web_search_calls += 1
             return obscura_search.web_search(self.web_search_endpoint, query, count)
+
+        if "classification" in task and name not in {schema["function"]["name"] for schema in tools_for(
+                task, web_search_enabled=self.web_search_enabled)}:
+            raise ValueError(f"{task['id']}: tool {name} is outside the selected route")
         if name == "list_files":
             from .process import git
             names = git(directory, "ls-files", "--cached", "--others", "--exclude-standard").splitlines()

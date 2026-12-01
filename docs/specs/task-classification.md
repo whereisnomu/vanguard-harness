@@ -44,5 +44,15 @@ or backend-restricted skill, or names a tool that is unknown, shared, unsupporte
 or missing a required selected skill. Researcher tasks also require the installed
 `vanguard-research` skill that workers load automatically. Shared tools are implicit.
 
-The execution slice will reuse route validation before worker creation and preserve planned
-routes separately from observed tool calls.
+Before creating worktrees, execution validates classified tasks with the installed catalog and
+the effective backend for each task role. It repeats validation on resume and requires the stored
+route to match the effective route. Unclassified v1 tasks keep their existing execution behavior.
+
+The local worker advertises shared functions and the specialized functions selected by both
+classification and the corresponding skill. Requests outside this set cannot execute, including
+requests restored from a checkpoint. The control-plane tool allowlist uses the same selection.
+
+For classified tasks, the task record in `state.json` and the evaluation attempt manifest record
+the backend, selected skills and classification under `route`. Local worker traces continue to
+record actual tool requests and results. With the control plane enabled, its dispatch journal
+records policy decisions and outcomes.

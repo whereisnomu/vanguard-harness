@@ -10,9 +10,11 @@ from copy import deepcopy
 from datetime import datetime, timezone
 from pathlib import Path
 
-from .check_runtime import check_policy, run_container_check
+from .agents import SPECIALIZED_TOOLS, CodexWorker, HermesWorker, LocalWorker, validate_task_route
 from .budget import RunBudget, validate_budget
-from .contracts import overlap, owns, validate
+from .capabilities import build_catalog
+from .check_runtime import check_policy, run_container_check
+from .contracts import ContractError, overlap, owns, validate
 from .coordination import CoordinationConflict, CoordinationError, FileLock, ProjectCoordinator
 from .control_plane import (ControlPlaneLog, POLICY_VERSION, RunEnvelopes, digest,
                             make_run_envelope, validate_run_envelope)
@@ -319,7 +321,34 @@ class Orchestrator:
         }
         self.persist()
 
+    def worker_selection(self, task):
+        runtime = self.runtime or {}
+        role = task.get("role", "implementer")
+        return self.worker_routes.get(role) or runtime.get("routes", {}).get(role) or runtime.get("selected", {})
+
+    def validated_routes(self):
+        classified = [task for task in self.plan["tasks"] if "classification" in task]
+        if not classified:
+            return {}
+        self.classified_skills_root = self.skills_root or Path(__file__).resolve().parents[2] / ".agents" / "skills"
+        catalog = build_catalog(self.classified_skills_root)
+        direct_backend = next((name for cls, name in (
+            (LocalWorker, "local"), (HermesWorker, "hermes"), (CodexWorker, "codex"),
+        ) if isinstance(self.worker, cls)), None)
+        routes = {}
+        for task in classified:
+            backend = self.worker_selection(task).get("backend", direct_backend)
+            if backend not in ("local", "hermes", "codex"):
+                raise ContractError(f"{task['id']}: unsupported worker backend {backend!r}")
+            if direct_backend and backend != direct_backend:
+                raise ContractError(f"{task['id']}: selected backend {backend} does not match {direct_backend}")
+            validate_task_route(task, backend, catalog)
+            routes[task["id"]] = {"backend": backend, "skills": list(task.get("skills", [])),
+                                  "classification": deepcopy(task["classification"])}
+        return routes
+
     def initialize(self):
+        routes = self.validated_routes()
         # Never commit, reset or stash the user's original working tree.
         if git(self.repo, "rev-parse", "--show-toplevel").replace("\\", "/").casefold() != str(self.repo).replace("\\", "/").casefold():
             raise ValueError("--repo must name the repository root")
@@ -336,6 +365,10 @@ class Orchestrator:
             if saved_policy != self.check_policy:
                 raise ValueError("Resume requires the original check execution policy")
             assert_project_current(self.repo, self.state["base"], self._plan_paths())
+
+            for tid, route in routes.items():
+                if self.state["tasks"][tid].get("route") != route:
+                    raise ContractError(f"{tid}: resume requires the original classified worker route")
             self.envelopes.initialize(self.state, resume=True)
             integration = Path(self.state["integration_path"])
             if git(integration, "status", "--porcelain"):
@@ -395,6 +428,9 @@ class Orchestrator:
         from .provenance import capture_environment
 
         self.state["environment"] = capture_environment()
+
+        for tid, route in routes.items():
+            self.state["tasks"][tid]["route"] = route
         self.envelopes.initialize(self.state, resume=False)
         save_json(self.root / "plan.json", self.plan)
         (self.root / "SPEC.md").write_text(self.plan["spec"] + "\n", encoding="utf-8")
@@ -441,10 +477,9 @@ class Orchestrator:
         return task_id, self.state["tasks"][task_id]["attempt"]
 
     def start_evaluation(self, task, record, *, resumed=False):
-        runtime = self.runtime or {}
-        role = task.get("role", "implementer")
-        selection = self.worker_routes.get(role) or runtime.get("routes", {}).get(role) or runtime.get("selected", {})
-        self.evaluation.start((task["id"], record["attempt"]), selection, record["base_head"], resumed=resumed)
+        selection = self.worker_selection(task)
+        self.evaluation.start((task["id"], record["attempt"]), selection, record["base_head"],
+                              resumed=resumed, route=record.get("route"))
 
     def observe_scope(self, task, directory, base, phase):
         return self.evaluation.observe(
@@ -572,6 +607,7 @@ class Orchestrator:
         recall = self.memory.recall(str(self.repo), query=task["title"], limit=3)
         if recall["status"] == "degraded":
             self.event("memory_degraded", task=task["id"], source=recall["source"])
+        skills_root = self.classified_skills_root if "route" in record else self.skills_root
         context = {"spec": self.plan["spec"], "goal": goal_context, "run_dir": str(self.root),
                    "project_root": str(self.repo),
                    "attempt": self.state["tasks"][task["id"]]["attempt"],
@@ -579,7 +615,7 @@ class Orchestrator:
                    "budget_step": lambda kind: self.budget.take(kind, task.get("role", "implementer")),
                    "process_cancel": self.budget.stopped,
                    "report": lambda event, **fields: self.event(event, task=task["id"], **fields),
-                   "skills_root": str(self.skills_root) if self.skills_root else None,
+                   "skills_root": str(skills_root) if skills_root else None,
                    "timeout": self.timeout, "run_check": self.run_check_command,
                    "memory": recall["facts"]}
         if self.quality_settings.get("after_edit_checks"):
@@ -595,6 +631,8 @@ class Orchestrator:
             context["after_edit"] = after_edit
         if envelope is not None:
             context["envelope"] = deepcopy(envelope)
+            observable_tools = (tuple(schema["function"]["name"] for schema in SPECIALIZED_TOOLS.values())
+                                if "route" in record else ())
             task_role = task.get("role", "implementer")
             role_cost_limit = self.budget_settings.get("role_max_cost", {}).get(task_role)
             role_task_ids = {item["id"] for item in self.plan["tasks"]
@@ -603,7 +641,8 @@ class Orchestrator:
                                     record["attempt"],
                                     ((self.plan.get("risk_review") or {}).get("human_gate_required")
                                      or (task.get("risk_review") or {}).get("human_gate_required")),
-                                    self.budget_settings.get("max_cost"), role_cost_limit, role_task_ids)
+                                    self.budget_settings.get("max_cost"), role_cost_limit, role_task_ids,
+                                    observable_tools=observable_tools)
             context["dispatch_policy"] = dispatch
             def invoke_worker():
                 return dispatch.invoke("worker", lambda: self.worker(task, directory, context),

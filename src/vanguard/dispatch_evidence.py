@@ -126,7 +126,8 @@ class DispatchJournal:
 
 class TaskDispatch:
     def __init__(self, journal, envelope, envelope_sha256, attempt, human_gate, run_cost_limit=None,
-                 role_cost_limit=None, role_task_ids=None):
+                 role_cost_limit=None, role_task_ids=None, *, observable_tools=()):
+        self.observable_tools = observable_tools
         self.journal = journal
         self.envelope = envelope
         self.human_gate = human_gate
@@ -169,7 +170,7 @@ class TaskDispatch:
             correlation = f"{self.envelope['run_id']}:{len(self.journal.rows) + 1}"
             self.journal.append({**self.identity, "kind": "decision", "correlation_id": correlation,
                                  "time_unix_nano": time.time_ns(),
-                                 "operation": operation, "tool": tool if allowed_tool else None,
+                                 "operation": operation, "tool": tool if allowed_tool or tool in self.observable_tools else None,
                                  "decision": decision, "reason": reason, "billable": billable})
         if decision != "allow":
             if reason in ("run_cost_budget_reached", "role_cost_budget_reached"):

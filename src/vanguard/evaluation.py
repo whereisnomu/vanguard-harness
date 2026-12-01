@@ -120,10 +120,17 @@ class Evaluation:
             return path, document
         return path, {**identity, "provenance": "unverified", "events": []}
 
-    def start(self, key, selection, base, *, resumed=False):
-        path, _ = self.read(*key)
+    def start(self, key, selection, base, *, resumed=False, route=None):
+        path, document = self.read(*key)
         phase = "resume" if resumed else "start"
-        if resumed or not path.exists():
+        exists = path.exists()
+        if route is not None:
+            if exists and document.get("route") != route:
+                raise ValueError("Evaluation manifest does not match the classified worker route")
+            if not exists:
+                document["route"] = route
+                save_json(path, document)
+        if resumed or not exists:
             self.append(key, kind="attempt", source="controller", phase=phase, status="started",
                         selection_sha256=selection_metadata(selection), base=base)
 

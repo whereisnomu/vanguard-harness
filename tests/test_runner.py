@@ -369,3 +369,28 @@ def test_changed_base_blocks_integration(repo, tmp_path):
                           worker=commit_from_another_client).execute()
     assert result["status"] == "failed"
     assert result["tasks"]["one"]["blocker_code"] == "stale_base"
+
+@pytest.mark.parametrize(("backend", "tools", "unavailable", "message"), [
+    ("local", ["nonexistent"], [], "unknown specialized tool nonexistent"),
+    ("hermes", ["cli_anything_catalog"], [], "cli_anything_catalog is unsupported on hermes"),
+    ("local", ["cli_anything_catalog"], [], "requires selected skills: cli-anything"),
+    ("local", [], ["skill:missing"], "mandatory capabilities unavailable on local: skill:missing"),
+])
+def test_invalid_classified_route_stops_before_worktree_or_dispatch(
+        repo, tmp_path, backend, tools, unavailable, message):
+    classified = task("one")
+    classified["classification"] = {"intent": "implement", "domain": "backend",
+                                    "rationale": "Given requirement", "confidence": 1,
+                                    "tools": tools, "unavailable": unavailable}
+    before = git(repo, "worktree", "list", "--porcelain")
+    dispatched = []
+
+    def observe_worker(*args):
+        dispatched.append(True)
+        return worker(*args)
+
+    with pytest.raises(ValueError, match=f"one: .*{message}"):
+        Orchestrator(repo, contract([classified]), tmp_path / "run", observe_worker,
+                     worker_routes={"implementer": {"backend": backend}}).execute()
+    assert not dispatched
+    assert git(repo, "worktree", "list", "--porcelain") == before

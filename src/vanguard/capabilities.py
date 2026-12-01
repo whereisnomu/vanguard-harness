@@ -7,7 +7,7 @@ import stat
 from itertools import islice
 from pathlib import Path
 
-from .agents import tools_for
+from .agents import SPECIALIZED_TOOLS, TOOLS
 from .contracts import ContractError
 from .evaluation import is_link
 
@@ -132,19 +132,10 @@ def _installed_skills(root):
     return [skills[name] for name in sorted(skills)]
 
 
-def _worker_tools(skills):
-    # Keep the existing gates discoverable even when their skills are unavailable.
-    skill_names = {skill["name"] for skill in skills} | {"cli-anything", "modern-web-guidance"}
-    tools = {}
-    for schema in tools_for({}):
-        function = schema["function"]
-        tools[function["name"]] = _tool_metadata(function, [])
-    for name in sorted(skill_names):
-        for schema in tools_for({"skills": [name]}):
-            function = schema["function"]
-            if function["name"] not in tools:
-                tools[function["name"]] = _tool_metadata(function, [name])
-    return [tools[name] for name in sorted(tools)]
+def _worker_tools():
+    tools = [_tool_metadata(schema["function"], []) for schema in TOOLS]
+    tools.extend(_tool_metadata(schema["function"], [skill]) for skill, schema in SPECIALIZED_TOOLS.items())
+    return sorted(tools, key=lambda tool: tool["name"])
 
 
 def _tool_metadata(function, required_skills):
@@ -159,4 +150,4 @@ def _tool_metadata(function, required_skills):
 def build_catalog(skills_root):
     """Return JSON-ready metadata from the skill root used for worker execution."""
     skills = _installed_skills(Path(skills_root))
-    return {"skills": skills, "tools": _worker_tools(skills)}
+    return {"skills": skills, "tools": _worker_tools()}
