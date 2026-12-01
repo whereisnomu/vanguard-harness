@@ -1,0 +1,116 @@
+"""Manage a disposable web application bound to an owned loopback port."""
+
+import ctypes
+import ctypes.wintypes
+import os
+import socket
+import subprocess
+import time
+from urllib.error import URLError
+from urllib.request import ProxyHandler, build_opener
+
+
+class AppRuntimeError(RuntimeError):
+    """The disposable application could not be started or safely stopped."""
+
+
+class AppRuntime:
+    """Launch an argv-only app and wait for its fixed ``/`` readiness route."""
+
+    MAX_READINESS_SECONDS = 15
+    HOST = "127.0.0.1"
+    _http = build_opener(ProxyHandler({}))
+
+    @staticmethod
+    def _process_identity(process):
+        if os.name == "nt":
+            creation = ctypes.wintypes.FILETIME()
+            exit_time = ctypes.wintypes.FILETIME()
+            kernel = ctypes.wintypes.FILETIME()
+            user = ctypes.wintypes.FILETIME()
+            if not ctypes.windll.kernel32.GetProcessTimes(
+                    process._handle, ctypes.byref(creation), ctypes.byref(exit_time),
+                    ctypes.byref(kernel), ctypes.byref(user)):
+                raise AppRuntimeError("unable to capture owned process identity")
+            return (process.pid, creation.dwHighDateTime, creation.dwLowDateTime)
+        try:
+            with open(f"/proc/{process.pid}/stat", encoding="ascii") as stream:
+                fields = stream.read().split()
+            return (process.pid, fields[21])
+        except (OSError, IndexError):
+            return (process.pid, id(process))
+
+    def __init__(self, argv, *, cwd, timeout=MAX_READINESS_SECONDS, env=None):
+        if (not isinstance(argv, (list, tuple)) or not argv
+                or any(not isinstance(argument, str) or not argument for argument in argv)):
+            raise ValueError("argv must be a non-empty sequence of strings")
+        if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or not 0 < timeout <= 15:
+            raise ValueError("readiness timeout must be greater than zero and at most 15 seconds")
+        self.argv = tuple(argv)
+        self.cwd = os.fspath(cwd)
+        self.timeout = float(timeout)
+        self.env = dict(env) if env is not None else None
+        self.process = None
+        self.pid = None
+        self.pid_identity = None
+        self.origin = None
+        self.readiness_status = None
+
+    def start(self):
+        if self.process is not None:
+            raise AppRuntimeError("runtime has already been started")
+        # Binding port zero asks the OS for an unused port. Close before launch so
+        # servers that cannot inherit this socket can bind it; bind failures block.
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as reservation:
+            reservation.bind((self.HOST, 0))
+            port = reservation.getsockname()[1]
+        command = [part.replace("{host}", self.HOST).replace("{port}", str(port))
+                   for part in self.argv]
+        flags = subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0
+        try:
+            process = subprocess.Popen(command, cwd=self.cwd, env=self.env, shell=False,
+                                        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                        stderr=subprocess.DEVNULL, creationflags=flags,
+                                        start_new_session=os.name != "nt")
+        except OSError as error:
+            raise AppRuntimeError(f"application startup failed: {error}") from error
+        self.process = process
+        self.pid = process.pid
+        # The Popen object is the OS process handle/ownership token. Keep its
+        # identity alongside the PID so no later PID lookup is used for shutdown.
+        try:
+            self.pid_identity = self._process_identity(process)
+        except AppRuntimeError:
+            self._cleanup()
+            raise
+        self.origin = f"http://{self.HOST}:{port}"
+        deadline = time.monotonic() + self.timeout
+        while time.monotonic() < deadline:
+            if process.poll() is not None:
+                self._cleanup()
+                raise AppRuntimeError("application startup failed before readiness (possible port conflict)")
+            try:
+                with self._http.open(
+                        self.origin + "/", timeout=min(0.25, max(0.01, deadline - time.monotonic()))) as response:
+                    self.readiness_status = response.status
+                if 200 <= self.readiness_status < 400:
+                    return self
+            except (OSError, URLError):
+                pass
+            time.sleep(min(0.05, max(0, deadline - time.monotonic())))
+        self._cleanup()
+        raise AppRuntimeError(f"application readiness timed out after {self.timeout:g} seconds")
+
+    def _cleanup(self):
+        process = self.process
+        if process is not None and process.poll() is None:
+            process.kill()
+            process.wait(timeout=5)
+
+    def stop(self):
+        """Stop only the exact Popen process owned by this runtime instance."""
+        if self.process is None:
+            return
+        if self.pid_identity != self._process_identity(self.process):
+            raise AppRuntimeError("owned process identity mismatch; refusing shutdown")
+        self._cleanup()
