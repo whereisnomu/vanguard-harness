@@ -3,16 +3,21 @@
 import hashlib
 import json
 import os
+import math
+import re
 import threading
 import time
 import uuid
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
+from contextlib import contextmanager
 from copy import deepcopy
 from datetime import datetime, timezone
 from pathlib import Path
 
-from .agents import SPECIALIZED_TOOLS, CodexWorker, HermesWorker, LocalWorker, validate_task_route
+from .agents import (SPECIALIZED_TOOLS, CodexWorker, HermesWorker, LocalWorker,
+                     continuation_kind, validate_task_route)
 from .budget import RunBudget, validate_budget
+from .run_budget import RunBudget as DeadlineBudget
 from .capabilities import build_catalog
 from .check_runtime import check_policy, run_container_check
 from .contracts import ContractError, overlap, owns, validate
@@ -24,6 +29,7 @@ from .evaluation import Evaluation, RevisionChanged, git_bytes, revision
 from .artifacts import ArtifactCollector
 from .outcomes import OutcomeStore
 from .capabilities import capability_report
+from .handoffs import HandoffStore, create as create_handoff
 from .learning import project_learning_dir, refresh_project_learning
 from .learning_episodes import EVIDENCE_CLASSES, EpisodeStore, attempt_facts, observed_usage
 from .memory import Memory
@@ -36,6 +42,10 @@ from .scorecard import build_scorecard
 
 
 RunLock = FileLock
+
+
+class RunDeadlineExpired(RuntimeError):
+    """The original run allowance no longer permits work to start."""
 
 
 def changed_paths(directory, base="HEAD"):
@@ -154,6 +164,13 @@ class Orchestrator:
         self.dispatch_journal = None
         self.event_lock = threading.Lock()
         self.cancel = threading.Event()
+        self.deadline_budget = None
+        self.budget = None
+        self.deadline = None
+        self.cancellation_grace = 5
+        self.run_budget_seconds = self._budget_options()
+        self.checked_criteria = {}
+        self.deadline_workers_unsettled = False
         fingerprint_started = time.monotonic()
         self.fingerprint = hashlib.sha256(json.dumps(self.plan, sort_keys=True).encode()).hexdigest()
         self.fingerprint_seconds = round(time.monotonic() - fingerprint_started, 6)
@@ -167,7 +184,127 @@ class Orchestrator:
             self.on_event(name, fields)
 
     def persist(self):
+        if self.deadline_budget is not None and "run_budget" in self.state:
+            self.state["run_budget"].update(self.deadline_budget.snapshot())
         save_json(self.root / "state.json", self.state)
+
+    def _budget_options(self):
+        options = self.plan.get("control_plane", {})
+        if not isinstance(options, dict):
+            raise ValueError("Invalid control_plane options")
+        for field, low, high in (("run_budget_seconds", 1, 604800), ("cancellation_grace_seconds", 0, 60)):
+            value = options.get(field)
+            if value is not None and (type(value) not in (int, float) or not math.isfinite(value)
+                                      or not low <= value <= high):
+                raise ValueError(f"{field} must be between {low} and {high}")
+        grace = options.get("cancellation_grace_seconds")
+        self.cancellation_grace = 5 if grace is None else grace
+        return options.get("run_budget_seconds")
+
+    def _start_budget(self, seconds):
+        self.deadline_budget = DeadlineBudget.start(seconds)
+        self.deadline = time.monotonic() + self.deadline_budget.remaining()
+
+    def _resume_budget(self, seconds):
+        if seconds is None:
+            return
+        ledger = self.state.get("run_budget", {})
+        if not {"remaining_seconds", "last_wall_time", "expires_at"} <= ledger.keys():
+            raise ValueError("Saved run budget ledger is incomplete")
+        self.deadline_budget = DeadlineBudget.resume(ledger)
+        self.deadline = time.monotonic() + self.deadline_budget.remaining()
+        if ledger.get("blocker"):
+            self.deadline_budget.blocker = ledger["blocker"]
+        self._check_deadline()
+
+    def _check_deadline(self):
+        if self.deadline_budget is None:
+            return
+        if (self.deadline_budget.remaining() <= 0 or self.deadline_budget.blocker
+                or time.monotonic() >= self.deadline):
+            self.cancel.set()
+            raise RunDeadlineExpired(self.deadline_budget.blocker or "Run deadline expired")
+
+    def _deadline_checkpoint(self, reason):
+        self.cancel.set()
+        self.state["run_budget"].update(blocker=str(reason))
+        for task_id, record in self.state["tasks"].items():
+            if record["status"] == "running":
+                saved = checkpoint_path(self.root, task_id, record["attempt"])
+                record.update(status="paused" if saved.is_file() else "failed", error=str(reason))
+                task = next(item for item in self.plan["tasks"] if item["id"] == task_id)
+                self._save_handoff(task, "deadline-expired")
+        self.state.update(status="paused", error=str(reason))
+        if self.deadline_workers_unsettled:
+            self.state["reconciliation_required"] = "worker-cancellation-unconfirmed"
+        self.transition_goal("paused", "inspect-run-budget", "run_deadline")
+        self.event("run_finished", status="paused", reason="run_deadline")
+        self.persist()
+        return self.state
+
+    @contextmanager
+    def _worker_pool(self, active):
+        pool = ThreadPoolExecutor(max_workers=self.max_workers)
+        try:
+            yield pool
+        except RunDeadlineExpired:
+            self.cancel.set()
+            for future in active:
+                future.cancel()
+            _, unfinished = wait(active, timeout=self.cancellation_grace)
+            self.deadline_workers_unsettled = bool(unfinished)
+            raise
+        finally:
+            pool.shutdown(wait=not self.deadline_workers_unsettled, cancel_futures=self.cancel.is_set())
+
+    def _handoff_identity(self):
+        reviewed = any(row["status"] == "merged" for row in self.state["tasks"].values())
+        goal = self.plan["goal"]
+        return {
+            "current_spec": self.plan["spec"],
+            "current_goal_sha256": digest({key: goal[key] for key in ("objective", "success_criteria")}),
+            "current_revision": revision(self.state["integration_path"]) if reviewed else None,
+        }
+
+    def _save_handoff(self, task, blocker):
+        record = self.state["tasks"][task["id"]]
+        attempt = record["attempt"]
+        directory = Path(record["path"])
+        try:
+            identity = self._handoff_identity()
+            role = task.get("role", "implementer")
+            selection = self.worker_routes.get(role, {})
+            route = selection.get("backend")
+            kind = "local_checkpoint" if route == "local" else continuation_kind(self.worker)
+            route_capabilities = capability_report(selection)["capabilities"]
+            artifacts = [f"path-sha256:{hashlib.sha256(path.encode()).hexdigest()}"
+                         for path in changed_paths(directory, record["base_head"])[:16] if owns(path, task["paths"])]
+            statuses = self.checked_criteria.get((task["id"], attempt), {})
+            criteria = [{"id": item["id"], "status": statuses.get(item["id"], "pending")}
+                        for item in task.get("outcomes", [])]
+            handoff = create_handoff(
+                spec=identity["current_spec"], goal_sha256=identity["current_goal_sha256"],
+                task_id=task["id"], attempt=attempt, criteria=criteria,
+                verified_revision=identity["current_revision"], changed_artifacts=artifacts,
+                blockers=[blocker], next_action="inspect-checkpoint" if blocker == "deadline-expired" else "resume-task",
+                capabilities=[name for name, value in route_capabilities.items() if value["status"] == "available"],
+                continuation_kind=kind,
+            )
+            path = HandoffStore(self.root, self.state["run_id"]).save(task["id"], attempt, handoff, **identity)
+            record["handoff"] = path.relative_to(self.root).as_posix()
+        except (OSError, RuntimeError, ValueError):
+            record["handoff_error"] = "handoff-unavailable"
+
+    def _read_handoff(self, task, record):
+        if not record.get("handoff"):
+            return None
+        prior = re.fullmatch(r"handoffs/[a-z][a-z0-9-]{0,39}/([1-9][0-9]*)\.json", record["handoff"])
+        if prior is None:
+            raise ValueError("Invalid saved handoff reference")
+        handoff = HandoffStore(self.root, self.state["run_id"]).read(
+            task["id"], int(prior.group(1)), **self._handoff_identity(),
+        )
+        return handoff if handoff is not None and not handoff["stale"] else None
 
     def write_goal(self):
         goal = self.state["goal"]
@@ -255,11 +392,13 @@ class Orchestrator:
                                             conflicts=conflicts, waited_seconds=waited)
 
         try:
+            limits = {"deadline": self.deadline, "cancel_event": self.cancel} if self.deadline_budget is not None else {}
             lease = self.coordination.acquire(
                 run_id, self.root, paths,
-                wait_seconds=self.coordination_wait_seconds, on_wait=waiting,
+                wait_seconds=self.coordination_wait_seconds, on_wait=waiting, **limits,
             )
         except CoordinationConflict as error:
+            self._check_deadline()
             self._write_coordination_status("blocked", run_id, paths,
                                             conflicts=error.conflicts, waited_seconds=error.waited_seconds)
             self.event("coordination_blocked", status="blocked")
@@ -391,11 +530,14 @@ class Orchestrator:
                 if self.state["tasks"][tid].get("route") != route:
                     raise ContractError(f"{tid}: resume requires the original classified worker route")
             self.envelopes.initialize(self.state, resume=True)
+            self._resume_budget(self.run_budget_seconds)
             integration = Path(self.state["integration_path"])
-            if git(integration, "status", "--porcelain"):
-                raise ValueError("Integration worktree has uncommitted changes; inspect it before resuming")
-            if git(integration, "rev-parse", "HEAD") != self.state["integration_head"]:
-                raise ValueError("Integration HEAD changed outside the runner; inspect state before resuming")
+            bootstrap = self.state.get("integration_initialized") is False
+            if not bootstrap:
+                if git(integration, "status", "--porcelain"):
+                    raise ValueError("Integration worktree has uncommitted changes; inspect it before resuming")
+                if git(integration, "rev-parse", "HEAD") != self.state["integration_head"]:
+                    raise ValueError("Integration HEAD changed outside the runner; inspect state before resuming")
             for tid, t in self.state["tasks"].items():
                 saved = checkpoint_path(self.root, tid, t.get("attempt", 0))
                 if t["status"] == "running" and "_learning_attempt" in t:
@@ -421,6 +563,8 @@ class Orchestrator:
             self.normalize_saved_goal()
             self.persist()
             self._acquire_coordination(self.state["run_id"])
+            if bootstrap:
+                self._create_integration(self.state["base"])
             self._ensure_control_plane(self.state["run_id"], self.state["base"])
             return
         if self.resume:
@@ -430,14 +574,11 @@ class Orchestrator:
         expected_base = (self.runtime or {}).get("base_head") if isinstance(self.runtime, dict) else None
         if expected_base and planned_base != expected_base:
             raise ValueError("Project HEAD changed after planning; prepare a fresh task")
-        self._acquire_coordination(run_id)
-        base = git(self.repo, "rev-parse", "HEAD")
-        if base != planned_base or (expected_base and base != expected_base) \
-                or git(self.repo, "status", "--porcelain"):
-            raise ValueError("Project changed while waiting for coordination; prepare a fresh task")
+        if self.deadline_budget is None:
+            self._acquire_coordination(run_id)
+        base = planned_base
         branch = f"vanguard/{run_id}/integration"
         integration = self.root / "integration"
-        git(self.repo, "worktree", "add", "-b", branch, str(integration), base)
         goal = dict(self.plan["goal"])
         goal.update(status="active", revision=0, history=[{
             "at": datetime.now(timezone.utc).isoformat(), "event": "run_started",
@@ -455,6 +596,10 @@ class Orchestrator:
         from .provenance import capture_environment
 
         self.state["environment"] = capture_environment()
+        if self.deadline_budget is not None:
+            self.state["integration_initialized"] = False
+            self.state["run_budget"] = {"version": 1, "run_budget_seconds": self.run_budget_seconds,
+                                        **self.deadline_budget.snapshot()}
 
         for tid, route in routes.items():
             self.state["tasks"][tid]["route"] = route
@@ -464,6 +609,20 @@ class Orchestrator:
         self.write_goal()
         self.persist()
         self._ensure_control_plane(run_id, base)
+        if self.deadline_budget is not None:
+            self._acquire_coordination(run_id)
+        self._create_integration(base)
+
+    def _create_integration(self, base):
+        self._check_deadline()
+        if git(self.repo, "rev-parse", "HEAD") != base or git(self.repo, "status", "--porcelain"):
+            raise ValueError("Project changed while waiting for coordination; prepare a fresh task")
+        self._check_deadline()
+        git(self.repo, "worktree", "add", "-b", self.state["integration_branch"],
+            self.state["integration_path"], base)
+        if self.deadline_budget is not None:
+            self.state["integration_initialized"] = True
+            self.persist()
 
     def prepare(self, task):
         record = self.state["tasks"][task["id"]]
@@ -598,10 +757,14 @@ class Orchestrator:
         if self.check_backend == "container":
             return run_container_check(argv, directory, timeout, self.check_settings,
                                        cancel=self.budget.stopped, **logs)
+        limits = ({"deadline": self.deadline, "cancel_event": self.cancel,
+                   "cancellation_grace": self.cancellation_grace}
+                  if self.deadline_budget is not None else {})
         return run(argv, directory, timeout, inherit_env=self.checks_inherit_env,
-                   cancel=self.budget.stopped, **logs)
+                   cancel=self.budget.stopped, **limits, **logs)
 
     def observe_check(self, key, phase, index, argv, directory, *, links=None, expected=None):
+        self._check_deadline()
         self.budget.take("check")
         def execute():
             remaining = self.budget.remaining()
@@ -621,6 +784,7 @@ class Orchestrator:
         except RevisionChanged:
             self.count_episode_check(key, "failed")
             raise
+        self._check_deadline()
         self.count_episode_check(key, "passed" if result["code"] == 0 and not result.get("timeout") else "failed")
         self.event("check_completed", task=key[0], phase=phase, index=index,
                    code=result["code"], timeout=bool(result.get("timeout")))
@@ -695,6 +859,7 @@ class Orchestrator:
             else:
                 check = checks[verification["check_index"]]
                 verdict = "pass" if check["code"] == 0 else "fail"
+                self.checked_criteria.setdefault((task_id, attempt), {})[outcome["id"]] = verdict
                 observed = f"Controller check exit code: {check['code']}"
             safe_observation = {
                 "version": 1,
@@ -772,6 +937,13 @@ class Orchestrator:
                    "skills_root": str(skills_root) if skills_root else None,
                    "timeout": self.timeout, "run_check": self.run_check_command,
                    "memory": recall["facts"]}
+        if self.deadline_budget is not None:
+            context.update(deadline=self.deadline, cancellation_grace=self.cancellation_grace)
+        if self.resume:
+            prior = self._read_handoff(task, record)
+            if prior is not None:
+                context["handoff"] = prior
+        self._check_deadline()
         if self.quality_settings.get("after_edit_checks"):
             def after_edit():
                 results = []
@@ -830,6 +1002,7 @@ class Orchestrator:
                 else:
                     repair_record["worker"] = result
                     repair_record["git_after_worker"] = git_snapshot(directory)
+            self._check_deadline()
             self.observe_scope(task, directory, base, "post_worker")
             if changed_paths(directory):
                 git(directory, "add", "-A")
@@ -905,6 +1078,7 @@ class Orchestrator:
                 f"{lease.error}")
 
     def integrate(self, task, evidence):
+        self._check_deadline()
         assert_project_current(self.repo, self.state["base"], self._plan_paths())
         self.budget.check()
         self._assert_lease_healthy()
@@ -957,6 +1131,7 @@ class Orchestrator:
                 raise ValueError("Acceptance checks modified the integration worktree")
             merge = run(["git", "rev-parse", "-q", "--verify", "MERGE_HEAD"], directory)
             if merge["code"] == 0:
+                self._check_deadline()
                 commit(directory, f"merge: {task['title']}")
             merge_evidence["commit"] = git(directory, "rev-parse", "HEAD")
             merge_evidence["git_after"] = git_snapshot(directory)
@@ -990,7 +1165,10 @@ class Orchestrator:
         self.root.mkdir(parents=True, exist_ok=True)
         with RunLock(self.root / "run.lock"):
             try:
+                if self.run_budget_seconds is not None and not self.resume:
+                    self._start_budget(self.run_budget_seconds)
                 self.initialize()
+                self._check_deadline()
                 self.budget = RunBudget(self.root, self.budget_settings, resume=self.resume)
                 if (self.budget_settings.get("max_cost") or self.budget_settings.get("role_max_cost")) and not self.envelopes.tasks:
                     raise ValueError("A cost budget requires a saved control-plane envelope")
@@ -1017,8 +1195,9 @@ class Orchestrator:
                 self.persist()
                 active = {}
                 try:
-                    with ThreadPoolExecutor(max_workers=self.max_workers) as pool:
+                    with self._worker_pool(active) as pool:
                         while True:
+                            self._check_deadline()
                             try:
                                 self.budget.check()
                             except WorkPaused as error:
@@ -1042,7 +1221,9 @@ class Orchestrator:
                                     continue
                                 if task["id"] in self.envelopes.tasks:
                                     task = {**task, "paths": list(self.envelopes.tasks[task["id"]]["allowed_paths"])}
+                                self._check_deadline()
                                 directory = self.prepare(task)
+                                self._check_deadline()
                                 active[pool.submit(self.perform, task, directory)] = task
                             self.persist()
                             if not active:
@@ -1059,7 +1240,9 @@ class Orchestrator:
                                         self.state["tasks"][t["id"]].update(status="blocked", error="Dependency failed")
                                 break
                             try:
-                                complete, _ = wait(active, return_when=FIRST_COMPLETED)
+                                timeout = max(0, self.deadline - time.monotonic()) if self.deadline is not None else None
+                                complete, _ = wait(active, timeout=timeout, return_when=FIRST_COMPLETED)
+                                self._check_deadline()
                             except KeyboardInterrupt:
                                 self.cancel.set()
                                 raise
@@ -1067,11 +1250,14 @@ class Orchestrator:
                                 task = active.pop(future)
                                 try:
                                     self.integrate(task, future.result())
+                                except RunDeadlineExpired:
+                                    raise
                                 except WorkPaused as error:
                                     record = self.state["tasks"][task["id"]]
                                     _, checks = self.attempt_observations.pop(self.attempt_key(task["id"]))
                                     record["_learning_attempt"]["checks"] = checks
                                     record.update(status="paused", error=str(error))
+                                    self._save_handoff(task, "worker-paused")
                                     self.transition_goal("paused", f"resume:{task['id']}", "task_paused")
                                     self.event("task_paused", task=task["id"], reason=str(error))
                                     self.persist()
@@ -1089,6 +1275,7 @@ class Orchestrator:
                                     if record["status"] == "merged":
                                         raise
                                     record.update(status="failed", error=str(error))
+                                    self._save_handoff(task, "controller-check-failed")
                                     self.queue_episode(task["id"], "unknown" if isinstance(error, DispatchStopped)
                                                        else "rejected")
                                     self.transition_goal("active", f"inspect:{task['id']}", "task_failed")
@@ -1128,6 +1315,7 @@ class Orchestrator:
                         else:
                             clean = (revision(final_directory) == final_candidate
                                      and not git(final_directory, "status", "--porcelain"))
+                        self._check_deadline()
                         self.state["integration_checks"] = checks
                         self.state["status"] = ("paused" if self.state.get("budget_stop") else
                                                 "complete" if clean and not quality_error
@@ -1147,6 +1335,8 @@ class Orchestrator:
                         self.transition_goal("paused" if self.state["status"] == "paused" else "failed",
                                              "resume-run" if self.state["status"] == "paused" else "inspect-run",
                                              "run_finished")
+                except RunDeadlineExpired:
+                    raise
                 except BaseException:
                     self.state["status"] = "interrupted"
                     self.transition_goal("paused", "resume-run", "run_interrupted")
@@ -1166,8 +1356,10 @@ class Orchestrator:
                     self.state["learning_error"] = f"{type(error).__name__}: {str(error)[:500]}"
                 self.persist()
                 return self.state
+            except RunDeadlineExpired as error:
+                return self._deadline_checkpoint(error)
             finally:
-                if self.coordination_lease is not None:
+                if self.coordination_lease is not None and not self.deadline_workers_unsettled:
                     self._release_coordination("released" if hasattr(self, "state") else "aborted")
 
     def refresh_scorecard(self):

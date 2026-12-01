@@ -477,6 +477,8 @@ def messages_for(task, directory, context, *, backend="local"):
         shared["verified_project_memory"] = context.get("memory", [])
         shared["task"] = task
         shared["full_spec"] = "Use read_context(document='spec') for the complete specification"
+        if "handoff" in context:
+            shared["validated_prior_handoff"] = context["handoff"]
     else:
         if not isinstance(context.get("spec"), str) or not context["spec"].strip():
             raise ValueError("External workers require a nonblank controller spec string")
