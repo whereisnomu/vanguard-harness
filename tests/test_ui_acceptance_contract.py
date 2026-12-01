@@ -6,6 +6,12 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).parents[1]
+UI_ACCEPTANCE = ROOT / "integrations" / "ui-acceptance"
+
+
+def test_live_scenario_and_config_are_present():
+    assert (UI_ACCEPTANCE / "settings.spec.cjs").is_file()
+    assert (UI_ACCEPTANCE / "playwright.config.cjs").is_file()
 
 
 def test_require_live_reports_missing_toolchain_instead_of_skipping(tmp_path):
