@@ -151,3 +151,42 @@ def build_catalog(skills_root):
     """Return JSON-ready metadata from the skill root used for worker execution."""
     skills = _installed_skills(Path(skills_root))
     return {"skills": skills, "tools": _worker_tools()}
+
+
+"""Safe, read-only capability report for an already selected worker route."""
+
+
+CAPABILITIES = ("files", "terminal", "local_browser", "vision", "native_ui", "app_config")
+WORKER_BACKENDS = {"hermes", "codex", "local"}
+
+
+def capability_report(profile, *, local_browser=False):
+    """Describe known route capabilities without probing credentials or providers.
+
+    ``local_browser`` must come from the effective task route, not the profile's
+    model name. Installation, authentication, and live readiness are deliberately
+    unknown because this report performs no executable, auth, or network probes.
+    """
+    backend = profile.get("backend") if isinstance(profile, dict) else None
+    known_backend = backend in WORKER_BACKENDS
+    capabilities = {}
+    for name in CAPABILITIES:
+        status = "unknown"
+        evidence = "none"
+        reason = "No evidence for this capability on the selected route."
+        if known_backend and name in ("files", "terminal"):
+            status, evidence = "available", "worker-route"
+            reason = "The selected worker route exposes this tool."
+        elif name == "local_browser" and known_backend:
+            status = "available" if local_browser else "unavailable"
+            evidence = "effective-route"
+            reason = ("Browser integration is enabled on the effective route." if local_browser
+                      else "The effective route does not include browser integration.")
+        capabilities[name] = {"status": status, "provider": backend if known_backend else None,
+                              "evidence": evidence, "reason": reason}
+
+    unknown = {"status": "unknown", "evidence": "not-probed",
+               "reason": "No installation, authentication, or live readiness probe was run."}
+    return {"version": 1, "capabilities": capabilities,
+            "installation": dict(unknown), "authentication": dict(unknown),
+            "live_readiness": dict(unknown)}
