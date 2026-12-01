@@ -31,7 +31,18 @@ or underscores. Unavailable capability identifiers start with a lowercase ASCII 
 contain up to 100 lowercase ASCII letters, digits, underscores, hyphens, or colons.
 The task's existing `skills` field remains the canonical skill selection.
 
-The v1 contract checks classification shape independently of any installation. The subsequent
-planning and execution slices will require classification on production-generated tasks, check
-routes against the selected backend before worker creation, and preserve planned routes separately
-from observed tool calls.
+The v1 contract checks classification shape independently of any installation. For model-generated
+plans, `make_plan` supplies the catalog and the selected `worker_backend` with the request in its
+single model call. It accepts a `skills_root` override for the Harness installation and defaults
+to the installation's `.agents/skills` directory. Until the planning entry points pass their
+effective backend explicitly, the shared function defaults to Hermes.
+
+The planner requires classification on every generated task. Before returning a plan, it checks
+the v1 contract and validates each route against the catalog and backend. A route fails with its
+task ID and capability details when it declares mandatory unavailable capabilities, selects a missing
+or backend-restricted skill, or names a tool that is unknown, shared, unsupported by the backend,
+or missing a required selected skill. Researcher tasks also require the installed
+`vanguard-research` skill that workers load automatically. Shared tools are implicit.
+
+The execution slice will reuse route validation before worker creation and preserve planned
+routes separately from observed tool calls.
