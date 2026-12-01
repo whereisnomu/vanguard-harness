@@ -9,6 +9,7 @@ import hashlib
 import json
 import os
 import re
+import time
 from datetime import datetime
 from pathlib import Path, PurePosixPath
 
@@ -523,13 +524,19 @@ class RunEnvelopes:
         if not isinstance(base, str) or not re.fullmatch(r"[0-9a-f]{40}(?:[0-9a-f]{24})?", base):
             raise ValueError("Invalid envelope rollback_target")
         options = self.plan.get("control_plane", {})
-        if not isinstance(options, dict) or options.keys() - {"data_class", "max_retries", "max_cost"}:
+        if not isinstance(options, dict) or options.keys() - {
+                "data_class", "max_retries", "max_cost", "run_budget_seconds",
+                "cancellation_grace_seconds"}:
             raise ValueError("Invalid control_plane options")
         data_class = options.get("data_class", "unclassified")
         if data_class not in ("unclassified", "public", "internal", "confidential", "restricted"):
             raise ValueError("Invalid envelope data_class")
         max_retries = _envelope_number(options.get("max_retries"), "max_retries", 0, 1000, True, True)
         max_cost = _envelope_number(options.get("max_cost"), "max_cost", 0, 1_000_000, True)
+        run_seconds = _envelope_number(options.get("run_budget_seconds"), "run_budget_seconds",
+                                       1, 604800, True)
+        grace_seconds = _envelope_number(options.get("cancellation_grace_seconds"),
+                                         "cancellation_grace_seconds", 0, 60, True)
         timeout = _envelope_number(self.timeout, "check_timeout_seconds", 0.001, 86400)
         goal_hash, spec_hash = digest(self.plan["goal"]), digest(self.plan["spec"])
         tasks = {}
@@ -561,7 +568,23 @@ class RunEnvelopes:
             }
         if tasks.keys() != state["tasks"].keys():
             raise ValueError("Invalid envelope task identity")
-        return {"version": 1, "tasks": tasks}
+        envelope = {"version": 1, "tasks": tasks}
+        if run_seconds is not None or grace_seconds is not None:
+            ledger = state.get("run_budget")
+            expires_at = None
+            if run_seconds is not None:
+                if not isinstance(ledger, dict) or ledger.get("version") != 1:
+                    raise ValueError("Invalid or missing run budget ledger")
+                expires_at = _envelope_number(ledger.get("expires_at"), "run budget expiry",
+                                              0, 10_000_000_000)
+                if ledger.get("run_budget_seconds") != run_seconds:
+                    raise ValueError("Run budget ledger does not match configured budget")
+            envelope["run_budget"] = {
+                "version": 1, "run_budget_seconds": run_seconds,
+                "cancellation_grace_seconds": 5 if grace_seconds is None else grace_seconds,
+                "expires_at": expires_at,
+            }
+        return envelope
 
     def initialize(self, state, *, resume):
         flag = os.environ.get("VANGUARD_CONTROL_PLANE")
@@ -569,6 +592,15 @@ class RunEnvelopes:
             raise ValueError("VANGUARD_CONTROL_PLANE must be 0 or 1")
         if not resume:
             if flag == "1":
+                options = self.plan.get("control_plane", {})
+                if options.get("run_budget_seconds") is not None:
+                    if "run_budget" in state:
+                        raise ValueError("Run budget already initialized for a fresh run")
+                    state["run_budget"] = {
+                        "version": 1,
+                        "run_budget_seconds": options["run_budget_seconds"],
+                        "expires_at": time.time() + options["run_budget_seconds"],
+                    }
                 saved = self.build(state)
                 route_hash = digest(self.routes)
                 save_json(self.path, saved)
@@ -599,6 +631,8 @@ class RunEnvelopes:
                 new_tools = {"inspect_batch", "read_check_log"}
                 if isinstance(old_tools, list) and not new_tools.intersection(old_tools):
                     task["allowed_tools"] = [name for name in task["allowed_tools"] if name not in new_tools]
+        if saved.get("run_budget") != expected.get("run_budget"):
+            raise ValueError("Run budget expiry or contract changed since run creation")
         if saved_hash != state["envelope_sha256"] or saved_hash != digest(expected):
             raise ValueError("Control plane envelope does not match run identity, scope or metadata")
         if digest(self.routes) != state.get("envelope_routes_sha256"):
