@@ -25,6 +25,23 @@ class AppRuntime:
     _http = build_opener(ProxyHandler({}))
 
     @staticmethod
+    def vscode_ui_gate(run_root, *, observation=None):
+        """Return the controller UI gate state; settings read-back is not UI evidence."""
+        if observation is None:
+            return {
+                "status": "blocked-live",
+                "verdict": "blocked",
+                "reason": "controller UI observation is required",
+            }
+        if not isinstance(observation, dict) or not observation.get("observed"):
+            return {
+                "status": "blocked-live",
+                "verdict": "blocked",
+                "reason": "controller UI observation is incomplete",
+            }
+        return {"status": "observed", "verdict": "pass", "observation": observation}
+
+    @staticmethod
     def record_ui_evidence(run_root, run_id, *, task_id, attempt, criterion_id, revision,
                            verdict, expected, observed, artifacts):
         """Bind explicitly supplied controller UI evidence to a checked outcome.
