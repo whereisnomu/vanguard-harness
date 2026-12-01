@@ -21,6 +21,7 @@ from .control_plane import (ControlPlaneLog, POLICY_VERSION, RunEnvelopes, diges
                             make_run_envelope, validate_run_envelope)
 from .dispatch_evidence import DispatchJournal, DispatchStopped, TaskDispatch
 from .evaluation import Evaluation, RevisionChanged, git_bytes, revision
+from .capabilities import capability_report
 from .learning import project_learning_dir, refresh_project_learning
 from .learning_episodes import EVIDENCE_CLASSES, EpisodeStore, attempt_facts, observed_usage
 from .memory import Memory
@@ -959,6 +960,7 @@ class Orchestrator:
                     self.state["dispatch_journal_version"] = 1
                 self.flush_episodes()
                 self.memory = Memory(self.memory_path, self.memory_settings)
+                self.admit_strict_tasks()
                 self.state["status"] = "running"
                 if self.resume:
                     self.transition_goal("active", self.next_goal_action(), "run_resumed")
@@ -1116,3 +1118,39 @@ class Orchestrator:
             finally:
                 if self.coordination_lease is not None:
                     self._release_coordination("released" if hasattr(self, "state") else "aborted")
+
+    def admit_strict_tasks(self):
+        """Block strict tasks whose requirements are not available on their effective route."""
+        if self.plan.get("plan_contract") != "outcomes-v1":
+            return
+        runtime = self.runtime if isinstance(self.runtime, dict) else {}
+        for task in self.plan["tasks"]:
+            record = self.state["tasks"][task["id"]]
+            if record["status"] != "pending":
+                continue
+            role = task.get("role", "implementer")
+            route = (self.worker_routes.get(role) or runtime.get("routes", {}).get(role)
+                     or runtime.get("selected"))
+            report = capability_report(
+                route, local_browser=bool(route.get("local_browser", False))
+                if isinstance(route, dict) else False,
+            )
+            requirements = {name: report["capabilities"][name] for name in task["requires"]}
+            unavailable = [name for name, result in requirements.items()
+                           if result["status"] != "available"]
+            decision = {
+                "version": 1,
+                "decision": "block" if unavailable else "allow",
+                "role": role,
+                "backend": route.get("backend") if isinstance(route, dict) else None,
+                "requirements": requirements,
+                "blockers": unavailable,
+            }
+            record["capability_admission"] = decision
+            if unavailable:
+                record.update(status="blocked", error=(
+                    "Required capabilities unavailable or unknown on effective route: "
+                    + ", ".join(unavailable)))
+            self.event("capability_admission", task=task["id"], decision=decision["decision"],
+                       blockers=unavailable)
+        self.persist()
