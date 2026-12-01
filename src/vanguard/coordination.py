@@ -224,7 +224,8 @@ class ProjectCoordinator:
                 save_json(self.registry_path, state)
             return [dict(claim) for claim in state["claims"]]
 
-    def acquire(self, run_id, run_dir, paths, *, wait_seconds=0, on_wait=None):
+    def acquire(self, run_id, run_dir, paths, *, wait_seconds=0, on_wait=None,
+                deadline=None, cancel_event=None):
         if not isinstance(run_id, str) or not run_id.strip():
             raise CoordinationError("run_id is required for coordination")
         if type(self.lease_seconds) is not int or self.lease_seconds < 5:
@@ -234,7 +235,13 @@ class ProjectCoordinator:
         paths = _validate_paths(paths)
         started = time.monotonic()
         owner = self.owner
+        deadline = None if deadline is None else float(deadline)
         while True:
+            now_monotonic = time.monotonic()
+            if cancel_event is not None and cancel_event.is_set():
+                raise CoordinationConflict([], now_monotonic - started)
+            if deadline is not None and now_monotonic >= deadline:
+                raise CoordinationConflict([], now_monotonic - started)
             conflicts = []
             with FileLock(self.lock_path, blocking=True):
                 state = _read_registry(self.registry_path, self.identity)
@@ -266,8 +273,12 @@ class ProjectCoordinator:
                 on_wait([dict(claim) for claim in conflicts], waited)
             if wait_seconds is not None and waited >= wait_seconds:
                 raise CoordinationConflict(conflicts, waited)
-            time.sleep(min(self.poll_seconds, max(0.1, wait_seconds - waited)
-                           if wait_seconds is not None else self.poll_seconds))
+            delays = [self.poll_seconds]
+            if wait_seconds is not None:
+                delays.append(max(0.0, wait_seconds - waited))
+            if deadline is not None:
+                delays.append(max(0.0, deadline - time.monotonic()))
+            time.sleep(max(0.001, min(delays)))
 
     def heartbeat(self, run_id, owner, lease_seconds=None):
         with FileLock(self.lock_path, blocking=True):
