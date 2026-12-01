@@ -3,6 +3,9 @@ import hashlib
 import pytest
 
 from vanguard.outcomes import OutcomeStore
+from vanguard.reconciliation import reconcile
+from vanguard.runner import Orchestrator
+from test_runner import contract, repo as repo_fixture, task, worker
 
 
 REVISION = {"head": "a" * 40, "index_sha256": "b" * 64, "files_sha256": "c" * 64}
@@ -46,3 +49,32 @@ def test_controller_pass_validates_artifact_and_exact_identity(tmp_path):
         store.record(**values)
     with pytest.raises(ValueError):
         store.record(**{**values, "attempt": 0})
+
+
+def test_strict_run_with_numeric_leading_hex_id_reconciles_publicly(tmp_path, monkeypatch):
+    repo = repo_fixture.__wrapped__(tmp_path)
+    run_id = "1abcdef01234"
+    monkeypatch.setattr("vanguard.runner.uuid.uuid4", lambda: type("UUID", (), {"hex": run_id})())
+    strict_task = task("strict")
+    strict_task.update({
+        "requires": ["files", "terminal"],
+        "outcomes": [{"id": "checked", "criterion": "The file is created", "required": True}],
+        "verification": [{"outcome_id": "checked", "check_index": 0}],
+        "execution_budget": {"worker_seconds": 900, "max_new_attempts": 2},
+    })
+    plan = contract([strict_task])
+    plan["plan_contract"] = "outcomes-v1"
+    run = tmp_path / "run"
+
+    result = Orchestrator(
+        repo, plan, run, worker=worker,
+        worker_routes={"implementer": {"backend": "hermes", "executable": "hermes"}},
+    ).execute()
+
+    assert result["run_id"] == run_id
+    assert result["status"] == "complete", result.get("tasks")
+    recorded = OutcomeStore(run, result["run_id"]).read("strict", 1)["outcomes"]
+    assert recorded[0]["verdict"] == "pass"
+    assert recorded[0]["observer"] == "controller"
+    assert recorded[0]["artifacts"][0]["revision"] == recorded[0]["revision"]
+    assert reconcile(run)["decision"] == "safe_to_continue"

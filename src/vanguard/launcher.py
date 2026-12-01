@@ -46,7 +46,7 @@ def execute_request(repo, request, jobs_dir, planner, model, approve, config_fil
 
 
 def prepare_request(repo, request, jobs_dir, planner, backend=DEFAULT_PROFILE, model=None, *,
-                    requirements=None, job_dir=None, worker_backend=None, skills_root=None, mode="write")
+                    requirements=None, job_dir=None, worker_backend=None, skills_root=None, mode="write"):
     """Create durable intake, design and task artifacts without starting workers."""
     repo = Path(repo).resolve()
     if mode == "audit":

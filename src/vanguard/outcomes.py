@@ -11,6 +11,7 @@ from .storage import save_json
 _MAX_ARTIFACT_BYTES = 10 * 1024 * 1024
 _REVISION_FIELDS = {"head", "index_sha256", "files_sha256"}
 _ID = re.compile(r"[a-z][a-z0-9-]{0,39}\Z")
+_RUN_ID = re.compile(r"(?:[a-z][a-z0-9-]{0,39}|[a-f0-9]{12})\Z")
 
 
 def _validate_revision(value):
@@ -25,7 +26,7 @@ class OutcomeStore:
     """Store outcomes per run/task/attempt, validating evidence before writes."""
 
     def __init__(self, run_root, run_id, *, max_artifact_bytes=_MAX_ARTIFACT_BYTES):
-        if not isinstance(run_id, str) or not _ID.fullmatch(run_id):
+        if not isinstance(run_id, str) or not _RUN_ID.fullmatch(run_id):
             raise ValueError("Invalid run identity")
         if type(max_artifact_bytes) is not int or not 1 <= max_artifact_bytes <= _MAX_ARTIFACT_BYTES:
             raise ValueError("Invalid artifact size limit")

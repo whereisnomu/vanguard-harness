@@ -21,6 +21,8 @@ from .control_plane import (ControlPlaneLog, POLICY_VERSION, RunEnvelopes, diges
                             make_run_envelope, validate_run_envelope)
 from .dispatch_evidence import DispatchJournal, DispatchStopped, TaskDispatch
 from .evaluation import Evaluation, RevisionChanged, git_bytes, revision
+from .artifacts import ArtifactCollector
+from .outcomes import OutcomeStore
 from .capabilities import capability_report
 from .learning import project_learning_dir, refresh_project_learning
 from .learning_episodes import EVIDENCE_CLASSES, EpisodeStore, attempt_facts, observed_usage
@@ -672,6 +674,45 @@ class Orchestrator:
         if observation is not None and observation[1][outcome] is not None:
             observation[1][outcome] += 1
 
+    def record_strict_outcomes(self, task, checks, candidate):
+        if self.plan.get("plan_contract") != "outcomes-v1":
+            return
+        task_id, attempt = self.attempt_key(task["id"])
+        store = OutcomeStore(self.root, self.state["run_id"])
+        collector = ArtifactCollector(self.root)
+        for outcome in task["outcomes"]:
+            verification = next((item for item in task["verification"]
+                                 if item["outcome_id"] == outcome["id"]), None)
+            if verification is None:
+                verdict, observed, check = "unknown", "No controller check is bound", None
+            else:
+                check = checks[verification["check_index"]]
+                verdict = "pass" if check["code"] == 0 else "fail"
+                observed = f"Controller check exit code: {check['code']}"
+            safe_observation = {
+                "version": 1,
+                "run_id": self.state["run_id"],
+                "task_id": task_id,
+                "attempt": attempt,
+                "criterion_id": outcome["id"],
+                "revision": candidate,
+                "observer": "controller",
+                "verdict": verdict,
+                "check_index": verification["check_index"] if verification else None,
+                "check_status": check.get("status") if check else "missing",
+                "exit_code": check.get("code") if check else None,
+            }
+            pointer = collector.collect(
+                json.dumps(safe_observation, sort_keys=True, separators=(",", ":")).encode("utf-8"),
+                name=f"outcome-{task_id}-{attempt}-{outcome['id']}.json",
+                media_type="application/json", collector="controller-check",
+            )
+            store.record(
+                task_id=task_id, attempt=attempt, criterion_id=outcome["id"],
+                revision=candidate, verdict=verdict, observer="controller",
+                expected=outcome["criterion"], observed=observed, artifacts=[pointer],
+            )
+
     def perform(self, task, directory):
         record = self.state["tasks"][task["id"]]
         envelope = self.envelopes.tasks.get(task["id"])
@@ -809,6 +850,8 @@ class Orchestrator:
             evidence_path = self.root / "evidence" / f"{task['id']}-{self.state['tasks'][task['id']]['attempt']}.json"
             save_json(evidence_path, evidence)
             failures = [index for index, check in enumerate(checks) if check["code"] != 0]
+            if not failures or repair_count >= repair_budget:
+                self.record_strict_outcomes(task, checks, candidate)
             if failures:
                 if repair_count >= repair_budget:
                     error = ("Task acceptance checks still fail after the bounded repair; inspect evidence"
