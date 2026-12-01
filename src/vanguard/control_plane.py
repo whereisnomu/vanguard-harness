@@ -9,7 +9,6 @@ import hashlib
 import json
 import os
 import re
-import time
 from datetime import datetime
 from pathlib import Path, PurePosixPath
 
@@ -513,6 +512,7 @@ class RunEnvelopes:
 
     def __init__(self, root, plan, routes, timeout, *, web_search_enabled=False):
         self.path = root / "envelope.json"
+        self.budget_path = root / "run-budget-contract.json"
         self.plan, self.routes, self.timeout = plan, routes, timeout
         self.tasks = {}
         self.web_search_enabled = web_search_enabled
@@ -533,10 +533,6 @@ class RunEnvelopes:
             raise ValueError("Invalid envelope data_class")
         max_retries = _envelope_number(options.get("max_retries"), "max_retries", 0, 1000, True, True)
         max_cost = _envelope_number(options.get("max_cost"), "max_cost", 0, 1_000_000, True)
-        run_seconds = _envelope_number(options.get("run_budget_seconds"), "run_budget_seconds",
-                                       1, 604800, True)
-        grace_seconds = _envelope_number(options.get("cancellation_grace_seconds"),
-                                         "cancellation_grace_seconds", 0, 60, True)
         timeout = _envelope_number(self.timeout, "check_timeout_seconds", 0.001, 86400)
         goal_hash, spec_hash = digest(self.plan["goal"]), digest(self.plan["spec"])
         tasks = {}
@@ -569,38 +565,69 @@ class RunEnvelopes:
         if tasks.keys() != state["tasks"].keys():
             raise ValueError("Invalid envelope task identity")
         envelope = {"version": 1, "tasks": tasks}
-        if run_seconds is not None or grace_seconds is not None:
-            ledger = state.get("run_budget")
-            expires_at = None
-            if run_seconds is not None:
-                if not isinstance(ledger, dict) or ledger.get("version") != 1:
-                    raise ValueError("Invalid or missing run budget ledger")
-                expires_at = _envelope_number(ledger.get("expires_at"), "run budget expiry",
-                                              0, 10_000_000_000)
-                if ledger.get("run_budget_seconds") != run_seconds:
-                    raise ValueError("Run budget ledger does not match configured budget")
-            envelope["run_budget"] = {
-                "version": 1, "run_budget_seconds": run_seconds,
-                "cancellation_grace_seconds": 5 if grace_seconds is None else grace_seconds,
-                "expires_at": expires_at,
-            }
+        budget = self.budget_contract(state)
+        if budget is not None:
+            envelope["run_budget"] = budget
         return envelope
+
+    def budget_contract(self, state):
+        """Bind the runner's original expiry without coupling it to task dispatch policy."""
+        options = self.plan.get("control_plane", {})
+        if not isinstance(options, dict):
+            raise ValueError("Invalid control_plane options")
+        seconds = _envelope_number(options.get("run_budget_seconds"), "run_budget_seconds",
+                                   1, 604800, True)
+        grace = _envelope_number(options.get("cancellation_grace_seconds"),
+                                 "cancellation_grace_seconds", 0, 60, True)
+        if seconds is None and grace is None:
+            return None
+        expires_at = None
+        if seconds is not None:
+            ledger = state.get("run_budget")
+            if not isinstance(ledger, dict) or ledger.get("version") != 1:
+                raise ValueError("Invalid or missing run budget ledger")
+            expires_at = _envelope_number(ledger.get("expires_at"), "run budget expiry",
+                                          0, 10_000_000_000)
+            if ledger.get("run_budget_seconds") != seconds:
+                raise ValueError("Run budget ledger does not match configured budget")
+        return {
+            "version": 1, "run_budget_seconds": seconds,
+            "cancellation_grace_seconds": 5 if grace is None else grace,
+            "expires_at": expires_at,
+        }
+
+    def bind_budget(self, state, *, resume):
+        budget = self.budget_contract(state)
+        path = self.budget_path
+        if path.is_symlink():
+            raise ValueError("Invalid run budget contract file")
+        if budget is None:
+            if path.exists():
+                raise ValueError("Configured run budget contract is missing from plan")
+            return
+        expected = {"run_id": state["run_id"], "base": state["base"], "budget": budget}
+        if not resume:
+            if path.exists():
+                raise ValueError("Run budget contract already exists")
+            save_json(path, expected)
+            return
+        try:
+            with path.open("rb") as stream:
+                saved = json.loads(stream.read(4096))
+                if stream.read(1):
+                    raise ValueError("Run budget contract is too large")
+        except (OSError, ValueError) as error:
+            raise ValueError("Invalid or missing run budget contract") from error
+        if saved != expected:
+            raise ValueError("Run budget expiry or contract changed since run creation")
 
     def initialize(self, state, *, resume):
         flag = os.environ.get("VANGUARD_CONTROL_PLANE")
         if flag not in (None, "0", "1"):
             raise ValueError("VANGUARD_CONTROL_PLANE must be 0 or 1")
+        self.bind_budget(state, resume=resume)
         if not resume:
             if flag == "1":
-                options = self.plan.get("control_plane", {})
-                if options.get("run_budget_seconds") is not None:
-                    if "run_budget" in state:
-                        raise ValueError("Run budget already initialized for a fresh run")
-                    state["run_budget"] = {
-                        "version": 1,
-                        "run_budget_seconds": options["run_budget_seconds"],
-                        "expires_at": time.time() + options["run_budget_seconds"],
-                    }
                 saved = self.build(state)
                 route_hash = digest(self.routes)
                 save_json(self.path, saved)
