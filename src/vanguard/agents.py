@@ -33,6 +33,15 @@ REFRAME_READ_ONLY = frozenset({"list_files", "read_file", "search_code", "read_s
 REFRAME_REQUIRED = "Repeated identical check failure: use read-only inspection or save a valid reframe first."
 
 
+def continuation_kind(worker, *, native_session_id=None):
+    """Describe what resume really does for this adapter."""
+    if isinstance(worker, LocalWorker):
+        return "local_checkpoint"
+    if native_session_id and getattr(worker, "supports_native_session_resume", False):
+        return "native_session"
+    return "fresh_invocation"
+
+
 class ContextLimitError(RuntimeError):
     pass
 
