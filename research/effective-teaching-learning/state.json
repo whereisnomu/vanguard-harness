@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "id": "effective-teaching-learning",
+  "repo": "C:\\Users\\admin\\.codex\\worktrees\\effective-teaching-learning\\vanguard-harness",
+  "question": "Какие проверенные научными данными практики помогают взрослым и студентам учиться долговременно, и как преподавателю проектировать занятия, материалы и презентации так, чтобы учащиеся достигали измеримых результатов? Как это соотносится с локальными пользовательскими материалами курса Павла Зыгмантовича «Как учиться лучше»?",
+  "phase": "review",
+  "created_at": "2026-12-01T15:22:26.414395+00:00",
+  "updated_at": "2026-12-01T16:19:37.522329+00:00",
+  "next_action": "Revisit the evidence when applying the skills to a new course or when new research and local learning outcomes become available.",
+  "done": [
+    "Completed a 35-source, 24-claim scoping review; analyzed all six course PDFs and locally transcribed all six audios; added and structurally validated two evidence-based Harness skills."
+  ],
+  "open_questions": [],
+  "budget": {
+    "max_sessions": null,
+    "max_minutes": null,
+    "max_model_calls": null
+  }
+}
