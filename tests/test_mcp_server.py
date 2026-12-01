@@ -77,6 +77,7 @@ def test_mcp_catalog_exposes_client_agnostic_task_and_research_tools():
         "vanguard_step_reviews",
 from .cli import outcome_summary, scorecard_summary
         "vanguard_capabilities",
+        "vanguard_app_config_status",
     }
 
 

@@ -80,6 +80,19 @@ class VanguardMCPService:
                 "coordination": self.coordination_status(str(repo))["claims"],
                 "server_version": __version__, "plan_schema": PLAN_SCHEMA}
 
+    def app_config_status(self, run_root):
+        from .app_adapters import VSCodeSettingsAdapter
+        from .app_transactions import AppTransactionJournal
+
+        adapter = VSCodeSettingsAdapter(Path(run_root).expanduser())
+        root = adapter.run_root
+        record = AppTransactionJournal(root / ".vanguard" / "app-transactions.json")._read()
+        rows = [item for item in record["transactions"] if item["adapter"] == adapter.name]
+        return {"run_root": str(root), "adapter": adapter.name,
+                "transactions": [{"operation_id": item["operation_id"], "target": item["target"],
+                                  "status": item["status"], "result": item.get("result")}
+                                 for item in rows]}
+
     def coordination_status(self, repo_path):
         repo = _git_root(repo_path)
         coordinator = ProjectCoordinator(
@@ -775,6 +788,11 @@ def create_server(service=None):
     async def vanguard_capabilities(profile: str) -> str:
         """Report safe capability knowledge for an already selected worker route."""
         return await _async_json_result(service.capabilities, profile)
+
+    @server.tool(name="vanguard_app_config_status", annotations=READ_ONLY)
+    async def vanguard_app_config_status(run_root: str) -> str:
+        """Read transaction IDs and statuses for one disposable app profile; omit setting values."""
+        return await _async_json_result(service.app_config_status, run_root)
 
     return server
 

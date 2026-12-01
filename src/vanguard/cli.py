@@ -648,6 +648,18 @@ def parser():
     revision.add_argument("--reason", required=True)
     revision.add_argument("--evidence", action="append", required=True)
     revision.add_argument("--out", required=True, help="New JSON file; existing files are never overwritten")
+    app_config = sub.add_parser("app-config", help="Inspect and transact one disposable app setting")
+    app_actions = app_config.add_subparsers(dest="app_config_action", required=True)
+    for action in ("inspect", "apply", "verify", "reconcile", "rollback"):
+        operation = app_actions.add_parser(action)
+        operation.add_argument("--run-root", required=True,
+                               help="Disposable app profile root; never the primary profile")
+        operation.add_argument("--adapter", choices=("vscode-settings",), required=True)
+        operation.add_argument("--target", default="User/settings.json")
+        if action != "inspect":
+            operation.add_argument("--operation-id", required=True)
+        if action == "apply":
+            operation.add_argument("--value", type=int, required=True)
     sub.add_parser("doctor", help="Inspect installed tools and the local API; no inference")
     sub.add_parser("models", help="List models exposed by the selected API")
     sub.add_parser("start", help="Open the interactive local-agent launcher")
@@ -1114,9 +1126,27 @@ def _intake_exit(result):
 
 
 def main(argv=None):
-    args = parser().parse_args(argv)
     try:
+        args = parser().parse_args(argv)
         command = args.command
+        if command == "app-config":
+            from .app_adapters import VSCodeSettingsAdapter
+            from .app_transactions import AppTransactionJournal
+
+            run_root = Path(args.run_root).expanduser()
+            adapter = VSCodeSettingsAdapter(run_root)
+            target = str((adapter.run_root / args.target).resolve())
+            journal = AppTransactionJournal(adapter.run_root / ".vanguard" / "app-transactions.json")
+            if args.app_config_action == "inspect":
+                result = journal.inspect(adapter=adapter, target=target)
+            else:
+                operation = getattr(journal, args.app_config_action)
+                kwargs = {"operation_id": args.operation_id, "adapter": adapter, "target": target}
+                if args.app_config_action == "apply":
+                    kwargs["value"] = args.value
+                result = operation(**kwargs)
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+            return 1 if result.get("status") == "conflict" else 0
         if command == "red-team":
             from .red_team import run_red_team
 
