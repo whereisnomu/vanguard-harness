@@ -3,9 +3,11 @@
 import ctypes
 import ctypes.wintypes
 import os
+import re
 import socket
 import subprocess
 import time
+from pathlib import Path
 from urllib.error import URLError
 from urllib.request import ProxyHandler, build_opener
 
@@ -26,20 +28,59 @@ class AppRuntime:
 
     @staticmethod
     def vscode_ui_gate(run_root, *, observation=None):
-        """Return the controller UI gate state; settings read-back is not UI evidence."""
+        """Return pass only for a matching controller observation with a checked PNG artifact."""
         if observation is None:
             return {
                 "status": "blocked-live",
                 "verdict": "blocked",
                 "reason": "controller UI observation is required",
             }
-        if not isinstance(observation, dict) or not observation.get("observed"):
+        if not isinstance(observation, dict):
             return {
                 "status": "blocked-live",
                 "verdict": "blocked",
                 "reason": "controller UI observation is incomplete",
             }
-        return {"status": "observed", "verdict": "pass", "observation": observation}
+        expected = observation.get("expected_tab_size")
+        observed = observation.get("effective_tab_size")
+        phase = observation.get("phase")
+        status_text = observation.get("status_bar_text")
+        title = observation.get("window_title")
+        expected_phase_value = {"apply": 4, "rollback": 2}.get(phase) if isinstance(phase, str) else None
+        if (observation.get("observed") is not True or observation.get("source") != "controller-cua"
+                or type(expected) is not int or expected not in range(1, 9)
+                or expected_phase_value != expected or type(observed) is not int or observed != expected
+                or not isinstance(status_text, str)
+                or not re.fullmatch(r"(?:Spaces|Пробелы):\s*[1-8]", status_text)
+                or int(re.search(r"[1-8]", status_text).group()) != expected
+                or not isinstance(title, str) or "test.txt" not in title.lower()):
+            return {
+                "status": "blocked-live",
+                "verdict": "blocked",
+                "reason": "controller UI observation does not match the expected VS Code state",
+            }
+        pointer = observation.get("artifact")
+        try:
+            from .artifacts import ArtifactCollector
+
+            checked = ArtifactCollector(run_root).validate(pointer)
+            if checked.get("media_type") != "image/png":
+                raise ValueError("controller UI evidence must be a PNG")
+            path = Path(run_root) / Path(*checked["path"].split("/"))
+            with path.open("rb") as stream:
+                if stream.read(8) != b"\x89PNG\r\n\x1a\n":
+                    raise ValueError("controller UI evidence is not a PNG image")
+        except (OSError, TypeError, ValueError, KeyError):
+            return {
+                "status": "blocked-live",
+                "verdict": "blocked",
+                "reason": "controller UI screenshot evidence is missing or invalid",
+            }
+        return {"status": "observed", "verdict": "pass", "observation": {
+            "phase": phase, "expected_tab_size": expected, "effective_tab_size": observed,
+            "status_bar_text": status_text, "window_title": title,
+            "artifact": checked,
+        }}
 
     @staticmethod
     def record_ui_evidence(run_root, run_id, *, task_id, attempt, criterion_id, revision,
