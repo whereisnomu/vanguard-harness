@@ -61,3 +61,35 @@ def test_saved_handoff_fields_are_validated_before_use(extra):
     )
     with pytest.raises(ValueError):
         handoffs.validate({**handoff, **extra}, current_spec="current", current_revision=None)
+
+
+def test_handoff_is_durable_and_bound_to_run_task_attempt_and_goal(tmp_path):
+    store = handoffs.HandoffStore(tmp_path, "0123456789ab")
+    spec = "do not persist the example secret"
+    goal = "a" * 64
+    revision = {"head": "b" * 40, "index_sha256": "c" * 64, "files_sha256": "d" * 64}
+    record = handoffs.create(
+        spec=spec, goal_sha256=goal, task_id="persist", attempt=2,
+        criteria=[{"id": "persistence", "status": "fail"}], verified_revision=revision,
+        changed_artifacts=["src/app.py"], blockers=["review-required"], next_action="rerun",
+        capabilities=["files"], continuation_kind="fresh_invocation",
+    )
+    context = {"current_spec": spec, "current_revision": revision, "current_goal_sha256": goal}
+    assert store.read("persist", 2, **context) is None
+    path = store.save("persist", 2, record, **context)
+    assert spec not in path.read_text(encoding="utf-8")
+    restored = handoffs.HandoffStore(tmp_path, "0123456789ab").read("persist", 2, **context)
+    assert restored["stale"] is False
+    assert restored["criteria"] == record["criteria"]
+    assert restored["verified_revision"] == revision
+    stale = store.read("persist", 2, **{**context, "current_goal_sha256": "e" * 64})
+    assert stale["stale"] and "stale-goal" in stale["blockers"]
+    with pytest.raises(ValueError, match="identity"):
+        handoffs.HandoffStore(tmp_path, "fedcba987654").read("persist", 2, **context)
+    with pytest.raises(ValueError, match="identity"):
+        store.save("persist", 3, record, **context)
+    with pytest.raises(ValueError, match="task"):
+        store.read("../persist", 2, **context)
+    path.write_bytes(b" " * (handoffs.MAX_BYTES + 1))
+    with pytest.raises(ValueError, match="16 KiB"):
+        store.read("persist", 2, **context)
