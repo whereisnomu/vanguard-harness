@@ -88,6 +88,62 @@ def validate_classification(task):
             raise ContractError(f"{label}.{field} must be a bounded list of unique capability names")
 
 
+_CAPABILITIES = {"files", "terminal", "local_browser", "vision", "native_ui", "app_config"}
+
+
+def _validate_outcomes_task(task, task_id):
+    requires = task.get("requires")
+    if (not isinstance(requires, list) or not requires
+            or any(not isinstance(value, str) or value not in _CAPABILITIES for value in requires)
+            or len(set(requires)) != len(requires)):
+        raise ContractError(f"{task_id}.requires must list unique known capabilities")
+
+    outcomes = task.get("outcomes")
+    if not isinstance(outcomes, list) or not outcomes:
+        raise ContractError(f"{task_id}.outcomes must contain at least one outcome")
+    outcome_ids = set()
+    for outcome in outcomes:
+        if not isinstance(outcome, dict):
+            raise ContractError(f"{task_id}.outcomes entries must be objects")
+        outcome_id = outcome.get("id")
+        if (not isinstance(outcome_id, str) or not re.fullmatch(r"[a-z][a-z0-9-]{0,39}", outcome_id)
+                or outcome_id in outcome_ids):
+            raise ContractError(f"{task_id}: invalid or duplicate outcome id")
+        if (not isinstance(outcome.get("criterion"), str) or not outcome["criterion"].strip()
+                or len(outcome["criterion"]) > 1000 or type(outcome.get("required")) is not bool):
+            raise ContractError(f"{task_id}.{outcome_id}: criterion and required boolean are required")
+        outcome_ids.add(outcome_id)
+
+    verification = task.get("verification")
+    if not isinstance(verification, list):
+        raise ContractError(f"{task_id}.verification must be a list")
+    verified = set()
+    for binding in verification:
+        if not isinstance(binding, dict):
+            raise ContractError(f"{task_id}.verification entries must be objects")
+        outcome_id, check_index = binding.get("outcome_id"), binding.get("check_index")
+        if (not isinstance(outcome_id, str) or outcome_id not in outcome_ids
+                or type(check_index) is not int or not 0 <= check_index < len(task["checks"])):
+            raise ContractError(f"{task_id}.verification must reference an outcome and existing check")
+        verified.add(outcome_id)
+    missing = {o["id"] for o in outcomes if o["required"]} - verified
+    if missing:
+        raise ContractError(f"{task_id}: required outcomes lack verification: {sorted(missing)}")
+
+    budget = task.get("execution_budget")
+    if not isinstance(budget, dict):
+        raise ContractError(f"{task_id}.execution_budget is required")
+    worker_seconds, attempts = budget.get("worker_seconds"), budget.get("max_new_attempts")
+    if type(worker_seconds) is not int or not 1 <= worker_seconds <= 3600:
+        raise ContractError(f"{task_id}.execution_budget.worker_seconds must be 1..3600")
+    if type(attempts) is not int or not 1 <= attempts <= 5:
+        raise ContractError(f"{task_id}.execution_budget.max_new_attempts must be 1..5")
+
+    paths = task["paths"]
+    if len(paths) > 6 or any(path.endswith("/") for path in paths):
+        raise ContractError(f"{task_id}.paths must contain at most six literal files; directory prefixes need rationale")
+
+
 def validate(plan):
     if not isinstance(plan, dict) or plan.get("version") != PLAN_SCHEMA:
         raise ContractError(f"Expected plan version {PLAN_SCHEMA}")
@@ -95,6 +151,10 @@ def validate(plan):
         raise ContractError("Plan name is required")
     if not isinstance(plan.get("spec"), str) or not plan["spec"].strip():
         raise ContractError("Write a spec with observable acceptance criteria first")
+    plan_contract = plan.get("plan_contract")
+    if plan_contract not in (None, "outcomes-v1"):
+        raise ContractError(f"Unknown plan_contract: {plan_contract!r}")
+    strict_outcomes = plan_contract == "outcomes-v1"
     goal = plan.get("goal")
     if goal is not None:
         if not isinstance(goal, dict):
@@ -170,6 +230,8 @@ def validate(plan):
         if "classification" in t:
             validate_classification(t)
         commands(t.get("checks"), f"{tid}.checks")
+        if strict_outcomes:
+            _validate_outcomes_task(t, tid)
         if "red" in t:
             r = t["red"]
             if (not isinstance(r, dict) or type(r.get("check")) is not int
