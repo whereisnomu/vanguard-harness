@@ -1,6 +1,7 @@
 import os
 import subprocess
 import sys
+import threading
 import time
 
 from vanguard.process import run
@@ -51,3 +52,34 @@ def test_legacy_process_result_shape_is_preserved(tmp_path):
     assert result["output"].strip() == "ok"
     assert result["code"] == 0
     assert result["stop_reason"] is None
+
+
+def test_large_stdin_does_not_prevent_cancellation(tmp_path):
+    stop = threading.Event()
+    timer = threading.Timer(0.25, stop.set)
+    timer.start()
+    try:
+        result = run([sys.executable, "-c", "import time; time.sleep(3)"], tmp_path,
+                     input_text="x" * 512_000, cancel_event=stop, cancellation_grace=1)
+    finally:
+        timer.cancel()
+    assert result["stop_reason"] == "cancelled"
+    assert result["seconds"] < 2.5
+
+
+def test_expired_deadline_does_not_spawn(tmp_path, monkeypatch):
+    calls = []
+    monkeypatch.setattr(subprocess, "Popen", lambda *args, **kwargs: calls.append(args))
+    result = run([sys.executable, "-c", "pass"], tmp_path, deadline=time.monotonic() - 0.1)
+    assert result["stop_reason"] == "deadline"
+    assert calls == []
+
+
+def test_checkpoint_records_advanced_clock():
+    clock = [10.0]
+    budget = RunBudget.start(20, wall_time=1000, monotonic=lambda: clock[0])
+    clock[0] += 8
+    snapshot = budget.snapshot()
+    resumed = RunBudget.resume(snapshot, wall_time=1004)
+    assert resumed.blocker == "clock_moved_backwards"
+    assert resumed.remaining() <= 12

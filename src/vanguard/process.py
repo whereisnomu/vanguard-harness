@@ -6,6 +6,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from contextlib import nullcontext
 from pathlib import Path
 
 
@@ -161,47 +162,53 @@ def process_alive(pid, creation_time=None):
         kernel32.CloseHandle(handle)
 
 
-def run(argv, cwd, timeout=120, env=None, input_text=None, inherit_env=True, log_root=None, log_secrets=(),
-        cancel=None, *, deadline=None, cancel_event=None, cancellation_grace=5):
+def run(argv, cwd, timeout=120, env=None, input_text=None, inherit_env=True, log_root=None, log_secrets=(), cancel=None, *,
+        deadline=None, cancel_event=None, cancellation_grace=5):
     argv = [python_executable() if a == "{python}" else a for a in argv]
-    variables = (dict(os.environ) if inherit_env else
-                 {key: value for key, value in os.environ.items() if key.upper() in CHECK_ENV_ALLOWLIST})
+    if inherit_env:
+        variables = dict(os.environ)
+    else:
+        allowed = {"PATH", "SYSTEMROOT", "WINDIR", "COMSPEC", "PATHEXT", "TEMP", "TMP", "TMPDIR",
+                   "USERPROFILE", "HOME", "APPDATA", "LOCALAPPDATA", "SYSTEMDRIVE", "HOMEDRIVE", "HOMEPATH"}
+        variables = {key: value for key, value in os.environ.items() if key.upper() in allowed}
     variables.update(PYTHONDONTWRITEBYTECODE="1", PYTHONUTF8="1", PYTHONIOENCODING="utf-8")
     variables.update(env or {})
     started = time.monotonic()
-    limit = started + timeout
-    if deadline is not None:
-        limit = min(limit, float(deadline))
-    with tempfile.TemporaryFile() as log:
-        process = subprocess.Popen(argv, cwd=cwd, env=variables,
-                                   stdin=subprocess.PIPE if input_text is not None else subprocess.DEVNULL,
-                                   stdout=log, stderr=subprocess.STDOUT,
-                                   start_new_session=os.name != "nt", **background_process_kwargs())
-        stop_reason = None
-        pending_input = input_text.encode("utf-8") if input_text is not None else None
-        try:
-            while True:
-                if (cancel is not None and cancel()) or (cancel_event is not None and cancel_event.is_set()):
-                    stop_reason = "cancelled"
-                    break
-                remaining = limit - time.monotonic()
-                if remaining <= 0:
-                    stop_reason = "deadline" if deadline is not None and deadline <= started + timeout else "timeout"
-                    break
-                try:
-                    if input_text is None:
-                        process.wait(timeout=min(0.2, remaining))
-                    else:
-                        data, pending_input = pending_input, None
-                        process.communicate(input=data, timeout=min(0.2, remaining))
-                    break
-                except subprocess.TimeoutExpired:
-                    continue
-            if stop_reason:
-                _terminate_owned_process(process, cancellation_grace)
-        except BaseException:
-            _terminate_owned_process(process, cancellation_grace)
-            raise
+    local_deadline = started + timeout
+    deadline_owns_stop = deadline is not None and float(deadline) <= local_deadline
+    if deadline_owns_stop:
+        local_deadline = float(deadline)
+
+    def stop():
+        if (cancel is not None and cancel()) or (cancel_event is not None and cancel_event.is_set()):
+            return "cancelled"
+        if time.monotonic() >= local_deadline:
+            return "deadline" if deadline_owns_stop else "timeout"
+        return None
+
+    input_stream = tempfile.TemporaryFile() if input_text is not None else nullcontext(subprocess.DEVNULL)
+    # A file prevents deadlock and unbounded RAM from noisy check commands.
+    with input_stream as stdin, tempfile.TemporaryFile() as log:
+        if input_text is not None:
+            stdin.write(input_text.encode("utf-8"))
+            stdin.seek(0)
+        stop_reason = stop()
+        returncode = None
+        if stop_reason is None:
+            p = subprocess.Popen(argv, cwd=cwd, env=variables, stdin=stdin, stdout=log,
+                                 stderr=subprocess.STDOUT, start_new_session=os.name != "nt",
+                                 **background_process_kwargs())
+            try:
+                while p.poll() is None:
+                    stop_reason = stop()
+                    if stop_reason:
+                        _terminate_owned_process(p, cancellation_grace)
+                        break
+                    time.sleep(min(0.05, max(0.001, local_deadline - time.monotonic())))
+            except BaseException:
+                _terminate_owned_process(p, cancellation_grace)
+                raise
+            returncode = p.returncode
         log.seek(0, 2)
         length = log.tell()
         padding = max((len(secret.encode("utf-8")) for secret in log_secrets), default=0) + 512 if log_root else 0
@@ -213,9 +220,10 @@ def run(argv, cwd, timeout=120, env=None, input_text=None, inherit_env=True, log
             from .redact import redact
             output = redact(output, log_secrets)[-32000:]
             ref = store_log(log_root, log, log_secrets)
-    result = {"argv": argv, "code": 130 if stop_reason == "cancelled" else 124 if stop_reason else process.returncode,
-              "output": output, "timeout": stop_reason in ("deadline", "timeout"),
-              "stop_reason": stop_reason, "seconds": round(time.monotonic() - started, 3)}
+    timed_out = stop_reason in ("deadline", "timeout")
+    result = {"argv": argv, "code": 130 if stop_reason == "cancelled" else 124 if timed_out else returncode,
+            "output": output, "timeout": timed_out,
+            "stop_reason": stop_reason, "seconds": round(time.monotonic() - started, 3)}
     if stop_reason == "cancelled":
         result["cancelled"] = True
     if ref:
