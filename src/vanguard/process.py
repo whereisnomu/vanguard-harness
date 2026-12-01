@@ -162,71 +162,46 @@ def process_alive(pid, creation_time=None):
 
 
 def run(argv, cwd, timeout=120, env=None, input_text=None, inherit_env=True, log_root=None, log_secrets=(),
-        cancel=None):
+        cancel=None, *, deadline=None, cancel_event=None, cancellation_grace=5):
     argv = [python_executable() if a == "{python}" else a for a in argv]
-    if inherit_env:
-        variables = dict(os.environ)
-    else:
-        variables = {key: value for key, value in os.environ.items()
-                     if key.upper() in CHECK_ENV_ALLOWLIST}
+    variables = (dict(os.environ) if inherit_env else
+                 {key: value for key, value in os.environ.items() if key.upper() in CHECK_ENV_ALLOWLIST})
     variables.update(PYTHONDONTWRITEBYTECODE="1", PYTHONUTF8="1", PYTHONIOENCODING="utf-8")
     variables.update(env or {})
     started = time.monotonic()
-    # A file prevents deadlock and unbounded RAM from noisy check commands.
+    limit = started + timeout
+    if deadline is not None:
+        limit = min(limit, float(deadline))
     with tempfile.TemporaryFile() as log:
-        p = subprocess.Popen(argv, cwd=cwd, env=variables,
-                             stdin=subprocess.PIPE if input_text is not None else subprocess.DEVNULL,
-                             stdout=log, stderr=subprocess.STDOUT,
-                             start_new_session=os.name != "nt", **background_process_kwargs())
-        timed_out = False
-        cancelled = False
+        process = subprocess.Popen(argv, cwd=cwd, env=variables,
+                                   stdin=subprocess.PIPE if input_text is not None else subprocess.DEVNULL,
+                                   stdout=log, stderr=subprocess.STDOUT,
+                                   start_new_session=os.name != "nt", **background_process_kwargs())
+        stop_reason = None
+        pending_input = input_text.encode("utf-8") if input_text is not None else None
         try:
-            if cancel is not None:
-                pending_input = input_text.encode("utf-8") if input_text is not None else None
-                while True:
-                    if cancel():
-                        cancelled = True
-                        raise subprocess.TimeoutExpired(argv, timeout)
-                    remaining = timeout - (time.monotonic() - started)
-                    if remaining <= 0:
-                        raise subprocess.TimeoutExpired(argv, timeout)
-                    try:
-                        if input_text is None:
-                            p.wait(timeout=min(0.2, remaining))
-                        else:
-                            data, pending_input = pending_input, None
-                            p.communicate(input=data, timeout=min(0.2, remaining))
-                        break
-                    except subprocess.TimeoutExpired:
-                        continue
-            elif input_text is None:
-                p.wait(timeout=timeout)
-            else:
-                p.communicate(input=input_text.encode("utf-8"), timeout=timeout)
-        except subprocess.TimeoutExpired:
-            timed_out = not cancelled
-            if os.name == "nt":
-                subprocess.run(["taskkill", "/PID", str(p.pid), "/T", "/F"],
-                               capture_output=True, check=False, **background_process_kwargs())
-            else:
+            while True:
+                if (cancel is not None and cancel()) or (cancel_event is not None and cancel_event.is_set()):
+                    stop_reason = "cancelled"
+                    break
+                remaining = limit - time.monotonic()
+                if remaining <= 0:
+                    stop_reason = "deadline" if deadline is not None and deadline <= started + timeout else "timeout"
+                    break
                 try:
-                    os.killpg(p.pid, signal.SIGKILL)
-                except ProcessLookupError:
-                    pass
-            try:
-                p.wait(timeout=15)
-            except subprocess.TimeoutExpired:
-                # taskkill can fail on a protected child; never wait forever.
-                kill = getattr(p, "kill", None)
-                if kill is not None:
-                    try:
-                        kill()
-                    except OSError:
-                        pass
-                try:
-                    p.wait(timeout=5)
+                    if input_text is None:
+                        process.wait(timeout=min(0.2, remaining))
+                    else:
+                        data, pending_input = pending_input, None
+                        process.communicate(input=data, timeout=min(0.2, remaining))
+                    break
                 except subprocess.TimeoutExpired:
-                    pass
+                    continue
+            if stop_reason:
+                _terminate_owned_process(process, cancellation_grace)
+        except BaseException:
+            _terminate_owned_process(process, cancellation_grace)
+            raise
         log.seek(0, 2)
         length = log.tell()
         padding = max((len(secret.encode("utf-8")) for secret in log_secrets), default=0) + 512 if log_root else 0
@@ -238,13 +213,45 @@ def run(argv, cwd, timeout=120, env=None, input_text=None, inherit_env=True, log
             from .redact import redact
             output = redact(output, log_secrets)[-32000:]
             ref = store_log(log_root, log, log_secrets)
-    result = {"argv": argv, "code": 130 if cancelled else 124 if timed_out else p.returncode, "output": output,
-              "timeout": timed_out, "seconds": round(time.monotonic() - started, 3)}
-    if cancelled:
+    result = {"argv": argv, "code": 130 if stop_reason == "cancelled" else 124 if stop_reason else process.returncode,
+              "output": output, "timeout": stop_reason in ("deadline", "timeout"),
+              "stop_reason": stop_reason, "seconds": round(time.monotonic() - started, 3)}
+    if stop_reason == "cancelled":
         result["cancelled"] = True
     if ref:
         result["log_ref"] = ref
     return result
+
+
+def _terminate_owned_process(process, grace):
+    """Stop the process tree owned by this invocation, then reap its root."""
+    grace = max(0.0, float(grace))
+    if process.poll() is not None:
+        return
+    if os.name == "nt":
+        try:
+            subprocess.run(["taskkill", "/PID", str(process.pid), "/T", "/F"],
+                           capture_output=True, check=False, timeout=max(1.0, grace))
+        except (OSError, subprocess.TimeoutExpired):
+            process.kill()
+    else:
+        try:
+            os.killpg(process.pid, signal.SIGTERM)
+        except ProcessLookupError:
+            pass
+        try:
+            process.wait(timeout=grace)
+        except subprocess.TimeoutExpired:
+            try:
+                os.killpg(process.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+    try:
+        process.wait(timeout=max(1.0, grace))
+    except subprocess.TimeoutExpired:
+        process.kill()
+        process.wait()
+
 
 
 def git(repo, *args):
