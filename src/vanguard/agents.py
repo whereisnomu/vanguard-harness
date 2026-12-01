@@ -17,6 +17,7 @@ from . import code_search, obscura_search
 from .contracts import owns, safe_relative
 from .dispatch_evidence import DispatchStopped
 from .evaluation import revision
+from .http_transport import MAX_RESPONSE_BYTES, RequestCancelled, bounded_request
 from .process import python_executable, run
 from .storage import save_json, write_bytes
 from .sessions import REDACTED_TOOL_ARGUMENTS, Session, WorkPaused, digest
@@ -86,7 +87,7 @@ class ChatClient:
                                        if isinstance(prompt_cache_retention, str) and prompt_cache_retention else None)
         self.calls = 0
 
-    def request(self, path, value=None):
+    def request(self, path, value=None, *, deadline=None, cancel_event=None):
         headers = {"Content-Type": "application/json"}
         if self.require_key and not os.environ.get(self.key_env):
             raise ValueError(f"Required API key environment variable is missing: {self.key_env}")
@@ -96,6 +97,21 @@ class ChatClient:
         if path.startswith("/api/"):
             parsed = urllib.parse.urlsplit(base)
             base = urllib.parse.urlunsplit((parsed.scheme, parsed.netloc, "", "", ""))
+        if deadline is not None or cancel_event is not None:
+            status, data = bounded_request(base + path, value, self.key_env, self.timeout,
+                                           deadline=deadline, cancel_event=cancel_event, local_only=self.local_only)
+            kind = status.get("kind")
+            if kind == "context":
+                raise ContextLimitError("Model rejected the prompt context size")
+            if kind == "http" and status.get("status") in (429, 502, 503, 504):
+                raise ProviderUnavailable(f"Model API returned HTTP {status['status']}")
+            if kind == "http":
+                raise RuntimeError(f"Model API returned HTTP {status['status']}")
+            if kind == "oversized" or len(data) > MAX_RESPONSE_BYTES:
+                raise RuntimeError("API response exceeds 2 MiB")
+            if kind != "ok":
+                raise RuntimeError("Model HTTP transport failed")
+            return json.loads(data)
         req = urllib.request.Request(base + path,
                                      data=json.dumps(value).encode() if value is not None else None,
                                      headers=headers)
@@ -124,11 +140,11 @@ class ChatClient:
     def models(self):
         return [m["id"] for m in self.request("/models").get("data", [])]
 
-    def loaded_context(self):
+    def loaded_context(self, *, deadline=None, cancel_event=None):
         if urllib.parse.urlsplit(self.base_url).hostname not in ("127.0.0.1", "localhost", "::1"):
             return None
         try:
-            for model in self.request("/api/v1/models").get("models", []):
+            for model in self.request("/api/v1/models", deadline=deadline, cancel_event=cancel_event).get("models", []):
                 for instance in model.get("loaded_instances", []):
                     if instance.get("id") == self.model:
                         return instance.get("config", {}).get("context_length")
@@ -137,20 +153,26 @@ class ChatClient:
                     sizes = [x for x in sizes if isinstance(x, int) and x > 0]
                     if sizes:
                         return min(sizes)
+        except RequestCancelled:
+            raise
+        except TimeoutError:
+            if deadline is not None and time.monotonic() >= deadline:
+                raise
         except (OSError, RuntimeError, ValueError, KeyError):
             pass
         return None
 
-    def resolve_model(self):
+    def resolve_model(self, *, deadline=None, cancel_event=None):
         if not self.model:
-            models = self.models()
+            models = self.request("/models", deadline=deadline, cancel_event=cancel_event).get("data", [])
+            models = [model["id"] for model in models]
             if len(models) != 1:
                 raise ValueError("Select --model explicitly; API returned zero or multiple models")
             self.model = models[0]
         return self.model
 
-    def complete(self, messages, tools=None):
-        self.resolve_model()
+    def complete(self, messages, tools=None, *, deadline=None, cancel_event=None):
+        self.resolve_model(deadline=deadline, cancel_event=cancel_event)
         payload = {"model": self.model, "messages": messages, self.max_tokens_field: self.max_tokens}
         if self.send_temperature:
             payload["temperature"] = 0.2
@@ -163,7 +185,7 @@ class ChatClient:
         if tools:
             payload.update(tools=tools, tool_choice="auto")
         self.calls += 1
-        response = self.request("/chat/completions", payload)
+        response = self.request("/chat/completions", payload, deadline=deadline, cancel_event=cancel_event)
         choice = response["choices"][0]
         if choice.get("finish_reason") == "length":
             raise RuntimeError("Model output was truncated; no success recorded")
@@ -551,10 +573,21 @@ class LocalWorker:
             task_tools = [schema for schema in task_tools if schema["function"]["name"] in allowed]
         windows_used = 1
         policy = context.get("dispatch_policy")
+        deadline = context.get("deadline")
+        request_cancel = context.get("cancel")
         discovered = None
         if hasattr(client, "loaded_context"):
-            discovered = (policy.invoke("model_metadata", client.loaded_context)
-                          if policy else client.loaded_context())
+            def discover():
+                return (client.loaded_context(deadline=deadline, cancel_event=request_cancel)
+                        if isinstance(client, ChatClient) else client.loaded_context())
+            try:
+                discovered = policy.invoke("model_metadata", discover) if policy else discover()
+            except RequestCancelled:
+                session.pause("Model request cancelled; resume continues this worktree")
+            except TimeoutError:
+                if deadline is not None and time.monotonic() >= deadline:
+                    session.pause("Run deadline expired during model discovery")
+                raise
         window = min(self.context_tokens, discovered) if self.context_tokens and discovered else (
             self.context_tokens or discovered or 16384)
         # Conservative byte-based estimate, not a tokenizer. Reserve generation and tool response space.
@@ -629,14 +662,22 @@ class LocalWorker:
                 context["budget_step"]("model")
             try:
                 request = request_messages(messages, data["window_turns"], windows_used)
+                def complete():
+                    return (client.complete(request, task_tools, deadline=deadline, cancel_event=request_cancel)
+                            if isinstance(client, ChatClient) else client.complete(request, task_tools))
                 if policy:
                     if isinstance(client, ChatClient) and not client.model:
-                        policy.invoke("model_discovery", client.resolve_model)
-                    message, usage = policy.invoke(
-                        "model", lambda: client.complete(request, task_tools),
-                        billable=True, model_usage=True)
+                        policy.invoke("model_discovery", lambda: client.resolve_model(
+                            deadline=deadline, cancel_event=request_cancel))
+                    message, usage = policy.invoke("model", complete, billable=True, model_usage=True)
                 else:
-                    message, usage = client.complete(request, task_tools)
+                    message, usage = complete()
+            except RequestCancelled:
+                session.pause("Model request cancelled; resume continues this worktree")
+            except TimeoutError:
+                if deadline is not None and time.monotonic() >= deadline:
+                    session.pause("Run deadline expired during model request")
+                raise
             except ProviderUnavailable as error:
                 if self.fallback_client is None or data.get("fallback_used"):
                     session.pause(f"Model call stopped: {error}; state saved")
@@ -684,7 +725,9 @@ class LocalWorker:
                     continue
                 summary = message.get("content") or ""
                 if (directory / ".git").exists():
-                    diff = run(["git", "diff", "--check"], directory, context["timeout"])
+                    diff = run(["git", "diff", "--check"], directory, context["timeout"],
+                               deadline=context.get("deadline"), cancel_event=context.get("cancel"),
+                               cancellation_grace=context.get("cancellation_grace", 5))
                     if diff["code"]:
                         data["preflight_failures"] += 1
                         data["events"].append({"tool": "preacceptance_diff", "error": True, "result": diff})
@@ -1040,24 +1083,25 @@ class HermesWorker:
         self.model, self.timeout, self.provider = model, timeout, provider
 
     def __call__(self, task, directory, context):
+        run_options = _run_options(context)
         prompt = external_worker_prompt(task, directory, context, "hermes")
         preflight = hermes_config_preflight(self.executable, self.home, directory,
-                                            self.provider, self.model)
+                                            self.provider, self.model, **run_options)
         if not preflight["ready"]:
             raise RuntimeError("Hermes preflight failed: " + "; ".join(preflight["issues"]))
         argv = [self.executable, "chat", "--query-file", "-", "--oneshot", "--source", "tool",
                 "--cli", "--quiet", "--in", str(directory), "--toolsets", "file,terminal",
                 "--max-turns", "24"]
         if self.provider != "openai-codex":
-            argv.extend(["--run-budget", str(self.timeout)])
+            argv.extend(["--run-budget", str(_bounded_timeout(self.timeout, context))])
         if self.provider:
             argv.extend(["--provider", self.provider])
         if self.model:
             argv.extend(["--model", self.model])
         env = {"HERMES_HOME": self.home, "TERMINAL_CWD": str(directory)}
         env.update(worker_environment(task, context, directory) or {})
-        cancellation = {"cancel": context["process_cancel"]} if context.get("process_cancel") else {}
-        result = run(argv, directory, self.timeout, env=env, input_text=prompt, **cancellation)
+        result = run(argv, directory, _bounded_timeout(self.timeout, context), env=env, input_text=prompt,
+                     **_run_options(context))
         save_json(Path(context["run_dir"]) / "evidence" / f"hermes-{task['id']}-{context.get('attempt', 1)}.json", result)
         if result.get("cancelled"):
             raise RuntimeError("External worker interrupted; inspect its worktree before --retry-failed")
@@ -1118,9 +1162,8 @@ class CodexWorker:
             argv.extend(["-c", f"model_reasoning_effort={json.dumps(self.reasoning_effort)}"])
         argv.extend(browser)
         argv.append("-")
-        cancellation = {"cancel": context["process_cancel"]} if context.get("process_cancel") else {}
-        result = run(argv, directory, self.timeout,
-                     env=worker_environment(task, context, directory), input_text=prompt, **cancellation)
+        result = run(argv, directory, _bounded_timeout(self.timeout, context),
+                     env=worker_environment(task, context, directory), input_text=prompt, **_run_options(context))
         save_json(Path(context["run_dir"]) / "evidence" / f"codex-{task['id']}-{context.get('attempt', 1)}.json", result)
         if result.get("cancelled"):
             raise RuntimeError("External worker interrupted; inspect its worktree before --retry-failed")
@@ -1344,7 +1387,28 @@ class HermesClient:
         return {"role": "assistant", "content": content}, {}
 
 
-def hermes_config_preflight(executable, home, cwd, provider=None, model=None):
+def _run_options(context):
+    options = {}
+    if context.get("deadline") is not None:
+        options["deadline"] = context["deadline"]
+    if context.get("cancel") is not None:
+        options["cancel_event"] = context["cancel"]
+    if "cancellation_grace" in context:
+        options["cancellation_grace"] = context["cancellation_grace"]
+    if context.get("process_cancel") is not None:
+        options["cancel"] = context["process_cancel"]
+    return options
+
+
+def _bounded_timeout(timeout, context):
+    deadline = context.get("deadline")
+    if deadline is None:
+        return timeout
+    return max(0.0, min(float(timeout), float(deadline) - time.monotonic()))
+
+
+def hermes_config_preflight(executable, home, cwd, provider=None, model=None, *,
+                            deadline=None, cancel_event=None, cancellation_grace=5):
     """Check the local Hermes route before a long planner/worker process starts.
 
     Hermes' troubleshooting mode ignores ``config.yaml``.  Vanguard relies on the
@@ -1357,8 +1421,12 @@ def hermes_config_preflight(executable, home, cwd, provider=None, model=None):
         return result
     result["checked"] = True
     try:
-        config = run([str(executable), "config", "get", "model", "--json"], cwd, 10,
-                     env={"HERMES_HOME": str(home), "TERMINAL_CWD": str(cwd)})
+        remaining = max(0.0, min(10.0, deadline - time.monotonic())) if deadline is not None else 10
+        options = ({"deadline": deadline, "cancel_event": cancel_event,
+                    "cancellation_grace": cancellation_grace}
+                   if deadline is not None or cancel_event is not None else {})
+        config = run([str(executable), "config", "get", "model", "--json"], cwd, remaining,
+                     env={"HERMES_HOME": str(home), "TERMINAL_CWD": str(cwd)}, **options)
     except OSError:
         result.update(ready=False, code=None)
         result["issues"].append("Hermes executable is not available")
