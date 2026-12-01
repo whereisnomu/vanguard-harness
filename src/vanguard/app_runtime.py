@@ -9,6 +9,9 @@ import time
 from urllib.error import URLError
 from urllib.request import ProxyHandler, build_opener
 
+from .artifacts import ArtifactCollector
+from .outcomes import OutcomeStore
+
 
 class AppRuntimeError(RuntimeError):
     """The disposable application could not be started or safely stopped."""
@@ -20,6 +23,31 @@ class AppRuntime:
     MAX_READINESS_SECONDS = 15
     HOST = "127.0.0.1"
     _http = build_opener(ProxyHandler({}))
+
+    @staticmethod
+    def record_ui_evidence(run_root, run_id, *, task_id, attempt, criterion_id, revision,
+                           verdict, expected, observed, artifacts):
+        """Bind explicitly supplied controller UI evidence to a checked outcome.
+
+        ``artifacts`` is a bounded list of ``(name, media_type, bytes)`` tuples
+        collected by the controller (for example browser screenshot and DOM
+        observation). Browser navigation never writes paths directly. The shared
+        stores enforce safe artifact paths, size/digest checks, and exact revision
+        binding before a controller verdict is persisted.
+        """
+        if not isinstance(artifacts, (list, tuple)) or len(artifacts) > 8:
+            raise ValueError("UI evidence must contain at most 8 explicit artifacts")
+        collector = ArtifactCollector(run_root)
+        pointers = []
+        for name, media_type, data in artifacts:
+            pointers.append(collector.collect(
+                data, name=name, media_type=media_type, collector="controller-ui",
+            ))
+        return OutcomeStore(run_root, run_id).record(
+            task_id=task_id, attempt=attempt, criterion_id=criterion_id,
+            revision=revision, verdict=verdict, observer="controller",
+            expected=expected, observed=observed, artifacts=pointers,
+        )
 
     @staticmethod
     def _process_identity(process):
