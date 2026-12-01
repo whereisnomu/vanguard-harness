@@ -63,6 +63,25 @@ def task_risk_tier(plan, task):
     overall = (plan.get("risk_review") or {}).get("risk", "unassessed")
     individual = (task.get("risk_review") or {}).get("risk", overall)
     return max((overall, individual), key=lambda risk: order.get(risk, 3))
+def validate_classification(task):
+    route = task["classification"]
+    label = f"{task['id']}.classification"
+    if not isinstance(route, dict):
+        raise ContractError(f"{label} must be an object")
+    for field, limit in (("intent", 100), ("domain", 100), ("rationale", 500)):
+        value = route.get(field)
+        if not isinstance(value, str) or not value.strip() or len(value) > limit:
+            raise ContractError(f"{label}.{field} must be bounded non-empty text")
+    confidence = route.get("confidence")
+    if type(confidence) not in (int, float) or not 0 <= confidence <= 1:
+        raise ContractError(f"{label}.confidence must be a finite number from 0 to 1")
+    for field, pattern in (("tools", r"[a-z][a-z0-9_]{0,63}"),
+                           ("unavailable", r"[a-z0-9][a-z0-9_:-]{0,99}")):
+        values = route.get(field)
+        if (not isinstance(values, list) or len(values) > 32
+                or any(not isinstance(value, str) or not re.fullmatch(pattern, value) for value in values)
+                or len(set(values)) != len(values)):
+            raise ContractError(f"{label}.{field} must be a bounded list of unique capability names")
 
 
 def validate(plan):
@@ -144,6 +163,8 @@ def validate(plan):
             not isinstance(s, str) or not re.fullmatch(r"[a-z0-9-]+", s) for s in t.get("skills", [])
         ):
             raise ContractError(f"{tid}: invalid skill names")
+        if "classification" in t:
+            validate_classification(t)
         commands(t.get("checks"), f"{tid}.checks")
         if "red" in t:
             r = t["red"]
