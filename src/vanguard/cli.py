@@ -887,7 +887,8 @@ def _finish_intake(job, state, decision, cfg, root, config_path):
         files = [f for f in git(repo, "ls-files").splitlines() if not private(f)]
         selected = profile(argparse.Namespace(**options), cfg)
         authorize_codex(selected, root, codex_account_status)
-        plan = make_plan(planner_for(selected, cfg, root, repo), request, files, decision)
+        plan = make_plan(planner_for(selected, cfg, root, repo), request, files, decision,
+                         worker_backend=selected["backend"], skills_root=root / ".agents/skills")
         save_json(out, plan)
         result = {"plan": str(out), "tasks": len(plan["tasks"]),
                   "next": "Read the spec, scopes and executable check commands, then run this plan"}

@@ -80,10 +80,9 @@ class OpenCodeWorker:
         self.executable, self.model, self.timeout = str(executable), _model(model), timeout
 
     def __call__(self, task, directory, context):
-        from .agents import messages_for, worker_environment
+        from .agents import external_worker_prompt, worker_environment
 
-        prompt = "\n\n".join(message["content"] for message in messages_for(task, directory, context,
-                                                                                backend="opencode"))
+        prompt = external_worker_prompt(task, directory, context, "opencode")
         prompt += "\nDo not commit, push, or invoke another orchestrator. Stay in the assigned paths."
         if context.get("verification_feedback"):
             prompt += "\nController verification feedback:\n" + json.dumps(context["verification_feedback"])

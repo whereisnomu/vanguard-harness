@@ -192,7 +192,8 @@ class VanguardMCPService:
         planner = planner_for(selected, self.cfg, self.root, repo)
         extra = {"job_dir": job, "requirements": decision} if job or decision["spec_block"] else {}
         prepared = prepare_request(repo, request, self.root / ".vanguard" / "jobs", planner,
-                                   backend=profile, model=selected.get("model"), **extra)
+                                   backend=profile, model=selected.get("model"), worker_backend=selected["backend"],
+                                   skills_root=self.root / ".agents/skills", **extra)
         if client_identity is not None:
             save_json(prepared["job_dir"] / "client-identity.json", client_identity)
         from .data_policy import configured_routes, explain_routes

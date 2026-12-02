@@ -98,7 +98,7 @@ def test_prepare_task_uses_configured_default_and_returns_durable_goal(tmp_path,
     seen = {}
     monkeypatch.setattr(mcp_server, "planner_for",
                         lambda selected, cfg, harness_root, cwd: seen.update(selected=selected) or object())
-    monkeypatch.setattr(mcp_server, "prepare_request", lambda repo, request, jobs, planner, backend, model: (
+    monkeypatch.setattr(mcp_server, "prepare_request", lambda repo, request, jobs, planner, backend, model, **_: (
         seen.update(backend=backend) or {"job_dir": jobs / "a1b2c3d4e5f6",
             "plan_path": jobs / "a1b2c3d4e5f6" / "plan.json",
             "lifecycle_path": jobs / "a1b2c3d4e5f6" / "lifecycle.json", "plan": plan}))

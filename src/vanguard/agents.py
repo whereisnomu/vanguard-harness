@@ -1363,7 +1363,7 @@ def hermes_config_preflight(executable, home, cwd, provider=None, model=None):
 
 def validate_task_route(task, worker_backend, catalog):
     """Check a contract-validated classification against installed worker capabilities."""
-    from .contracts import ContractError
+    from .contracts import RouteError as ContractError
 
     route = task["classification"]
     task_id = task["id"]
@@ -1395,8 +1395,9 @@ def make_plan(client, request, project_files=(), requirements=None, *, worker_ba
     from .contracts import ContractError
     from .requirements_formalizer import require_ready
 
-    if skills_root is None:
-        skills_root = Path(__file__).resolve().parents[2] / ".agents" / "skills"
+    if skills_root is None or not Path(skills_root).is_dir():
+        from .paths import skills_dir
+        skills_root = skills_dir()
     catalog = build_catalog(skills_root)
 
     if requirements is None:

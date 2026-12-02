@@ -31,11 +31,12 @@ or underscores. Unavailable capability identifiers start with a lowercase ASCII 
 contain up to 100 lowercase ASCII letters, digits, underscores, hyphens, or colons.
 The task's existing `skills` field remains the canonical skill selection.
 
-The v1 contract checks classification shape independently of any installation. For model-generated
-plans, `make_plan` supplies the catalog and the selected `worker_backend` with the request in its
-single model call. It accepts a `skills_root` override for the Harness installation and defaults
-to the installation's `.agents/skills` directory. Until the planning entry points pass their
-effective backend explicitly, the shared function defaults to Hermes.
+The v1 contract checks classification shape independently of any installation. CLI `plan`, MCP
+preparation, the terminal launcher and Desktop all call `make_plan` with the selected profile's
+backend and the Harness skill root used for execution. The planner passes the catalog and
+`worker_backend` in one model call. An invalid response surfaces immediately and produces no
+reviewable plan. Prepared jobs keep the profile name for execution and hash the classified plan
+for review through the existing approval flow.
 
 The planner requires classification on every generated task. Before returning a plan, it checks
 the v1 contract and validates each route against the catalog and backend. A route fails with its

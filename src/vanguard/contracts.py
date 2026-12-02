@@ -13,6 +13,10 @@ class ContractError(ValueError):
     pass
 
 
+class RouteError(ContractError):
+    pass
+
+
 def safe_relative(value):
     if not isinstance(value, str) or not value or "\\" in value or ":" in value:
         raise ContractError(f"Expected a relative POSIX path: {value!r}")
