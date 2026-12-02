@@ -85,7 +85,7 @@ def _identity(row):
     return (row.get("case"), row.get("variant"), row.get("repeat"), row.get("label"),
             row.get("fixture_hash"), row.get("oracle_hash"), row.get("catalogue_hash"),
             row.get("environment_hash"), row.get("adapter_hash"), row.get("profile"),
-            row.get("model"), row.get("harness_hash"), versions)
+            row.get("workers"), row.get("model"), row.get("harness_hash"), versions)
 
 
 def _verified_adapter_hash(command):
@@ -120,6 +120,9 @@ def _run_adapter(command, request):
         value = result.get(field)
         if type(value) is int and value >= 0:
             observed[field] = value
+    correction = result.get("human_correction_minutes")
+    if type(correction) in (int, float) and math.isfinite(correction) and correction >= 0:
+        observed["human_correction_minutes"] = correction
     usage = result.get("usage")
     if isinstance(usage, dict):
         observed_usage = {}
@@ -156,10 +159,16 @@ def _adapter_arg(value):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=("baseline", "paired"))
-    parser.add_argument("--seed", type=Path, required=True)
-    parser.add_argument("--scenarios", type=Path, required=True)
+    parser.add_argument("mode", choices=("baseline", "paired", "report"))
+    parser.add_argument("--seed", type=Path)
+    parser.add_argument("--scenarios", type=Path)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--results", type=Path, help="measured JSONL input for report mode")
+    parser.add_argument("--baseline-profile")
+    parser.add_argument("--candidate-profile")
+    parser.add_argument("--baseline-workers", type=int, choices=(1, 2), default=1)
+    parser.add_argument("--candidate-workers", type=int, choices=(1, 2), default=2)
+    parser.add_argument("--workers", type=int, choices=(1, 2), default=1)
     parser.add_argument("--live", action="store_true", help="execute a configured adapter")
     parser.add_argument("--baseline-adapter", type=_adapter_arg)
     parser.add_argument("--candidate-adapter", type=_adapter_arg)
@@ -172,13 +181,34 @@ def main(argv=None):
     parser.add_argument("--environment", type=Path, help="JSON fingerprint shared by both variants")
     args = parser.parse_args(argv)
     try:
+        if args.mode == "report":
+            from vanguard.scorecard import build_profile_comparison
+            if not args.results or not args.baseline_profile or not args.candidate_profile:
+                raise ValueError("report mode requires results and two explicit profiles")
+            rows = _load_existing(args.results)
+            report = build_profile_comparison(rows, baseline_profile=args.baseline_profile,
+                                              candidate_profile=args.candidate_profile,
+                                              baseline_workers=args.baseline_workers,
+                                              candidate_workers=args.candidate_workers)
+            args.output.parent.mkdir(parents=True, exist_ok=True)
+            args.output.write_text(json.dumps(report, sort_keys=True, indent=2, allow_nan=False) + "\n",
+                                   encoding="utf-8")
+            print(json.dumps({"status": "complete", "matched_scenarios": report["matched_scenarios"],
+                              "output": str(args.output)}, sort_keys=True))
+            return 0
+        if not args.seed or not args.scenarios:
+            raise ValueError("benchmark mode requires --seed and --scenarios")
         seed, scenarios, fixture_roots, oracle_files, manifests = _read_inputs(args.seed, args.scenarios)
         output = args.output.resolve()
         existing = _load_existing(output)
         seen = {_identity(row) for row in existing if args.live and row.get("status") != "planned"}
         if args.live:
-            if not args.profile or not args.model or not args.versions:
-                raise ValueError("live backend requires explicit --profile, --model and --versions")
+            if not args.model or not args.versions:
+                raise ValueError("live backend requires explicit --model and --versions")
+            if args.mode == "baseline" and not (args.baseline_profile or args.profile):
+                raise ValueError("live baseline requires explicit --baseline-profile")
+            if args.mode == "paired" and not (args.baseline_profile and args.candidate_profile):
+                raise ValueError("live paired mode requires explicit --baseline-profile and --candidate-profile")
             if args.mode == "baseline" and not args.baseline_adapter:
                 raise ValueError("live baseline backend adapter is required")
             if args.mode == "paired" and not (args.baseline_adapter and args.candidate_adapter):
@@ -242,7 +272,9 @@ def main(argv=None):
                 "catalogue_hash": seed["catalogue_sha256"], "environment_hash": environment_hash,
                 "adapter_hash": adapter_hashes.get(variant),
                 "harness_hash": harness_hashes.get(variant),
-                "profile": args.profile if args.live else None,
+                "profile": ((args.baseline_profile or args.profile) if variant == "baseline"
+                            else args.candidate_profile) if args.live else None,
+                "workers": args.workers if args.live else None,
                 "model": args.model if args.live else None,
                 "human_correction_minutes": None,
                 "versions": versions, "usage": dict(_USAGE),
@@ -256,6 +288,7 @@ def main(argv=None):
                 continue
             request = {
                 **base, "task_prompt": case["task_prompt"], "seed_contract": case["seed_contract"],
+                "workers": args.workers,
                 "oracle_ids": case["required_controller_oracles"],
                 "fixture_manifest_case": manifest_case,
                 "required_observations": ("live_native_ui",) if required_native else (),
