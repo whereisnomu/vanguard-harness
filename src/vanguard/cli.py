@@ -484,6 +484,70 @@ def scorecard_summary(directory):
             "uncertainty": "Usage and cost are unknown unless independently recorded"}
 
 
+def release_status(directory):
+    """Return a compact evidence handoff without implying controller acceptance."""
+    from .reconciliation import budget_diagnostic, handoff_summary
+
+    root = Path(directory).expanduser().resolve()
+    state = json.loads((root / "state.json").read_text(encoding="utf-8"))
+    tasks = state.get("tasks", {})
+    workers = [record["worker"] for record in tasks.values()
+               if isinstance(record, dict) and isinstance(record.get("worker"), dict)]
+    routes = sorted({(worker.get("backend"), worker.get("provider"), worker.get("model"))
+                     for worker in workers}, key=lambda route: tuple(value or "" for value in route))
+    backend, provider, model = routes[0] if len(routes) == 1 else (None, None, None)
+    runtime_path = root / "runtime.json"
+    try:
+        runtime = json.loads(runtime_path.read_text(encoding="utf-8")) if runtime_path.is_file() else {}
+    except (OSError, ValueError, TypeError):
+        runtime = {}
+    effective_routes = runtime.get("routes", {}) if isinstance(runtime, dict) else {}
+    if not effective_routes and isinstance(runtime, dict) and isinstance(runtime.get("selected"), dict):
+        effective_routes = {"selected": runtime["selected"]}
+
+    def route_report(route):
+        report = capability_report(route, local_browser=bool(route.get("local_browser", False)))
+        if "local_browser" not in route:
+            report["capabilities"]["local_browser"].update(
+                status="unknown", evidence="not-recorded",
+                reason="The saved effective route does not record browser integration.")
+        return report
+
+    capabilities = {name: route_report(route) for name, route in effective_routes.items()
+                    if isinstance(name, str) and isinstance(route, dict)}
+    if not capabilities:
+        fallback = {"backend": backend}
+        fallback_report = route_report(fallback)
+        if "local_browser" not in runtime.get("selected", {}) if isinstance(runtime, dict) \
+                and isinstance(runtime.get("selected"), dict) else True:
+            fallback_report["capabilities"]["local_browser"].update(
+                status="unknown", evidence="not-recorded",
+                reason="The saved task metadata does not identify browser integration.")
+        capabilities = {"saved-worker-metadata": fallback_report}
+    return {
+        "version": 1,
+        "run_id": state.get("run_id"),
+        "status": state.get("status", "unknown"),
+        "profile": {"backend": backend, "provider": provider, "model": model,
+                    "selection": "saved task worker metadata" if backend else "unknown"},
+        "capabilities": capabilities,
+        "deadline": budget_diagnostic(root),
+        "outcomes": outcome_summary(root),
+        "scorecard": scorecard_summary(root),
+        "handoffs": handoff_summary(root, state),
+        "live_gates": {
+            "ui": {"status": "not_run", "evidence": None,
+                   "reason": "Requires controller-run live UI scenarios."},
+            "vscode_native_ui": {"status": "blocked", "evidence": None,
+                                 "reason": "Disposable VS Code browser/native verification is controller-owned; "
+                                          "worker cannot provide the required UI verdict."},
+            "baseline_comparison": {"status": "not_run", "evidence": None,
+                                    "reason": "Requires paired baseline and candidate results."},
+        },
+        "controller_gate": {"status": "not_decided", "release_claim": False},
+    }
+
+
 def _codex_token_totals(turns):
     totals = {}
     for key in ("input_tokens", "cached_input_tokens", "output_tokens", "reasoning_output_tokens"):
@@ -865,6 +929,9 @@ def parser():
                                  else "Show run outcome, latency and usage scorecard")
         summary.add_argument("run_dir")
         summary.add_argument("--json", action="store_true", help="Emit safe structured JSON")
+    release = sub.add_parser(
+        "release-status", help="Show compact run evidence and pending controller gates")
+    release.add_argument("run_dir")
     replay = sub.add_parser("evidence-replay", help="Run one safe, read-only diagnostic check")
     replay.add_argument("run_dir")
     replay.add_argument("check", choices=SAFE_CHECKS)
@@ -1614,6 +1681,8 @@ def main(argv=None):
             result = outcome_summary(args.run_dir)
         elif command == "scorecard":
             result = scorecard_summary(args.run_dir)
+        elif command == "release-status":
+            result = release_status(args.run_dir)
         elif command == "evidence-replay":
             result = replay_evidence(args.run_dir, args.check)
         elif command == "usage":

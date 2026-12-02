@@ -155,6 +155,12 @@ Replay запускает только встроенную read-only Git-про
 ограничения: [docs/specs/agent-evaluation.md](docs/specs/agent-evaluation.md) и
 [agent-evaluation-acceptance.md](docs/specs/agent-evaluation-acceptance.md).
 
+Для единого компактного handoff запустите `vanguard release-status <папка-запуска>`;
+MCP-клиентам доступен `vanguard_release_status`. Отчёт объединяет сохранённый worker profile,
+известные capabilities, deadline, проверяемые outcomes, scorecard, handoffs и отдельные статусы
+controller gates. Команда не выносит release verdict. Требования и точные команды независимой
+приёмки описаны в [Harness Outcomes](docs/HARNESS-OUTCOMES.md).
+
 ## Подключить другой клиент
 
 ```text

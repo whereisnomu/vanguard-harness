@@ -15,10 +15,9 @@ from mcp.server.fastmcp import Context, FastMCP
 from mcp.types import ToolAnnotations
 
 from . import __version__, approvals, gate, paths, requirements_intake as intake
-from .cli import planner_for, usage_report as build_usage_report
+from .cli import outcome_summary, planner_for, release_status, scorecard_summary, usage_report as build_usage_report
 from .client_identity import mcp_client_identity
 from .contracts import PLAN_SCHEMA
-from .cli import outcome_summary, scorecard_summary
 from .coordination import ProjectCoordinator
 from .capabilities import capability_report
 from .launcher import codex_account_status, prepare_request
@@ -365,6 +364,9 @@ class VanguardMCPService:
 
     def scorecard_report(self, repo_path, run_id):
         return self._run_summary(repo_path, run_id, scorecard_summary)
+
+    def release_status_report(self, repo_path, run_id):
+        return self._run_summary(repo_path, run_id, release_status)
 
     def _run_summary(self, repo_path, run_id, summarize):
         repo = _git_root(repo_path)
@@ -767,6 +769,11 @@ def create_server(service=None):
     async def vanguard_scorecard(repo_path: str, run_id: str) -> str:
         """Show outcome, attempt, latency and nullable usage summary for one project run."""
         return await _async_json_result(service.scorecard_report, repo_path, run_id)
+
+    @server.tool(annotations=READ_ONLY)
+    async def vanguard_release_status(repo_path: str, run_id: str) -> str:
+        """Show compact run evidence and controller gates without issuing a release verdict."""
+        return await _async_json_result(service.release_status_report, repo_path, run_id)
 
     @server.tool(annotations=WRITES)
     async def vanguard_resume_task(ctx: Context, task_id: str, retry_failed: bool = False, approved: bool = False,
