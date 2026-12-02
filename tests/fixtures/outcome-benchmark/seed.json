@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "catalogue": "examples/harness-outcomes-2026/scenarios.json",
+  "catalogue_sha256": "279e926da2aef1086123e9070cdd764eae86f48217915a59cca0c1f5d0bf6263",
+  "fixture_roots": {
+    "software": "C:/Users/admin/Desktop/projects/vanguard-harness-outcomes-2026/.vanguard/harness-outcomes-2026-execution/g6-frozen-software-v1",
+    "ui": "C:/Users/admin/Desktop/projects/vanguard-harness-outcomes-2026/.vanguard/harness-outcomes-2026-execution/g6-frozen-ui-v1",
+    "application": "C:/Users/admin/Desktop/projects/vanguard-harness-outcomes-2026/.vanguard/harness-outcomes-2026-execution/g6-frozen-app-v1"
+  },
+  "oracle_roots": {
+    "software": "C:/Users/admin/Desktop/projects/vanguard-harness-outcomes-2026/.vanguard/harness-outcomes-2026-execution/g6-software-oracle.py",
+    "ui": "C:/Users/admin/Desktop/projects/vanguard-harness-outcomes-2026/.vanguard/harness-outcomes-2026-execution/g6-ui-oracle.py",
+    "application": "C:/Users/admin/Desktop/projects/vanguard-harness-outcomes-2026/.vanguard/harness-outcomes-2026-execution/g6-app-oracle.py"
+  },
+  "status": "controller-owned-targets-read-only"
+}
