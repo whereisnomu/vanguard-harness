@@ -446,9 +446,14 @@ def main(argv=None):
             result = {"valid": True, "name": plan["name"], "tasks": len(plan["tasks"])}
         elif command == "models":
             selected = profile(args, cfg)
-            if selected["backend"] != "local":
-                raise ValueError("Model listing requires a local API profile, e.g. --profile lmstudio")
-            result = client_for(selected, cfg).models()
+            if selected["backend"] == "claude":
+                from .fcc_models import list_fcc_models
+
+                result = list_fcc_models(selected)
+            elif selected["backend"] == "local":
+                result = client_for(selected, cfg).models()
+            else:
+                raise ValueError("Model listing requires --profile lmstudio or an FCC profile.")
         elif command == "plan":
             if Path(args.out).exists():
                 raise ValueError("Output plan already exists; choose a new path")
