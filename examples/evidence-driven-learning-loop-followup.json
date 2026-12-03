@@ -1,0 +1,190 @@
+{
+  "version": 1,
+  "name": "Evidence-driven learning loop follow-up",
+  "goal": {
+    "objective": "Complete offline strategy comparison, human-reviewed proposals, bounded reusable procedures, and cue-aware project memory using the verified episode recorder already integrated.",
+    "success_criteria": [
+      "Offline reports compare frozen baseline and candidate evidence deterministically and keep fixture, live-route, and unknown strata separate.",
+      "Route and workflow proposals bind to exact evidence and proposal hashes, require a human decision, and do not alter runtime behavior or trusted memory.",
+      "A bounded procedure validates through existing plan fields; cue-aware recall preserves project and evidence constraints.",
+      "Operator documentation includes a fixture-only walkthrough, actual CLI commands, and evidence limitations."
+    ],
+    "status": "active",
+    "next_action": "offline-comparison",
+    "source": "planner"
+  },
+  "spec": "Continuation of examples/evidence-driven-learning-loop.json after controller episode recording was integrated at 397259d377d93ce5c468b29d13ec8313f3becf51 and externally verified. Implement only the remaining offline comparison, review, procedure, memory-recall, and handoff tasks. Use one worker at a time, literal task paths, fixture-only synthetic inputs, no provider calls, and external controller checks before each integration. Keep proposals separate from trusted memory and route execution.",
+  "prototype": {
+    "needed": false,
+    "artifact": "",
+    "reason": "The specification defines the operator commands and review boundary. A deterministic fixture walkthrough can verify the interfaces without an interactive prototype."
+  },
+  "risk_review": {
+    "risk": "moderate",
+    "threats": [
+      "Worker assertions or forged provenance could enter the verified evidence denominator.",
+      "Free text, credentials, absolute paths, or cross-project evidence could leak into persisted artifacts.",
+      "Partial writes, retries, stale observations, or changed evidence could invalidate comparisons and review decisions.",
+      "Untrusted manifests or reusable procedures could attempt command execution or permission widening."
+    ],
+    "controls": [
+      "Keep episode writes controller-owned and project-scoped. Enforce strict bounded schemas at ingestion and reading, durable atomic append semantics, replay idempotency, and explicit conflicts.",
+      "Read manifests as data. Resolve evidence within the project, exclude invalid or stale records from eligible denominators, and retain explicit diagnostics and unknown metrics.",
+      "Keep proposal decisions append-only and bind them to exact proposal and evidence hashes. Reject stale or mismatched bindings. Exercise existing runtime and trusted-memory boundaries in behavioral tests.",
+      "Validate procedures through normal plan and execution boundaries. Review the scoped integrated diff and rerun executable checks externally."
+    ],
+    "human_gate_required": true
+  },
+  "tasks": [
+    {
+      "id": "offline-comparison",
+      "title": "Operators can report outcomes and compare frozen evidence offline",
+      "prompt": "Add learn outcomes and learn compare while preserving legacy learn status and review. Report counts and verified coverage by task category and exact opaque route/strategy fingerprints, with provenance and observed-only cost, latency, and usage. Compare a strictly versioned frozen manifest with project identity, explicit as_of, scenario IDs, baseline/candidate labels, and evidence refs deterministically. Keep stale, conflicting, incompatible, missing, unverified, and unknown observations visible, excluding them from eligible denominators. Resolve live entries to compatible controller-verified project episodes. Apply the documented minimum sample rule and report insufficient evidence and review or gather_evidence when warranted. Create a minimal synthetic frozen manifest at examples/evidence-driven-learning-fixture.json, with every synthetic record explicitly labeled fixture-only. Use no other worktree artifacts. Test repeatable CLI output, fixture/live separation, exclusion reasons, observed zero versus missing metrics, minimum samples, and rejection of executable manifest fields without executing commands or calling providers.",
+      "role": "implementer",
+      "depends_on": [],
+      "paths": [
+        "src/vanguard/cli.py",
+        "src/vanguard/learning_comparison.py",
+        "examples/evidence-driven-learning-fixture.json",
+        "tests/test_learning_comparison.py"
+      ],
+      "skills": [],
+      "checks": [
+        [
+          "{python}",
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_learning_comparison.py",
+          "tests/test_learning.py",
+          "tests/test_cli_headless.py"
+        ],
+        [
+          "git",
+          "diff",
+          "--check"
+        ]
+      ]
+    },
+    {
+      "id": "proposal-review",
+      "title": "Humans can review exact route and workflow proposals",
+      "prompt": "Add project-local proposal creation and review under additive learn subcommands. Derive proposal eligibility from the comparison contract. A route or workflow proposal contains the project, scope, exact baseline and candidate fingerprints, minimum-sample rule, evidence IDs and digest, limitations, acceptance criteria, rollback criteria, and canonical content hash. Reject actionable proposals based on fixtures or otherwise ineligible evidence. Require explicit human approval or rejection bound to the exact proposal revision and evidence set. Revalidate bindings at review time and reject tampered, stale, conflicting, or cross-project evidence. Persist the decision locally and leave routing, configuration, policy, permissions, skills, code, and trusted memory unchanged. Test exact binding, replay, changed proposals and evidence, project isolation, fixture ineligibility, runtime and memory invariance, and legacy learn review compatibility. Require the human gate for security-sensitive changes before integration.",
+      "role": "implementer",
+      "depends_on": [
+        "offline-comparison"
+      ],
+      "paths": [
+        "src/vanguard/cli.py",
+        "src/vanguard/learning_proposals.py",
+        "tests/test_learning_proposals.py"
+      ],
+      "skills": [],
+      "checks": [
+        [
+          "{python}",
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_learning_proposals.py",
+          "tests/test_learning_comparison.py",
+          "tests/test_learning.py"
+        ],
+        [
+          "git",
+          "diff",
+          "--check"
+        ]
+      ]
+    },
+    {
+      "id": "operator-handoff",
+      "title": "A validated procedure and fixture walkthrough support offline operation",
+      "prompt": "Save this finalized implementation plan as examples/evidence-driven-learning-loop.json. Add examples/evidence-driven-learning-procedure.json using existing plan fields for applicability, preconditions, literal paths and skill refs, dependencies, termination checks, acceptance evidence, and checkpoint/pause/retry recovery. Validate both example plans normally and test rejection of attempts to widen permissions. Add focused Memory.search regression coverage for exact-phrase priority, order-independent whole-term fallback, project and evidence scope, and limits. Preserve the existing implementation wherever it meets the contract. Document actual learn invocations, input and output contracts, evidence exclusions, proposal review, recovery, and a reproducible fixture-only walkthrough. Cite the two committed syntheses for design decisions. Record executed commands and outcomes, fixture limitations, skipped checks with reasons, user scenario results, and scoped diff review in the local handoff. The controller owns Git snapshots, integration, and final acceptance. The requested new-branch push is a controller-only external write subject to the existing release gate and exact destination check. Do not force-push, update protected branches, deploy, publish artifacts, or create a PR. Require a human gate for secrets, destructive actions, external writes, permission changes, deployment, and security-sensitive code.",
+      "role": "implementer",
+      "depends_on": [
+        "proposal-review"
+      ],
+      "paths": [
+        "examples/evidence-driven-learning-loop.json",
+        "examples/evidence-driven-learning-procedure.json",
+        "docs/evidence-driven-learning-loop.md",
+        "src/vanguard/memory.py",
+        "tests/test_evidence_driven_learning_procedure.py",
+        "tests/test_learning_memory.py"
+      ],
+      "skills": [],
+      "checks": [
+        [
+          "{python}",
+          "-m",
+          "vanguard.cli",
+          "validate",
+          "examples/evidence-driven-learning-loop.json"
+        ],
+        [
+          "{python}",
+          "-m",
+          "vanguard.cli",
+          "validate",
+          "examples/evidence-driven-learning-procedure.json"
+        ],
+        [
+          "{python}",
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_evidence_driven_learning_procedure.py",
+          "tests/test_learning_memory.py",
+          "tests/test_contracts.py",
+          "tests/test_mcp_server.py"
+        ],
+        [
+          "git",
+          "diff",
+          "--check"
+        ]
+      ]
+    }
+  ],
+  "integration_checks": [
+    [
+      "{python}",
+      "-m",
+      "vanguard.cli",
+      "validate",
+      "examples/evidence-driven-learning-loop.json"
+    ],
+    [
+      "{python}",
+      "-m",
+      "vanguard.cli",
+      "validate",
+      "examples/evidence-driven-learning-procedure.json"
+    ],
+    [
+      "{python}",
+      "-m",
+      "pytest",
+      "-q"
+    ],
+    [
+      "{python}",
+      "-m",
+      "ruff",
+      "check",
+      "src",
+      "tests",
+      "tools"
+    ],
+    [
+      "{python}",
+      "tools/demo.py"
+    ],
+    [
+      "git",
+      "diff",
+      "--check"
+    ]
+  ]
+}
