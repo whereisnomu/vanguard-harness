@@ -105,6 +105,12 @@ windows_sandbox = "mxc"
 # One repair call is made only when controller-run acceptance checks fail.
 verified_repair_attempts = 1
 
+[profiles.claude]
+backend = "claude"
+key_env = "ANTHROPIC_API_KEY"
+worker_timeout = 900
+# Set model to pin the Claude model for this profile.
+
 [memory]
 # Opt in with "honcho" to send recall queries to the configured endpoint.
 backend = "sqlite"

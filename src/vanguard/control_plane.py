@@ -538,7 +538,7 @@ class RunEnvelopes:
             route = self.routes.get(task.get("role", "implementer"), {})
             classified = state["tasks"][tid].get("route", {})
             backend = _envelope_identifier(route.get("backend", classified.get("backend")), "backend")
-            worker_timeout = (route.get("worker_timeout", 900) if backend in ("codex", "hermes", "opencode")
+            worker_timeout = (route.get("worker_timeout", 900) if backend in ("codex", "hermes", "opencode", "claude")
                               else route.get("api_timeout", timeout))
             budgets = {
                 "check_timeout_seconds": timeout,

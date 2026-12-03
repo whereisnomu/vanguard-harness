@@ -7,7 +7,7 @@ from urllib.parse import urlsplit
 
 DEFAULT_PROFILE = "openai_compatible"
 HTTP_BACKENDS = frozenset({"local", "openai-compatible"})
-SUPPORTED_BACKENDS = HTTP_BACKENDS | {"codex", "hermes", "opencode"}
+SUPPORTED_BACKENDS = HTTP_BACKENDS | {"codex", "hermes", "opencode", "claude"}
 
 
 def local_fallback(selected):
@@ -49,7 +49,21 @@ def resolve_profile(cfg, name=None):
     if (effort is not None
             and effort not in ("none", "minimal", "low", "medium", "high", "xhigh", "max")):
         raise ValueError(f"Unsupported reasoning_effort for profile {candidate!r}: {effort!r}")
+    if not name and selected["backend"] == "codex":
+        raise ValueError("Select a Codex worker profile explicitly.")
+    if selected["backend"] == "claude":
+        if not name:
+            raise ValueError("Select a Claude profile explicitly.")
+        claude_key_env(selected)
+        selected["profile"] = candidate
     return candidate, selected
+
+
+def claude_key_env(selected):
+    name = selected.get("key_env", "ANTHROPIC_API_KEY")
+    if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name):
+        raise ValueError("Claude key_env must name an environment variable.")
+    return name
 
 
 def authorize_codex(selected, root, account_status):
@@ -72,6 +86,13 @@ def saved_selection(runtime):
         return None
     if selected["backend"] == "openai-compatible" and not selected.get("base_url"):
         return None
+    if selected["backend"] == "claude":
+        if not isinstance(selected.get("profile"), str) or not selected["profile"]:
+            return None
+        try:
+            claude_key_env(selected)
+        except ValueError:
+            return None
     return selected
 
 
