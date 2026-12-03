@@ -1,5 +1,6 @@
 import asyncio
 import json
+import os
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -46,17 +47,42 @@ def test_cli_plan_explicitly_selects_claude(tmp_path, monkeypatch, fake_sdk, cap
     request.write_text(PROMPT, encoding="utf-8")
     output = tmp_path / "plan.json"
     monkeypatch.setattr(cli, "git", lambda *args: "")
+    ambient = {
+        "ANTHROPIC_API_KEY": "synthetic-direct-key",
+        "ANTHROPIC_AUTH_TOKEN": "synthetic-ambient-token",
+        "ANTHROPIC_BASE_URL": "https://example.invalid",
+        "ANTHROPIC_MODEL": "ambient-model",
+        "CLAUDE_CODE_OAUTH_TOKEN": "synthetic-oauth",
+        "AWS_SESSION_TOKEN": "synthetic-aws",
+        "GOOGLE_APPLICATION_CREDENTIALS": "synthetic-gcp",
+        "HTTPS_PROXY": "http://example.invalid",
+    }
+    for name, value in ambient.items():
+        monkeypatch.setenv(name, value)
+    observed = []
 
     async def query(*, prompt, options):
         assert PROMPT in prompt
-        assert options.env["ANTHROPIC_API_KEY"] == KEY
         assert options.tools == options.allowed_tools == ["Read", "Glob", "Grep"]
+        observed.append(options)
         yield SimpleNamespace(content=TRANSCRIPT)
         yield ResultMessage(json.dumps(PLAN))
 
     fake_sdk.query = query
     assert cli.main(["plan", "--repo", str(tmp_path), "--request-file", str(request),
-                     "--out", str(output), "--profile", "claude", "--key-env", KEY_NAME]) == 0
+                     "--out", str(output), "--profile", "claude", "--key-env", KEY_NAME,
+                     "--model", "upstream/model:exact"]) == 0
+    options, = observed
+    assert options.env["ANTHROPIC_BASE_URL"] == "http://127.0.0.1:8082"
+    assert options.env["ANTHROPIC_AUTH_TOKEN"] == KEY
+    assert options.model == "upstream/model:exact"
+    assert options.mcp_servers == {}
+    effective = {**os.environ, **options.env}
+    for name in ambient.keys() - {"ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN"}:
+        assert not effective.get(name)
+    assert not effective.get(KEY_NAME)
+    assert all(os.environ[name] == value for name, value in ambient.items())
+    assert os.environ[KEY_NAME] == KEY
     assert json.loads(output.read_text(encoding="utf-8"))["name"] == PLAN["name"]
     displayed = capsys.readouterr()
     assert all(marker not in displayed.out + displayed.err for marker in (KEY, PROMPT, TRANSCRIPT))
@@ -69,10 +95,13 @@ def test_cli_runs_claude_worker(tmp_path, monkeypatch, fake_sdk, p1, capsys):
     plan.write_text(json.dumps(PLAN), encoding="utf-8")
     directory = tmp_path / "run"
     monkeypatch.setenv("VANGUARD_CONTROL_PLANE", p1)
+    monkeypatch.delenv("ANTHROPIC_AUTH_TOKEN", raising=False)
+    monkeypatch.setenv("ANTHROPIC_API_KEY", KEY)
     queries = []
 
     async def query(*, prompt, options):
-        queries.append(options.model)
+        queries.append((options.model, options.env["ANTHROPIC_BASE_URL"],
+                        options.env["ANTHROPIC_AUTH_TOKEN"], options.env["ANTHROPIC_API_KEY"]))
         async for message in prompt:
             assert PROMPT in message["message"]["content"]
         allowed = await options.can_use_tool("Write", {"file_path": "result.txt"}, None)
@@ -84,11 +113,12 @@ def test_cli_runs_claude_worker(tmp_path, monkeypatch, fake_sdk, p1, capsys):
 
     fake_sdk.query = query
     assert cli.main(["run", str(plan), "--repo", str(repo), "--run-dir", str(directory),
-                     "--profile", "claude", "--key-env", KEY_NAME, "--model", "offline-model"]) == 0
-    assert queries == ["offline-model"]
+                     "--profile", "claude", "--model", "upstream/offline-model"]) == 0
+    assert queries == [("upstream/offline-model", "http://127.0.0.1:8082", "", "")]
     runtime = json.loads((directory / "runtime.json").read_text(encoding="utf-8"))
     assert runtime["selected"]["profile"] == "claude"
-    assert runtime["selected"]["key_env"] == KEY_NAME
+    assert runtime["selected"]["key_env"] == "ANTHROPIC_AUTH_TOKEN"
+    assert runtime["selected"]["transport"] == "fcc"
     usage = {"input_tokens": 10, "output_tokens": 2, "estimated_cost_usd": 0.25}
     evidence_path = directory / "evidence/result-1.json"
     evidence = json.loads(evidence_path.read_text(encoding="utf-8"))
@@ -116,14 +146,16 @@ def test_cli_runs_claude_worker(tmp_path, monkeypatch, fake_sdk, p1, capsys):
     assert all(marker not in metadata for marker in (KEY, PROMPT, TRANSCRIPT))
 
 
-def test_cli_resumes_saved_claude_after_timeout(tmp_path, monkeypatch, fake_sdk, capsys):
+@pytest.mark.parametrize("transport", ["fcc", "legacy"])
+def test_cli_resumes_saved_claude_after_timeout(tmp_path, monkeypatch, fake_sdk, capsys, transport):
     repo = create_project(tmp_path / "repo")
     plan = tmp_path / "plan.json"
     plan.write_text(json.dumps(PLAN), encoding="utf-8")
     directory = tmp_path / "run"
     config = tmp_path / "harness.toml"
+    route = 'transport = "fcc"\nbase_url = "http://[::1]:9090/"\n' if transport == "fcc" else ""
     config.write_text(f'[profiles.offline]\nbackend = "claude"\nkey_env = "{KEY_NAME}"\n'
-                      'worker_timeout = 0.01\nmodel = "offline-model"\n', encoding="utf-8")
+                      f'{route}worker_timeout = 0.01\nmodel = "offline-model"\n', encoding="utf-8")
     monkeypatch.setenv("VANGUARD_CONTROL_PLANE", "1")
     closed = []
 
@@ -144,7 +176,12 @@ def test_cli_resumes_saved_claude_after_timeout(tmp_path, monkeypatch, fake_sdk,
 
     async def succeeds(*, prompt, options):
         assert options.model == "offline-model"
-        assert options.env["ANTHROPIC_API_KEY"] == KEY
+        if transport == "fcc":
+            assert options.env["ANTHROPIC_BASE_URL"] == "http://[::1]:9090"
+            assert options.env["ANTHROPIC_AUTH_TOKEN"] == KEY
+        else:
+            assert options.env["ANTHROPIC_BASE_URL"] == "https://api.anthropic.com"
+            assert options.env["ANTHROPIC_API_KEY"] == KEY
         yield ResultMessage(TRANSCRIPT)
 
     fake_sdk.query = succeeds
@@ -227,3 +264,110 @@ def test_resume_preserves_legacy_profile_rules(tmp_path, monkeypatch, capsys):
     runtime.write_text('{"selected": {"backend": "local"}}', encoding="utf-8")
     assert cli.main(argv) == 0
     assert observed == ["local", "local"]
+
+
+@pytest.mark.parametrize("corruption", [
+    "unrecorded_origin", "legacy_ambiguous", "unrecorded_transport", "invalid_role", "invalid_model",
+])
+def test_resume_requires_explicit_profile_for_unrecoverable_claude(tmp_path, monkeypatch, capsys, corruption):
+    (tmp_path / "plan.json").write_text(json.dumps(PLAN), encoding="utf-8")
+    (tmp_path / "state.json").write_text(json.dumps({"repo": str(tmp_path)}), encoding="utf-8")
+    selected = {"backend": "claude", "profile": "claude", "transport": "fcc",
+                "base_url": "http://127.0.0.1:8082", "key_env": KEY_NAME, "model": "upstream/model"}
+    runtime = {"selected": selected}
+    if corruption == "unrecorded_origin":
+        del selected["base_url"]
+    elif corruption == "legacy_ambiguous":
+        del selected["transport"]
+    elif corruption == "unrecorded_transport":
+        del selected["transport"]
+        del selected["base_url"]
+        selected["key_env"] = "ANTHROPIC_AUTH_TOKEN"
+    elif corruption == "invalid_model":
+        selected["model"] = {}
+    else:
+        runtime["routes"] = {"implementer": {**selected, "base_url": "https://example.invalid"}}
+    (tmp_path / "runtime.json").write_text(json.dumps(runtime), encoding="utf-8")
+    observed = []
+
+    def orchestrator(*args, runtime, **kwargs):
+        observed.append(runtime["selected"]["profile"])
+        return SimpleNamespace(execute=lambda: {"status": "complete", "integration_branch": None,
+                                               "integration_path": None, "tasks": {}})
+
+    monkeypatch.setattr(cli, "Orchestrator", orchestrator)
+    argv = ["resume", str(tmp_path)]
+    assert cli.main(argv) == 1
+    assert "Specify --profile explicitly" in capsys.readouterr().err
+    assert observed == []
+    assert cli.main(argv + ["--profile", "anthropic"]) == 0
+    assert observed == ["anthropic"]
+
+
+@pytest.mark.parametrize("base_url", [
+    "http://localhost:8082?", "http://localhost:8082#", "http://localhost:8082//",
+    "http://127.0.0.1:8082/v1", "http://user@localhost:8082", "http://127.1:8082",
+    "http://2130706433:8082", "http://127.000.0.1:8082", "http://localhost.:8082",
+    "http://localhost:0", "http://localhost:65536", "http://localhost:",
+    "https://127.0.0.1.evil.invalid", "http://[::2]:8082", "http://[::1%25lo]:8082",
+    "http://localhost\\@example.invalid", "http://local\thost", "ftp://127.0.0.1",
+])
+def test_cli_rejects_unsafe_fcc_origins(tmp_path, monkeypatch, capsys, base_url):
+    request = tmp_path / "request.txt"
+    request.write_text(PROMPT, encoding="utf-8")
+    monkeypatch.setattr(cli, "git", lambda *args: "")
+    assert cli.main(["plan", "--repo", str(tmp_path), "--request-file", str(request),
+                     "--out", str(tmp_path / "plan.json"), "--profile", "claude",
+                     "--base-url", base_url]) == 1
+    assert "FCC base_url must be an HTTP(S) loopback origin" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(("profile", "overrides", "origin", "auth_env"), [
+    ("claude", ["--base-url", "https://localhost:8083/"], "https://127.0.0.1:8083", "ANTHROPIC_AUTH_TOKEN"),
+    ("anthropic", [], "https://api.anthropic.com", "ANTHROPIC_API_KEY"),
+])
+def test_cli_uses_only_selected_provider_credential(tmp_path, monkeypatch, fake_sdk, profile, overrides,
+                                                    origin, auth_env):
+    request = tmp_path / "request.txt"
+    request.write_text(PROMPT, encoding="utf-8")
+    monkeypatch.setattr(cli, "git", lambda *args: "")
+    credentials = {"ANTHROPIC_AUTH_TOKEN": "synthetic-token", "ANTHROPIC_API_KEY": "synthetic-api-key"}
+    for name, value in credentials.items():
+        monkeypatch.setenv(name, value)
+    observed = []
+
+    async def query(*, prompt, options):
+        observed.append(options.env)
+        yield ResultMessage(json.dumps(PLAN))
+
+    fake_sdk.query = query
+    assert cli.main(["plan", "--repo", str(tmp_path), "--request-file", str(request),
+                     "--out", str(tmp_path / "plan.json"), "--profile", profile, *overrides]) == 0
+    env, = observed
+    assert env["ANTHROPIC_BASE_URL"] == origin
+    assert {name: env[name] for name in credentials} == {
+        name: value if name == auth_env else "" for name, value in credentials.items()
+    }
+
+
+def test_resume_model_override_cannot_silently_replace_a_saved_claude_route(tmp_path, monkeypatch, capsys):
+    (tmp_path / "plan.json").write_text(json.dumps(PLAN), encoding="utf-8")
+    (tmp_path / "state.json").write_text(json.dumps({"repo": str(tmp_path)}), encoding="utf-8")
+    runtime = {
+        "selected": {"backend": "claude", "profile": "claude", "transport": "fcc",
+                     "base_url": "http://127.0.0.1:8082", "key_env": "ANTHROPIC_AUTH_TOKEN"},
+        "routes": {"implementer": {"backend": "claude", "profile": "anthropic",
+                                   "base_url": "https://api.anthropic.com"}},
+    }
+    (tmp_path / "runtime.json").write_text(json.dumps(runtime), encoding="utf-8")
+    observed = []
+
+    def orchestrator(*args, worker_routes, **kwargs):
+        observed.append(worker_routes["implementer"]["base_url"])
+        return SimpleNamespace(execute=lambda: {"status": "complete", "integration_branch": None,
+                                               "integration_path": None, "tasks": {}})
+
+    monkeypatch.setattr(cli, "Orchestrator", orchestrator)
+    assert cli.main(["resume", str(tmp_path), "--model", "upstream/model"]) == 1
+    assert "Specify --profile explicitly" in capsys.readouterr().err
+    assert observed == []
