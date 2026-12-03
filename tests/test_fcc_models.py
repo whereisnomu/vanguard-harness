@@ -7,7 +7,7 @@ import pytest
 
 from vanguard.cli import main
 
-TOKEN = "fixture-fcc-token"
+TOKEN = "fixture_fcc-token"
 
 
 class FakeSocket:
@@ -82,13 +82,16 @@ def test_cli_lists_original_model_ids_from_messages_view(invoke, token):
     assert code == 0, output.err
     assert output.err == ""
     assert json.loads(output.out) == models
+    assert TOKEN not in output.out + output.err
     assert len(connections) == 1
     assert connections[0][:2] == ("127.0.0.1", 8082)
     assert len(requests) == 1
     request = requests[0]
     assert request.startswith(b"GET /v1/models?view=messages HTTP/1.1\r\n")
     if token:
-        assert f"Authorization: Bearer {token}\r\n".encode() in request
+        assert [line for line in request.split(b"\r\n") if line.startswith(b"Authorization:")] == [
+            f"Authorization: Bearer {TOKEN}".encode()
+        ]
     else:
         assert b"Authorization:" not in request
 
@@ -116,6 +119,16 @@ def test_cli_rejects_bad_catalogs_with_safe_errors(invoke, body, status, error, 
     assert output.out == ""
     assert len(connections) == 1
     assert len(requests) == (0 if error else 1)
+
+
+@pytest.mark.parametrize("line_break", ["\r", "\n", "\r\n"])
+def test_cli_rejects_header_breaking_tokens_before_transport(invoke, line_break):
+    code, output, connections, requests = invoke(b'{"data":[]}', token=f"{TOKEN}{line_break}extra")
+    assert code == 1
+    assert "requires a valid Bearer token" in output.err
+    assert TOKEN not in output.out + output.err
+    assert not connections
+    assert not requests
 
 
 def test_cli_omits_unsafe_catalog_entries(invoke):

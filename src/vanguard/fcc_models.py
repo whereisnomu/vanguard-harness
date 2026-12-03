@@ -85,6 +85,7 @@ def list_fcc_models(selected):
         raise ValueError("Claude model listing requires an FCC profile.")
 
     token = os.environ.get(route.key_env)
+    # RFC 6750 b64token allows underscores and trailing equals signs.
     if token and not re.fullmatch(r"[A-Za-z0-9._~+/-]+=*", token):
         raise ValueError("FCC model discovery requires a valid Bearer token.")
     headers = {"Authorization": f"Bearer {token}"} if token else {}

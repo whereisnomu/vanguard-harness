@@ -12,6 +12,10 @@ _BACKENDS = ("local", "codex", "hermes", "claude")
 FCC_BASE_URL = "http://127.0.0.1:8082"
 ANTHROPIC_BASE_URL = "https://api.anthropic.com"
 FCC_TOKEN_ENV = "ANTHROPIC_AUTH_TOKEN"
+_RESERVED_CLAUDE_KEY_ENVS = frozenset({
+    "PATH", "PATHEXT", "SYSTEMROOT", "WINDIR", "SYSTEMDRIVE", "COMSPEC",
+    "TEMP", "TMP", "TMPDIR", "LANG", "LC_ALL",
+})
 
 
 @dataclass(frozen=True)
@@ -59,6 +63,8 @@ def claude_transport(selected):
         raise ValueError("Claude transport must be fcc or direct.")
     if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name):
         raise ValueError("Claude key_env must name an environment variable.")
+    if name.upper() in _RESERVED_CLAUDE_KEY_ENVS:
+        raise ValueError("Claude key_env cannot name a reserved execution variable.")
     model = selected.get("model")
     if model is not None and (not isinstance(model, str) or not model.strip() or not model.isprintable()):
         raise ValueError("Claude model must be a nonempty printable model ID.")
