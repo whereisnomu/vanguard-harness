@@ -12,8 +12,10 @@ def resolve_profile(cfg, name=None):
         selected = dict(cfg.get("profiles", {})[candidate])
     except KeyError:
         raise ValueError(f"Unknown agent profile: {candidate}") from None
-    if not name and selected["backend"] == "codex":
-        raise ValueError("Select a Codex worker profile explicitly.")
+    effort = selected.get("reasoning_effort")
+    if (effort is not None
+            and effort not in ("none", "minimal", "low", "medium", "high", "xhigh", "max")):
+        raise ValueError(f"Unsupported reasoning_effort for profile {candidate!r}: {effort!r}")
     return candidate, selected
 
 

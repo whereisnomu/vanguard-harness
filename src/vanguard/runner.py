@@ -40,6 +40,29 @@ def assert_scope(directory, paths, base="HEAD"):
         raise ValueError(f"Write scope violation: {unexpected}")
 
 
+def failed_check_feedback(task, checks, limit=12000):
+    failed_indexes = [index for index, check in enumerate(checks) if check["code"] != 0]
+    failures = []
+    diagnostics = []
+    for index in failed_indexes[:8]:
+        check = checks[index]
+        failures.append({"index": index, "argv": [str(value)[:80] for value in task["checks"][index][:8]],
+                         "code": check["code"], "timeout": bool(check.get("timeout"))})
+        output = check.get("output") or ""
+        if output and len(diagnostics) < 3:
+            diagnostics.append({"index": index, "output": str(output)[-1200:]})
+    feedback = {"failed_check_count": len(failed_indexes), "failed_check_indexes": failed_indexes[:64],
+                "omitted_check_indexes": max(0, len(failed_indexes) - 64),
+                "failed_checks": failures, "diagnostics": diagnostics}
+    while len(json.dumps(feedback, ensure_ascii=False)) > limit and diagnostics:
+        current = diagnostics[-1]["output"]
+        if len(current) > 300:
+            diagnostics[-1]["output"] = current[-max(300, len(current) // 2):]
+        else:
+            diagnostics.pop()
+    return feedback
+
+
 def commit(directory, message):
     return git(directory, "-c", "user.name=Vanguard", "-c", "user.email=vanguard@localhost",
                "-c", "core.hooksPath=", "commit", "-m", message)
@@ -426,25 +449,64 @@ class Orchestrator:
         else:
             def invoke_worker():
                 return self.worker(task, directory, context)
-        result = self.evaluation.observe(self.attempt_key(task["id"]), "worker", "invoke", directory,
-                                         invoke_worker, source="worker")
-        evidence["worker"] = result
-        evidence["git_after_worker"] = git_snapshot(directory)
-        self.observe_scope(task, directory, base, "post_worker")
-        if changed_paths(directory):
-            git(directory, "add", "-A")
-        self.observe_scope(task, directory, base, "candidate")
-        git(directory, "diff", "--cached", "--check")
-        candidate = revision(directory)
-        tree = git(directory, "write-tree")
-        checks = [self.observe_check(self.attempt_key(task["id"]), "acceptance", index, argv, directory,
-                                     expected=candidate)
-                  for index, argv in enumerate(task["checks"])]
-        evidence["checks"] = checks
-        evidence["git_after_checks"] = git_snapshot(directory)
-        save_json(self.root / "evidence" / f"{task['id']}-{self.state['tasks'][task['id']]['attempt']}.json", evidence)
-        if any(c["code"] != 0 for c in checks):
-            raise ValueError("Task acceptance check failed; inspect evidence")
+        role = task.get("role", "implementer")
+        route = self.worker_routes.get(role, {})
+        repair_budget = route.get("verified_repair_attempts", 0)
+        if type(repair_budget) is not int or repair_budget not in (0, 1):
+            raise ValueError("verified_repair_attempts must be 0 or 1")
+        if repair_budget and route.get("backend") != "codex":
+            raise ValueError("Verified repair is currently supported only by the Codex worker")
+        repair_count = 0
+        while True:
+            phase = "worker" if repair_count == 0 else "verification_repair"
+            result = self.evaluation.observe(self.attempt_key(task["id"]), phase, "invoke", directory,
+                                             invoke_worker, source="worker")
+            repair_record = evidence.get("repairs", [])[-1] if repair_count else None
+            if repair_record is None:
+                evidence["worker"] = result
+                evidence["git_after_worker"] = git_snapshot(directory)
+            else:
+                repair_record["worker"] = result
+                repair_record["git_after_worker"] = git_snapshot(directory)
+            self.observe_scope(task, directory, base, "post_worker")
+            if changed_paths(directory):
+                git(directory, "add", "-A")
+            self.observe_scope(task, directory, base, "candidate")
+            git(directory, "diff", "--cached", "--check")
+            candidate = revision(directory)
+            tree = git(directory, "write-tree")
+            checks = [self.observe_check(self.attempt_key(task["id"]), "acceptance", index, argv, directory,
+                                         expected=candidate)
+                      for index, argv in enumerate(task["checks"])]
+            if repair_record is None:
+                evidence["checks"] = checks
+                evidence["git_after_checks"] = git_snapshot(directory)
+            else:
+                repair_record["checks"] = checks
+                repair_record["git_after_checks"] = git_snapshot(directory)
+                evidence["checks"] = checks
+                evidence["git_after_checks"] = repair_record["git_after_checks"]
+            evidence_path = self.root / "evidence" / f"{task['id']}-{self.state['tasks'][task['id']]['attempt']}.json"
+            save_json(evidence_path, evidence)
+            failures = [index for index, check in enumerate(checks) if check["code"] != 0]
+            if failures:
+                if repair_count >= repair_budget:
+                    error = ("Task acceptance checks still fail after the bounded repair; inspect evidence"
+                             if repair_count else "Task acceptance check failed; inspect evidence")
+                    raise ValueError(error)
+                feedback = failed_check_feedback(task, checks)
+                repair_count += 1
+                evidence.setdefault("repairs", []).append({"attempt": repair_count,
+                                                           "checks_before_repair": checks,
+                                                           "feedback": feedback,
+                                                           "git_before": git_snapshot(directory)})
+                save_json(evidence_path, evidence)
+                context["verification_feedback"] = feedback
+                self.event("verification_repair_started", task=task["id"],
+                           attempt=self.state["tasks"][task["id"]]["attempt"],
+                           repair=repair_count, failed_check_indexes=failures)
+                continue
+            break
         self.observe_scope(task, directory, base, "pre_commit")
         if revision(directory) != candidate or git(directory, "write-tree") != tree:
             raise ValueError("Checked revision differs from the commit candidate")

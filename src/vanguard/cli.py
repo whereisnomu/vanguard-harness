@@ -65,7 +65,7 @@ def planner_for(selected, cfg, root, cwd):
     elif not shutil.which(executable):
         raise ValueError(f"Codex CLI is not on PATH: {executable}")
     return CodexClient(executable, cwd, selected.get("model"), selected.get("worker_timeout", 300),
-                       selected.get("windows_sandbox"))
+                       selected.get("windows_sandbox"), selected.get("reasoning_effort"))
 
 
 def worker_for(selected, cfg, root, max_turns=None, max_sessions=None, context_tokens=None):
@@ -81,7 +81,8 @@ def worker_for(selected, cfg, root, max_turns=None, max_sessions=None, context_t
         if "/" in executable or "\\" in executable:
             executable = str((root / executable).resolve())
         return CodexWorker(executable, selected.get("model"),
-                           selected.get("worker_timeout", 900), selected.get("windows_sandbox"))
+                           selected.get("worker_timeout", 900), selected.get("windows_sandbox"),
+                           selected.get("reasoning_effort"))
     continuation = cfg.get("continuation", {})
     return LocalWorker(client_for(selected, cfg),
                        max_turns=max_turns if max_turns is not None else cfg.get("max_turns", 24),
@@ -456,6 +457,8 @@ def main(argv=None):
                     message = f"{tid}: сохранена контрольная точка, новый контекст {fields['session']}"
                 elif event == "tool_completed":
                     message = f"{tid}: {fields['tool']}" + (" — ошибка" if fields["error"] else "")
+                elif event == "verification_repair_started":
+                    message = f"{tid}: acceptance-check упал; запускаю один ремонтный проход"
                 else:
                     message = f"{tid}: {event}"
                 print(message, file=sys.stderr, flush=True)

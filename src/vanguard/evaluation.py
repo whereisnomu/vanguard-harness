@@ -68,7 +68,7 @@ def selection_metadata(selection):
     """Use opaque identifiers for configurable strings that may contain credentials."""
     return {
         key: hashlib.sha256(value.encode()).hexdigest() if isinstance(value, str) else None
-        for key in ("profile", "backend", "model")
+        for key in ("profile", "backend", "model", "reasoning_effort")
         for value in (selection.get(key),)
     }
 
