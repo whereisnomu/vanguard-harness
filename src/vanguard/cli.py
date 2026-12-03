@@ -1258,9 +1258,14 @@ def main(argv=None):
             result = {"valid": True, "name": plan["name"], "tasks": len(plan["tasks"])}
         elif command == "models":
             selected = profile(args, cfg)
-            if selected["backend"] not in HTTP_BACKENDS:
-                raise ValueError("Model listing requires an OpenAI-compatible API profile")
-            result = client_for(selected, cfg).models()
+            if selected["backend"] == "claude":
+                from .fcc_models import list_fcc_models
+
+                result = list_fcc_models(selected)
+            elif selected["backend"] in HTTP_BACKENDS:
+                result = client_for(selected, cfg).models()
+            else:
+                raise ValueError("Model listing requires an OpenAI-compatible API or FCC profile")
         elif command == "plan":
             if Path(args.out).exists():
                 raise ValueError("Output plan already exists; choose a new path")
