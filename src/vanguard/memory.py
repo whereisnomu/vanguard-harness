@@ -88,7 +88,8 @@ class Memory:
         # Matching is deterministic and remains project-scoped; it is not semantic search.
         with self.connect() as db:
             db.row_factory = sqlite3.Row
-            rows = db.execute("SELECT * FROM facts WHERE project=? ORDER BY created DESC", (project,))
+            rows = db.execute("SELECT * FROM facts WHERE project=? AND evidence <> '' "
+                              "ORDER BY created DESC", (project,))
             query_folded = query.casefold()
             query_tokens = _cue_tokens(query)
             matches = []
