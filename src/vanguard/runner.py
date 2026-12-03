@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 import threading
+import time
 import uuid
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from copy import deepcopy
@@ -18,9 +19,10 @@ from .contracts import ContractError, overlap, owns, validate
 from .coordination import CoordinationConflict, CoordinationError, FileLock, ProjectCoordinator
 from .control_plane import (ControlPlaneLog, POLICY_VERSION, RunEnvelopes, digest,
                             make_run_envelope, validate_run_envelope)
-from .dispatch_evidence import DispatchJournal, TaskDispatch
+from .dispatch_evidence import DispatchJournal, DispatchStopped, TaskDispatch
 from .evaluation import Evaluation, RevisionChanged, git_bytes, revision
 from .learning import project_learning_dir, refresh_project_learning
+from .learning_episodes import EVIDENCE_CLASSES, EpisodeStore, attempt_facts, observed_usage
 from .memory import Memory
 from .process import git, git_snapshot, run
 from .quality import changed_coverage, changed_lines, compare_benchmarks, git_document, load_evals, validate_quality
@@ -100,7 +102,8 @@ class Orchestrator:
                  coordination_wait_seconds=0, coordination_poll_seconds=2,
                  coordination_lease_seconds=300, worker_routes=None, memory_settings=None, memory_path=None,
                  web_search_enabled=False, checks_inherit_env=False, checks_redact_output=True,
-                 check_settings=None, budget_settings=None, quality_settings=None):
+                 check_settings=None, budget_settings=None, quality_settings=None,
+                 evidence_class="unknown"):
         self.repo = Path(repo).resolve()
         self.plan = validate(plan)
         self.root = Path(run_dir).resolve()
@@ -120,6 +123,11 @@ class Orchestrator:
         self.resume, self.retry_failed = resume, retry_failed
         self.skills_root = skills_root
         self.runtime, self.on_event = runtime, on_event
+        if evidence_class not in EVIDENCE_CLASSES:
+            raise ValueError("Invalid episode evidence class")
+        self.evidence_class = evidence_class
+        self.episodes = EpisodeStore(self.root.parent.parent / "learning", self.repo)
+        self.attempt_observations = {}
         self.worker_routes = worker_routes or {}
         self.memory_settings = memory_settings
         self.memory_path = memory_path if memory_path is not None else self.root.parent.parent / "memory.sqlite3"
@@ -379,6 +387,8 @@ class Orchestrator:
                 raise ValueError("Integration HEAD changed outside the runner; inspect state before resuming")
             for tid, t in self.state["tasks"].items():
                 saved = checkpoint_path(self.root, tid, t.get("attempt", 0))
+                if t["status"] == "running" and "_learning_attempt" in t:
+                    t["_learning_attempt"]["checks"] = {"passed": None, "failed": None}
                 handoff = self.root / "evidence" / f"handoff-{tid}-{t.get('attempt', 0)}.json"
                 completed = self.root / "evidence" / f"{tid}-{t.get('attempt', 0)}.json"
                 budget_paused = t["status"] == "paused" and any(
@@ -390,6 +400,9 @@ class Orchestrator:
                     continue
                 if t["status"] == "running":
                     t.update(status="failed", error="Interrupted; inspect saved worktree then resume --retry-failed")
+                    self.queue_episode(tid, "unknown")
+                if self.retry_failed and t["status"] == "paused":
+                    self.queue_episode(tid, "unknown")
                 if self.retry_failed and t["status"] in ("failed", "blocked", "paused"):
                     t.update(status="pending")
                     t.pop("continue_worktree", None)
@@ -482,6 +495,85 @@ class Orchestrator:
         selection = self.worker_selection(task)
         self.evaluation.start((task["id"], record["attempt"]), selection, record["base_head"],
                               resumed=resumed, route=record.get("route"))
+        key = self.attempt_key(task["id"])
+        descriptor = attempt_facts(task, selection, self.evidence_class)
+        if (descriptor["evidence_class"] == "unknown" and self.runtime
+                and selection.get("backend") in {"codex", "hermes", "local"}):
+            descriptor["evidence_class"] = "live-route"
+        prior = record.get("_learning_attempt") if resumed else None
+        recoveries = None if resumed else 0
+        if prior is not None:
+            recoveries = prior["recoveries"]
+            if recoveries is not None:
+                recoveries += 1
+            for field in ("route_sha256", "strategy_sha256", "evidence_class"):
+                if descriptor[field] != prior["descriptor"][field]:
+                    descriptor[field] = "unknown" if field == "evidence_class" else None
+        checks = dict(prior["checks"]) if prior else dict.fromkeys(("passed", "failed"), None if resumed else 0)
+        record["_learning_attempt"] = {"descriptor": descriptor, "recoveries": recoveries, "checks": checks}
+        self.attempt_observations[key] = (None if resumed else time.monotonic(), checks.copy())
+
+    def queue_episode(self, task_id, outcome):
+        record = self.state["tasks"][task_id]
+        saved = record.pop("_learning_attempt", None)
+        if saved is None:
+            return  # A pre-episode run may have been interrupted before this upgrade.
+        key = self.attempt_key(task_id)
+        started, checks = self.attempt_observations.pop(key, (None, saved["checks"]))
+        run_path = self.root.relative_to(self.repo).parts if self.root.is_relative_to(self.repo) else ()
+        ref = None
+        if (len(run_path) == 3 and run_path[:2] == (".vanguard", "runs")
+                and len(run_path[2]) == 12 and all(c in "0123456789abcdef" for c in run_path[2])):
+            ref = f".vanguard/runs/{run_path[2]}/evaluation/{task_id}/{key[1]}.json"
+        tokens, cost = observed_usage(getattr(self, "dispatch_journal", None), key)
+        evidence_class = saved["descriptor"]["evidence_class"]
+        if evidence_class == "live-route" and not self.worker_invoked(key):
+            evidence_class = "unknown"
+        self.state.setdefault("_pending_episodes", {})[task_id] = {
+            **saved["descriptor"], "run_id": self.state["run_id"], "task_id": task_id, "attempt": key[1],
+            "verification": "verified" if outcome == "accepted" else "unverified",
+            "outcome": outcome, "evidence_class": evidence_class, "checks": checks,
+            "evidence_ref": ref, "served_model_version_sha256": None,
+            "metrics": {"retry_count": key[1] - 1, "recovery_count": saved["recoveries"],
+                        "context_switch_count": self.observed_context_switches(task_id),
+                        "duration_seconds": round(time.monotonic() - started, 3) if started is not None else None,
+                        "total_tokens": tokens, "cost_usd": cost},
+        }
+
+    def worker_invoked(self, key):
+        _, manifest = self.evaluation.read(*key)
+        return any(event.get("kind") == "worker" and event.get("source") == "worker"
+                   and event.get("operation") == "invoke"
+                   and event.get("status") == "completed"
+                   for event in manifest["events"])
+
+    def observed_context_switches(self, task_id):
+        path = self.root / "events.jsonl"
+        try:
+            lines = path.read_text(encoding="utf-8").splitlines()
+        except OSError:
+            return None
+        count = 0
+        for line in lines:
+            try:
+                event = json.loads(line)
+            except json.JSONDecodeError:
+                return None
+            if not isinstance(event, dict):
+                return None
+            if event.get("event") == "context_rollover" and event.get("task") == task_id:
+                count += 1
+        return count
+
+    def flush_episodes(self):
+        # The terminal state and its pending episode are saved together. A lost
+        # acknowledgement can replay the identical payload on the next resume.
+        pending = self.state.get("_pending_episodes")
+        if pending:
+            for facts in pending.values():
+                self.episodes.record(facts)
+            self.state.pop("_pending_episodes")
+            self.persist()
 
     def observe_scope(self, task, directory, base, phase):
         return self.evaluation.observe(
@@ -509,10 +601,15 @@ class Orchestrator:
                 result["output"] = redact(result["output"], self.redaction_secrets)
             return result
 
-        result = self.evaluation.observe(
-            key, phase, index, directory, execute,
-            argv=argv, stable=phase != "red", links=links, expected=expected,
-        )
+        try:
+            result = self.evaluation.observe(
+                key, phase, index, directory, execute,
+                argv=argv, stable=phase != "red", links=links, expected=expected,
+            )
+        except RevisionChanged:
+            self.count_episode_check(key, "failed")
+            raise
+        self.count_episode_check(key, "passed" if result["code"] == 0 and not result.get("timeout") else "failed")
         self.event("check_completed", task=key[0], phase=phase, index=index,
                    code=result["code"], timeout=bool(result.get("timeout")))
         return result
@@ -567,6 +664,10 @@ class Orchestrator:
                     raise ValueError(f"Benchmark regression: {bench['name']}")
             save_json(artifact / "report.json", results)
         return results
+    def count_episode_check(self, key, outcome):
+        observation = self.attempt_observations.get(key)
+        if observation is not None and observation[1][outcome] is not None:
+            observation[1][outcome] += 1
 
     def perform(self, task, directory):
         record = self.state["tasks"][task["id"]]
@@ -631,6 +732,7 @@ class Orchestrator:
                 return results
 
             context["after_edit"] = after_edit
+        worker_task = deepcopy(task)
         if envelope is not None:
             context["envelope"] = deepcopy(envelope)
             observable_tools = (tuple(schema["function"]["name"] for schema in SPECIALIZED_TOOLS.values())
@@ -647,11 +749,11 @@ class Orchestrator:
                                     observable_tools=observable_tools)
             context["dispatch_policy"] = dispatch
             def invoke_worker():
-                return dispatch.invoke("worker", lambda: self.worker(task, directory, context),
+                return dispatch.invoke("worker", lambda: self.worker(worker_task, directory, context),
                                        billable=envelope["backend"] != "local")
         else:
             def invoke_worker():
-                return self.worker(task, directory, context)
+                return self.worker(worker_task, directory, context)
         role = task.get("role", "implementer")
         route = self.worker_routes.get(role, {})
         repair_budget = route.get("verified_repair_attempts", 0)
@@ -811,6 +913,7 @@ class Orchestrator:
         self.state["integration_head"] = git(directory, "rev-parse", "HEAD")
         record = self.state["tasks"][task["id"]]
         record.update(evidence, status="merged")
+        self.queue_episode(task["id"], "accepted")
         self.transition_goal("active", self.next_goal_action(), "task_merged")
         self.persist()
         self.event("task_merged", task=task["id"], commit=record["commit"])
@@ -851,6 +954,7 @@ class Orchestrator:
                 if self.envelopes.tasks:
                     self.dispatch_journal = DispatchJournal(self.root, self.state)
                     self.state["dispatch_journal_version"] = 1
+                self.flush_episodes()
                 self.memory = Memory(self.memory_path, self.memory_settings)
                 self.state["status"] = "running"
                 if self.resume:
@@ -909,11 +1013,16 @@ class Orchestrator:
                                 try:
                                     self.integrate(task, future.result())
                                 except WorkPaused as error:
-                                    self.state["tasks"][task["id"]].update(status="paused", error=str(error))
+                                    record = self.state["tasks"][task["id"]]
+                                    _, checks = self.attempt_observations.pop(self.attempt_key(task["id"]))
+                                    record["_learning_attempt"]["checks"] = checks
+                                    record.update(status="paused", error=str(error))
                                     self.transition_goal("paused", f"resume:{task['id']}", "task_paused")
                                     self.event("task_paused", task=task["id"], reason=str(error))
                                     self.persist()
                                 except IntegrationBlocked as error:
+                                    self.queue_episode(task["id"], "rejected" if error.code == "acceptance_failed"
+                                                       else "unknown")
                                     self.state["tasks"][task["id"]].update(
                                         status="failed", error=str(error), blocker_code=error.code)
                                     self.transition_goal("active", "inspect:" + task["id"], "integration_blocked")
@@ -921,10 +1030,16 @@ class Orchestrator:
                                                blocker_code=error.code)
                                     self.persist()
                                 except Exception as error:
-                                    self.state["tasks"][task["id"]].update(status="failed", error=str(error))
+                                    record = self.state["tasks"][task["id"]]
+                                    if record["status"] == "merged":
+                                        raise
+                                    record.update(status="failed", error=str(error))
+                                    self.queue_episode(task["id"], "unknown" if isinstance(error, DispatchStopped)
+                                                       else "rejected")
                                     self.transition_goal("active", f"inspect:{task['id']}", "task_failed")
                                     self.event("task_failed", task=task["id"], error=str(error))
                                     self.persist()
+                                self.flush_episodes()
                     if self.state.get("budget_stop"):
                         self.state["status"] = "paused"
                         self.transition_goal("paused", "resume-run", "budget_stopped")
