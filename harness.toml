@@ -75,6 +75,12 @@ worker_timeout = 900
 # Use the native Windows sandbox supported on this machine; keep workspace-write/read-only policies above.
 windows_sandbox = "mxc"
 
+[profiles.claude]
+backend = "claude"
+key_env = "ANTHROPIC_API_KEY"
+worker_timeout = 900
+# Set model to pin the Claude model for this profile.
+
 [memory]
 # Opt in with "honcho" to send recall queries to the configured endpoint.
 backend = "sqlite"
