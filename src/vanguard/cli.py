@@ -18,7 +18,8 @@ from .evaluation_replay import SAFE_CHECKS, replay as replay_evidence, summary a
 from .memory import Memory
 from .learning import project_learning_dir, refresh_project_learning, review_learning
 from .process import git, run
-from .profiles import authorize_codex, require_resume_profile, resolve_profile, saved_runtime, saved_selection
+from .profiles import (authorize_codex, claude_key_env, require_resume_profile, resolve_profile, saved_runtime,
+                       saved_selection)
 from .research import checkpoint as research_checkpoint
 from .research import init_knowledge_base, init_workspace, propose_kb, status as research_status
 from .research import validate_workspace as validate_research_workspace
@@ -47,6 +48,11 @@ def client_for(p, cfg):
 
 
 def planner_for(selected, cfg, root, cwd):
+    if selected["backend"] == "claude":
+        from .claude import ClaudeClient
+
+        return ClaudeClient(cwd, claude_key_env(selected), selected.get("model"),
+                            selected.get("worker_timeout", 300))
     if selected["backend"] != "codex":
         if selected["backend"] == "hermes":
             executable = selected.get("executable", "hermes")
@@ -70,6 +76,11 @@ def planner_for(selected, cfg, root, cwd):
 
 def worker_for(selected, cfg, root, max_turns=None, max_sessions=None, context_tokens=None):
     backend = selected["backend"]
+    if backend == "claude":
+        from .claude import ClaudeWorker
+
+        return ClaudeWorker(claude_key_env(selected), selected.get("model"),
+                            selected.get("worker_timeout", 900))
     if backend == "hermes":
         exe = (root / selected["executable"]).resolve()
         if not exe.exists():
@@ -151,7 +162,41 @@ def usage_report(directory):
     if "dispatch_journal_version" in state:
         from .dispatch_evidence import cost_report
         report["dispatch_cost"] = cost_report(directory, state)
+    claude_runs = {}
+    for task_id, _, usage in _claude_attempts(evidence, tasks):
+        claude_runs.setdefault(task_id, []).append(usage)
+    if claude_runs:
+        for task_id, calls in claude_runs.items():
+            tasks[task_id]["claude_sdk_usage"] = _claude_usage_totals(calls)
+        report["claude_sdk_usage"] = _claude_usage_totals(
+            [call for calls in claude_runs.values() for call in calls])
     return report
+
+
+def _claude_attempts(evidence, task_ids):
+    for path in evidence.glob("*-*.json"):
+        task_id, _, attempt = path.stem.rpartition("-")
+        if task_id not in task_ids or not attempt.isascii() or not attempt.isdigit() or path.is_symlink():
+            continue
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        worker = data.get("worker") if isinstance(data, dict) else None
+        if isinstance(worker, dict) and worker.get("backend") == "claude":
+            usage = worker.get("usage")
+            yield task_id, int(attempt), usage if isinstance(usage, dict) else {}
+
+
+def _claude_usage_totals(calls):
+    totals = {"worker_runs": len(calls)}
+    for key in ("input_tokens", "output_tokens", "cached_input_tokens",
+                "cache_creation_input_tokens", "estimated_cost_usd"):
+        types = (int, float) if key == "estimated_cost_usd" else (int,)
+        values = [call.get(key) for call in calls]
+        totals[key] = (sum(values) if all(type(value) in types and 0 <= value <= 2**53 - 1
+                                          for value in values) else None)
+    return totals
 
 
 def _codex_token_totals(turns):
@@ -172,6 +217,24 @@ def installed(name):
         return importlib.metadata.version(name)
     except importlib.metadata.PackageNotFoundError:
         return None
+
+
+def _claude_diagnostics(cfg):
+    profiles = {}
+    # Enumerate names without retrieving the credential value, including an empty value.
+    names = set(os.environ)
+    for profile_name, selected in cfg.get("profiles", {}).items():
+        if selected.get("backend") != "claude":
+            continue
+        try:
+            name = claude_key_env(selected)
+        except ValueError:
+            profiles[profile_name] = {"key_env": None, "key_env_present": None,
+                                      "error": "Invalid environment variable name."}
+            continue
+        lookup_name = name.upper() if os.name == "nt" else name
+        profiles[profile_name] = {"key_env": name, "key_env_present": lookup_name in names}
+    return {"version": installed("claude-agent-sdk"), "profiles": profiles}
 
 
 def doctor(cfg, root):
@@ -203,6 +266,7 @@ def doctor(cfg, root):
                            hermes_profile.get("model")),
                        "auth": "not probed; authenticate Hermes explicitly"},
             "ouroboros_installed": ouroboros.exists(), "honcho_sdk": installed("honcho-ai"),
+            "claude_sdk": _claude_diagnostics(cfg),
             "honcho_key_configured": bool(os.environ.get(cfg.get("memory", {}).get("honcho_key_env", ""))),
             "project_skills": sorted(p.parent.name for p in (root / ".agents/skills").glob("*/SKILL.md")),
             "memory_backend": cfg.get("memory", {}).get("backend", "sqlite")}
@@ -439,7 +503,10 @@ def main(argv=None):
                     route = selected if override_route else route
                     effective_routes[role] = {**route, "api_timeout": cfg.get("api_timeout", 120)}
             for role in {task.get("role", "implementer") for task in plan["tasks"]}:
-                authorize_codex(effective_routes[role], root, codex_account_status)
+                route = effective_routes[role]
+                if route["backend"] == "claude":
+                    claude_key_env(route)
+                authorize_codex(route, root, codex_account_status)
 
             def worker(task, directory, context):
                 role = task.get("role", "implementer")
@@ -492,6 +559,13 @@ def main(argv=None):
                 raise FileNotFoundError(f"Vanguard run not found: {run_path}")
         elif command == "evidence":
             result = evidence_summary(args.run_dir, args.task, args.attempt)
+            task_ids = {manifest["task_id"] for manifest in result["manifests"]}
+            attempts = {(task_id, attempt): usage for task_id, attempt, usage in
+                        _claude_attempts(Path(args.run_dir) / "evidence", task_ids)}
+            for manifest in result["manifests"]:
+                usage = attempts.get((manifest["task_id"], manifest["attempt"]))
+                if usage is not None:
+                    manifest["claude_sdk_usage"] = _claude_usage_totals([usage])
         elif command == "evidence-replay":
             result = replay_evidence(args.run_dir, args.check)
         elif command == "usage":
