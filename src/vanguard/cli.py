@@ -744,6 +744,11 @@ def parser():
     learn_status = learn_sub.add_parser("status", help="Refresh and show automatic run-quality observations")
     learn_status.add_argument("--repo", required=True)
     learn_status.add_argument("--runs-root", help="Defaults to this Vanguard installation's run directory")
+    learn_outcomes = learn_sub.add_parser("outcomes", help="Show recorded project outcomes")
+    learn_outcomes.add_argument("--repo", required=True)
+    learn_compare = learn_sub.add_parser("compare", help="Compare frozen evidence offline")
+    learn_compare.add_argument("--repo", required=True)
+    learn_compare.add_argument("--manifest", type=Path, required=True)
     learn_review = learn_sub.add_parser("review", help="Approve or reject one repeated-signal lesson")
     learn_review.add_argument("--repo", required=True)
     learn_review.add_argument("--proposal", required=True)
@@ -1426,7 +1431,15 @@ def main(argv=None):
             return 0
         elif command == "learn":
             learning_root = root / ".vanguard/learning"
-            if args.learn_command == "status":
+            if args.learn_command == "outcomes":
+                from .learning_comparison import outcomes
+
+                result = outcomes(learning_root, args.repo)
+            elif args.learn_command == "compare":
+                from .learning_comparison import compare
+
+                result = compare(learning_root, args.repo, args.manifest)
+            elif args.learn_command == "status":
                 runs_root = Path(args.runs_root) if args.runs_root else root / ".vanguard/runs"
                 result = refresh_project_learning(runs_root, learning_root, args.repo)
                 result["report_file"] = str(project_learning_dir(learning_root, args.repo) / "REPORT.md")
