@@ -304,6 +304,18 @@ def parser():
     learn_compare = learn_sub.add_parser("compare", help="Compare frozen evidence offline")
     learn_compare.add_argument("--repo", required=True)
     learn_compare.add_argument("--manifest", type=Path, required=True)
+    learn_propose = learn_sub.add_parser("propose", help="Create a route or workflow proposal from eligible evidence")
+    learn_propose.add_argument("--repo", required=True)
+    learn_propose.add_argument("--manifest", type=Path, required=True)
+    learn_propose.add_argument("--scope", choices=("route", "workflow"), required=True)
+    learn_propose.add_argument("--acceptance", required=True)
+    learn_propose.add_argument("--rollback", required=True)
+    proposal_review = learn_sub.add_parser("review-proposal", help="Record a human decision on an exact proposal")
+    proposal_review.add_argument("--repo", required=True)
+    proposal_review.add_argument("--manifest", type=Path, required=True)
+    proposal_review.add_argument("--proposal-sha256", required=True)
+    proposal_review.add_argument("--evidence-sha256", required=True)
+    proposal_review.add_argument("--decision", choices=("approve", "reject"), required=True)
     learn_review = learn_sub.add_parser("review", help="Approve or reject one repeated-signal lesson")
     learn_review.add_argument("--repo", required=True)
     learn_review.add_argument("--proposal", required=True)
@@ -536,6 +548,16 @@ def main(argv=None):
                 from .learning_comparison import compare
 
                 result = compare(learning_root, args.repo, args.manifest)
+            elif args.learn_command == "propose":
+                from .learning_proposals import create_proposal
+
+                result = create_proposal(learning_root, args.repo, args.manifest, args.scope,
+                                         args.acceptance, args.rollback)
+            elif args.learn_command == "review-proposal":
+                from .learning_proposals import review_proposal
+
+                result = review_proposal(learning_root, args.repo, args.manifest, args.proposal_sha256,
+                                         args.evidence_sha256, args.decision)
             elif args.learn_command == "status":
                 runs_root = Path(args.runs_root) if args.runs_root else root / ".vanguard/runs"
                 result = refresh_project_learning(runs_root, learning_root, args.repo)
