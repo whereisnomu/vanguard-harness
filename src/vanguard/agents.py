@@ -3,6 +3,7 @@
 import json
 import hashlib
 import os
+import re
 import shutil
 import tempfile
 import time
@@ -728,7 +729,7 @@ class HermesClient:
         argv = [self.executable, "chat", "--query-file", "-", "--oneshot", "--source", "tool",
                 "--quiet", "--ignore-rules",
                 "--toolsets", "", "--format", "text", "--in", self.cwd,
-                "--max-turns", "1", "--cli"]
+                "--max-turns", "4", "--cli"]
         if self.provider != "openai-codex":
             argv.extend(["--run-budget", str(self.timeout)])
         if self.provider:
@@ -739,9 +740,19 @@ class HermesClient:
                      env={"HERMES_HOME": self.home, "TERMINAL_CWD": self.cwd}, input_text=prompt)
         if result["code"]:
             raise RuntimeError(f"Hermes planner exited with code {result['code']}; inspect terminal output")
-        content = result["output"].strip()
+        # The runner merges stderr, where Hermes prints its final session metadata.
+        content = re.sub(r"\r?\nsession_id: (?:[0-9]{8}_[0-9]{6}_[0-9a-f]{6}|local-[0-9a-f]{64})"
+                         r"(?:\r?\n[ \t\r\n]*)?\Z",
+                         "", result["output"], count=1).strip(" \t\r\n")
         if not content:
             raise RuntimeError("Hermes planner returned an empty final message")
+
+        def reject_constant(value):
+            raise ValueError(f"Invalid JSON constant in Hermes plan: {value}")
+
+        # Check the entire payload before make_plan's shared parsing and contract validation.
+        if not isinstance(json.loads(content, parse_constant=reject_constant), dict):
+            raise ValueError("Hermes planner must return a JSON object")
         return {"role": "assistant", "content": content}, {}
 
 

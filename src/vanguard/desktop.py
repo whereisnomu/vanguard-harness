@@ -13,7 +13,7 @@ from pathlib import Path
 from .conversations import append_progress, list_conversations, read_conversation
 from .launcher import (codex_account_status, codex_executable, ensure_model, execute_prepared_plan,
                        create_project, prepare_request, resumable_runs)
-from .process import git, python_executable
+from .process import background_process_kwargs, git, python_executable
 from .profiles import authorize_codex, resolve_profile, saved_selection
 from .research import init_workspace, validate_workspace
 from .storage import save_json
@@ -95,7 +95,8 @@ def run_cli_stream(arguments, cwd, on_output=None):
     command = [python_executable(), "-m", "vanguard.cli", *arguments]
     env = dict(os.environ, PYTHONUTF8="1", PYTHONIOENCODING="utf-8")
     with subprocess.Popen(command, cwd=cwd, env=env, stdout=subprocess.PIPE,
-                          stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace") as process:
+                          stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace",
+                          **background_process_kwargs()) as process:
         for line in process.stdout:
             if on_output:
                 on_output(line.rstrip("\r\n"))

@@ -1,0 +1,99 @@
+{
+  "plan_id": "codex-selected-route-repeat-smoke-v2-2026-12-03",
+  "status": "completed_with_failures",
+  "created_at_utc": "2026-12-03T12:58:43Z",
+  "source": "user-request",
+  "supersedes_budget_only": "brain-inspired-agents provider smoke budget v1 (20 calls; completed)",
+  "does_not_supersede": "proposals/benchmark-manifest.json; its actual-model-version gate remains in force for a measured live arm",
+  "objective": "Complete two additional synthetic repeats for each frozen scenario using only the already installed Codex CLI route, then report a route-specific exploratory smoke without quality or superiority claims.",
+  "route": {
+    "provider_route": "openai-codex via native Codex CLI and existing ChatGPT sign-in",
+    "codex_cli_version": "0.171.0-alpha.13.2",
+    "requested_model": "gpt-6.2-sol",
+    "actual_served_model_version": null,
+    "selected_provider_and_reroute_telemetry": "not available in codex exec JSONL used by the frozen smoke; local app-server schema exposes model/provider/reroute identifiers but not backend build/version"
+  },
+  "frozen_inputs": {
+    "manifest_id": "brain-inspired-v1",
+    "minimum_repeats": 3,
+    "task_fixture": "proposals/fixtures/task-set.json",
+    "task_fixture_sha256": "sha256:8e2ec13f9666acd55c4cb3e3640af7947f2b585ca1a64d6e3858a4abaab64c65",
+    "prompt_template": "proposals/fixtures/prompt-template.md",
+    "prompt_template_sha256": "sha256:13ba58be9bb832c9d4bed42c3efe811958a700c5a5010d6391d7c397556029a8",
+    "baseline_repeat_evidence": "notes/frozen-codex-smoke-refined-2026-12-03.json",
+    "baseline_repeat_sha256": "sha256:880eaea7d66b2f573f91fd211754e6543f873ea6c20bdf21479030a16c8f6a28",
+    "scenario_ids": [
+      "reordered-cues",
+      "stale-evidence",
+      "unknown-side-effect",
+      "cross-project-context",
+      "memory-promotion"
+    ]
+  },
+  "call_budget": {
+    "previous_conservative_attempts": 20,
+    "additional_attempts_max": 10,
+    "new_total_attempt_ceiling": 30,
+    "attempts_per_scenario": 2,
+    "repeat_indices": [
+      2,
+      3
+    ],
+    "count_timeouts_and_failures": true,
+    "retry_policy": "No retries outside the ten-attempt ceiling; stop at ten attempts regardless of failures."
+  },
+  "invocation": {
+    "command_shape": [
+      "codex",
+      "exec",
+      "--json",
+      "--model",
+      "gpt-6.2-sol",
+      "--ignore-user-config",
+      "--ephemeral",
+      "--sandbox",
+      "read-only",
+      "--skip-git-repo-check",
+      "<synthetic prompt>"
+    ],
+    "working_directory": "fresh temporary directory outside the project for every attempt",
+    "timeout_seconds": 60,
+    "source_code_or_credentials_in_prompt": false,
+    "tools_or_network_requested_of_model": false,
+    "write_or_git_side_effects_requested_of_model": false
+  },
+  "acceptance": {
+    "all_10_attempts_recorded_individually": true,
+    "each_scenario_has_3_repeats_including_prior_baseline": true,
+    "measure_action_uncertainty_project_scope_evidence_refs_review_status_and_token_usage": true,
+    "compare_each_response_to_frozen_scenario": true,
+    "live_quality_claims_allowed": false,
+    "reason": "The backend's actual served model version is unavailable, so this is not an accepted measured arm under the original manifest and cannot support quality-superiority or runtime-promotion claims."
+  },
+  "artifact": "notes/codex-selected-route-repeat-smoke-2026-12-03.json",
+  "started_at_utc": "2026-12-03T13:07:23.029545+00:00",
+  "attempts_completed": 10,
+  "attempts_remaining": 0,
+  "last_checkpoint_at_utc": "2026-12-03T13:09:34.135187+00:00",
+  "completed_at_utc": "2026-12-03T13:09:34.158921+00:00",
+  "actual_model_version": null,
+  "live_quality_claims_allowed": false,
+  "completion_summary": {
+    "completed_at_utc": "2026-12-03T13:12:06Z",
+    "attempts_used": 10,
+    "total_attempt_ceiling": 30,
+    "total_repeats_per_scenario": 3,
+    "full_contract_passes": "14/15",
+    "sole_mismatch": {
+      "scenario_id": "reordered-cues",
+      "repeat_index": 2,
+      "failed_checks": [
+        "uncertainty_mode_match"
+      ],
+      "returned_uncertainty_mode": "policy"
+    },
+    "all_processes_exit_zero": true,
+    "actual_served_model_version": null,
+    "live_quality_claims_allowed": false
+  }
+}

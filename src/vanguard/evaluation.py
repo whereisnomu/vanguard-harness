@@ -8,6 +8,7 @@ import subprocess
 import time
 from pathlib import Path
 
+from .process import background_process_kwargs
 from .sessions import WorkPaused
 from .storage import save_json
 
@@ -16,6 +17,7 @@ def git_bytes(directory, *args):
     return subprocess.run(
         ["git", "--no-optional-locks", *args], cwd=directory, stdin=subprocess.DEVNULL,
         stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=120, check=True,
+        **background_process_kwargs(),
     ).stdout
 
 

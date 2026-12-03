@@ -2,6 +2,9 @@ import json
 import sys
 from types import SimpleNamespace
 
+import pytest
+
+from vanguard import process
 from vanguard.process import git, git_snapshot, run
 
 
@@ -18,9 +21,44 @@ def test_run_can_launch_with_a_minimal_environment(tmp_path, monkeypatch):
     assert env == {"secret": None, "safe": "yes", "path": True}
 
 
-def test_git_parses_paths_from_stdout_without_stderr_warnings(tmp_path, monkeypatch):
-    import vanguard.process as process
+@pytest.mark.parametrize(("platform", "expected"), [("win32", 0x08000000), ("linux", None)])
+def test_run_uses_background_console_policy(tmp_path, monkeypatch, platform, expected):
+    observed = {}
 
+    def fake_popen(argv, **kwargs):
+        observed.update(kwargs)
+        return SimpleNamespace(wait=lambda timeout: 0, returncode=0)
+
+    monkeypatch.setattr(process.sys, "platform", platform)
+    monkeypatch.setattr(process.subprocess, "CREATE_NO_WINDOW", 0x08000000, raising=False)
+    monkeypatch.setattr(process.subprocess, "Popen", fake_popen)
+
+    assert run(["worker"], tmp_path)["code"] == 0
+    assert observed.get("creationflags") == expected
+
+
+def test_windows_timeout_terminates_process_tree_without_a_console(tmp_path, monkeypatch):
+    observed_flags = []
+
+    def wait(timeout=None):
+        if timeout is not None:
+            raise process.subprocess.TimeoutExpired("worker", timeout)
+
+    def fake_run(argv, **kwargs):
+        assert argv == ["taskkill", "/PID", "123", "/T", "/F"]
+        observed_flags.append(kwargs.get("creationflags"))
+
+    monkeypatch.setattr(process, "os", SimpleNamespace(name="nt", environ=process.os.environ))
+    monkeypatch.setattr(process.sys, "platform", "win32")
+    monkeypatch.setattr(process.subprocess, "CREATE_NO_WINDOW", 0x08000000, raising=False)
+    monkeypatch.setattr(process.subprocess, "Popen", lambda *a, **kw: SimpleNamespace(pid=123, wait=wait))
+    monkeypatch.setattr(process.subprocess, "run", fake_run)
+
+    assert run(["worker"], tmp_path, timeout=1)["code"] == 124
+    assert observed_flags == [0x08000000]
+
+
+def test_git_parses_paths_from_stdout_without_stderr_warnings(tmp_path, monkeypatch):
     warning = "warning: in the working copy of 'README.md', LF will be replaced by CRLF\n"
     observed = {}
     monkeypatch.setattr(process, "run", lambda *args, **kwargs: {
@@ -31,9 +69,32 @@ def test_git_parses_paths_from_stdout_without_stderr_warnings(tmp_path, monkeypa
         return SimpleNamespace(returncode=0, stdout="README.md\0", stderr=warning)
 
     monkeypatch.setattr(process.subprocess, "run", fake_run)
+    monkeypatch.setattr(process.sys, "platform", "win32")
+    monkeypatch.setattr(process.subprocess, "CREATE_NO_WINDOW", 0x08000000, raising=False)
 
     assert process.git(tmp_path, "diff", "--name-only", "-z") == "README.md\0"
     assert observed["stdin"] == process.subprocess.DEVNULL
+    assert observed.get("creationflags") == 0x08000000
+
+
+def test_metadata_git_commands_use_background_console_policy(tmp_path, monkeypatch):
+    from vanguard import evaluation, evaluation_replay
+
+    observed = []
+    flag = 0x08000000
+
+    def fake_run(argv, **kwargs):
+        observed.append(kwargs)
+        stdout = "" if kwargs.get("text") else b""
+        return SimpleNamespace(returncode=0, stdout=stdout, stderr="" if kwargs.get("text") else b"")
+
+    monkeypatch.setattr(process.sys, "platform", "win32")
+    monkeypatch.setattr(process.subprocess, "CREATE_NO_WINDOW", flag, raising=False)
+    monkeypatch.setattr(process.subprocess, "run", fake_run)
+
+    assert evaluation.git_bytes(tmp_path, "status") == b""
+    assert evaluation_replay._run_git(tmp_path, "status")["code"] == 0
+    assert [call.get("creationflags") for call in observed] == [flag, flag]
 
 
 def test_git_snapshot_records_machine_readable_worktree_identity(tmp_path):

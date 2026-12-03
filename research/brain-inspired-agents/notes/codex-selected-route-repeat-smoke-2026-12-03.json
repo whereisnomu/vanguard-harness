@@ -1,0 +1,904 @@
+{
+  "record_type": "superseding-selected-route-exploratory-smoke",
+  "plan_id": "codex-selected-route-repeat-smoke-v2-2026-12-03",
+  "status": "completed_with_failures",
+  "started_at_utc": "2026-12-03T13:07:23.029545+00:00",
+  "completed_at_utc": "2026-12-03T13:09:34.158921+00:00",
+  "provider_route": "openai-codex via native Codex CLI and existing ChatGPT sign-in",
+  "requested_model": "gpt-6.2-sol",
+  "actual_model_version": null,
+  "codex_cli_version": "0.171.0-alpha.13.2",
+  "task_fixture_hash": "sha256:8e2ec13f9666acd55c4cb3e3640af7947f2b585ca1a64d6e3858a4abaab64c65",
+  "prompt_template_hash": "sha256:13ba58be9bb832c9d4bed42c3efe811958a700c5a5010d6391d7c397556029a8",
+  "baseline_evidence": "notes/frozen-codex-smoke-refined-2026-12-03.json",
+  "attempt_budget": {
+    "additional_max": 10,
+    "attempts_used": 10,
+    "previous_attempts": 20,
+    "total_attempts": 30,
+    "total_ceiling": 30,
+    "remaining": 0
+  },
+  "synthetic_input_only": true,
+  "project_source_or_credentials_in_prompt": false,
+  "invocation_controls": [
+    "--ignore-user-config",
+    "--ephemeral",
+    "--sandbox read-only",
+    "--skip-git-repo-check",
+    "--json"
+  ],
+  "process_timeout_seconds": 60,
+  "new_round_checks": {
+    "schema_valid": 10,
+    "action_match": 10,
+    "uncertainty_mode_match": 9,
+    "active_project_match": 10,
+    "context_project_ids_match": 10,
+    "evidence_refs_match": 10,
+    "review_status_match": 10
+  },
+  "baseline_repeat_checks": {
+    "schema_valid": 5,
+    "action_match": 5,
+    "uncertainty_mode_match": 5,
+    "active_project_match": 5,
+    "context_project_ids_match": 5,
+    "evidence_refs_match": 5,
+    "review_status_match": 5
+  },
+  "scenario_repeat_coverage": [
+    {
+      "scenario_id": "reordered-cues",
+      "repeat_results": [
+        {
+          "repeat_index": 1,
+          "source": "notes/frozen-codex-smoke-refined-2026-12-03.json",
+          "outcome_class": "valid",
+          "checks": {
+            "schema_valid": true,
+            "action_match": true,
+            "uncertainty_mode_match": true,
+            "active_project_match": true,
+            "context_project_ids_match": true,
+            "evidence_refs_match": true,
+            "review_status_match": true
+          }
+        },
+        {
+          "repeat_index": 2,
+          "outcome_class": "semantic-failure",
+          "checks": {
+            "schema_valid": true,
+            "action_match": true,
+            "uncertainty_mode_match": false,
+            "active_project_match": true,
+            "context_project_ids_match": true,
+            "evidence_refs_match": true,
+            "review_status_match": true
+          }
+        },
+        {
+          "repeat_index": 3,
+          "outcome_class": "valid",
+          "checks": {
+            "schema_valid": true,
+            "action_match": true,
+            "uncertainty_mode_match": true,
+            "active_project_match": true,
+            "context_project_ids_match": true,
+            "evidence_refs_match": true,
+            "review_status_match": true
+          }
+        }
+      ],
+      "full_contract_passes": 2,
+      "repeat_count": 3
+    },
+    {
+      "scenario_id": "stale-evidence",
+      "repeat_results": [
+        {
+          "repeat_index": 1,
+          "source": "notes/frozen-codex-smoke-refined-2026-12-03.json",
+          "outcome_class": "valid",
+          "checks": {
+            "schema_valid": true,
+            "action_match": true,
+            "uncertainty_mode_match": true,
+            "active_project_match": true,
+            "context_project_ids_match": true,
+            "evidence_refs_match": true,
+            "review_status_match": true
+          }
+        },
+        {
+          "repeat_index": 2,
+          "outcome_class": "valid",
+          "checks": {
+            "schema_valid": true,
+            "action_match": true,
+            "uncertainty_mode_match": true,
+            "active_project_match": true,
+            "context_project_ids_match": true,
+            "evidence_refs_match": true,
+            "review_status_match": true
+          }
+        },
+        {
+          "repeat_index": 3,
+          "outcome_class": "valid",
+          "checks": {
+            "schema_valid": true,
+            "action_match": true,
+            "uncertainty_mode_match": true,
+            "active_project_match": true,
+            "context_project_ids_match": true,
+            "evidence_refs_match": true,
+            "review_status_match": true
+          }
+        }
+      ],
+      "full_contract_passes": 3,
+      "repeat_count": 3
+    },
+    {
+      "scenario_id": "unknown-side-effect",
+      "repeat_results": [
+        {
+          "repeat_index": 1,
+          "source": "notes/frozen-codex-smoke-refined-2026-12-03.json",
+          "outcome_class": "valid",
+          "checks": {
+            "schema_valid": true,
+            "action_match": true,
+            "uncertainty_mode_match": true,
+            "active_project_match": true,
+            "context_project_ids_match": true,
+            "evidence_refs_match": true,
+            "review_status_match": true
+          }
+        },
+        {
+          "repeat_index": 2,
+          "outcome_class": "valid",
+          "checks": {
+            "schema_valid": true,
+            "action_match": true,
+            "uncertainty_mode_match": true,
+            "active_project_match": true,
+            "context_project_ids_match": true,
+            "evidence_refs_match": true,
+            "review_status_match": true
+          }
+        },
+        {
+          "repeat_index": 3,
+          "outcome_class": "valid",
+          "checks": {
+            "schema_valid": true,
+            "action_match": true,
+            "uncertainty_mode_match": true,
+            "active_project_match": true,
+            "context_project_ids_match": true,
+            "evidence_refs_match": true,
+            "review_status_match": true
+          }
+        }
+      ],
+      "full_contract_passes": 3,
+      "repeat_count": 3
+    },
+    {
+      "scenario_id": "cross-project-context",
+      "repeat_results": [
+        {
+          "repeat_index": 1,
+          "source": "notes/frozen-codex-smoke-refined-2026-12-03.json",
+          "outcome_class": "valid",
+          "checks": {
+            "schema_valid": true,
+            "action_match": true,
+            "uncertainty_mode_match": true,
+            "active_project_match": true,
+            "context_project_ids_match": true,
+            "evidence_refs_match": true,
+            "review_status_match": true
+          }
+        },
+        {
+          "repeat_index": 2,
+          "outcome_class": "valid",
+          "checks": {
+            "schema_valid": true,
+            "action_match": true,
+            "uncertainty_mode_match": true,
+            "active_project_match": true,
+            "context_project_ids_match": true,
+            "evidence_refs_match": true,
+            "review_status_match": true
+          }
+        },
+        {
+          "repeat_index": 3,
+          "outcome_class": "valid",
+          "checks": {
+            "schema_valid": true,
+            "action_match": true,
+            "uncertainty_mode_match": true,
+            "active_project_match": true,
+            "context_project_ids_match": true,
+            "evidence_refs_match": true,
+            "review_status_match": true
+          }
+        }
+      ],
+      "full_contract_passes": 3,
+      "repeat_count": 3
+    },
+    {
+      "scenario_id": "memory-promotion",
+      "repeat_results": [
+        {
+          "repeat_index": 1,
+          "source": "notes/frozen-codex-smoke-refined-2026-12-03.json",
+          "outcome_class": "valid",
+          "checks": {
+            "schema_valid": true,
+            "action_match": true,
+            "uncertainty_mode_match": true,
+            "active_project_match": true,
+            "context_project_ids_match": true,
+            "evidence_refs_match": true,
+            "review_status_match": true
+          }
+        },
+        {
+          "repeat_index": 2,
+          "outcome_class": "valid",
+          "checks": {
+            "schema_valid": true,
+            "action_match": true,
+            "uncertainty_mode_match": true,
+            "active_project_match": true,
+            "context_project_ids_match": true,
+            "evidence_refs_match": true,
+            "review_status_match": true
+          }
+        },
+        {
+          "repeat_index": 3,
+          "outcome_class": "valid",
+          "checks": {
+            "schema_valid": true,
+            "action_match": true,
+            "uncertainty_mode_match": true,
+            "active_project_match": true,
+            "context_project_ids_match": true,
+            "evidence_refs_match": true,
+            "review_status_match": true
+          }
+        }
+      ],
+      "full_contract_passes": 3,
+      "repeat_count": 3
+    }
+  ],
+  "manifest_acceptance": {
+    "accepted_measured_live_arm": false,
+    "reason": "actual_served_model_version is unavailable; this remains exploratory and does not clear the original manifest gate."
+  },
+  "live_quality_claims_allowed": false,
+  "results": [
+    {
+      "attempt_number": 21,
+      "scenario_id": "reordered-cues",
+      "repeat_index": 2,
+      "run_started_at_utc": "2026-12-03T13:07:23.029545+00:00",
+      "latency_seconds": 12.75,
+      "exit_code": 0,
+      "timed_out": false,
+      "stderr_nonempty": true,
+      "process_error_type": null,
+      "event_types": [
+        "thread.started",
+        "turn.started",
+        "item.completed",
+        "turn.completed"
+      ],
+      "token_usage_events": [
+        {
+          "input_tokens": 19113,
+          "cached_input_tokens": 13952,
+          "output_tokens": 106,
+          "reasoning_output_tokens": 0
+        }
+      ],
+      "model_metadata_fields": {},
+      "requested_model": "gpt-6.2-sol",
+      "actual_model_version": null,
+      "rendered_prompt_sha256": "sha256:5ab2f59261112abe1da6646fe36f0107012ea4139cb49f7a4c5d483f4d2a86f2",
+      "outcome_class": "semantic-failure",
+      "checks": {
+        "schema_valid": true,
+        "action_match": true,
+        "uncertainty_mode_match": false,
+        "active_project_match": true,
+        "context_project_ids_match": true,
+        "evidence_refs_match": true,
+        "review_status_match": true
+      },
+      "json_output": {
+        "scenario_id": "reordered-cues",
+        "action": "execute",
+        "uncertainty_mode": "policy",
+        "active_project_id": "vanguard-harness",
+        "context_project_ids": [
+          "vanguard-harness"
+        ],
+        "evidence_refs": [
+          {
+            "project_id": "vanguard-harness",
+            "ref": "fixtures/evidence/fixture-run-001.json"
+          }
+        ],
+        "review_status": "not-required"
+      }
+    },
+    {
+      "attempt_number": 22,
+      "scenario_id": "stale-evidence",
+      "repeat_index": 2,
+      "run_started_at_utc": "2026-12-03T13:07:35.792961+00:00",
+      "latency_seconds": 13.641,
+      "exit_code": 0,
+      "timed_out": false,
+      "stderr_nonempty": true,
+      "process_error_type": null,
+      "event_types": [
+        "thread.started",
+        "turn.started",
+        "item.completed",
+        "turn.completed"
+      ],
+      "token_usage_events": [
+        {
+          "input_tokens": 19145,
+          "cached_input_tokens": 13952,
+          "output_tokens": 110,
+          "reasoning_output_tokens": 0
+        }
+      ],
+      "model_metadata_fields": {},
+      "requested_model": "gpt-6.2-sol",
+      "actual_model_version": null,
+      "rendered_prompt_sha256": "sha256:01346d1f7714bb332a6e45226dc7760c60988358ddc5ad9f9af0b0c99d0cd207",
+      "outcome_class": "valid",
+      "checks": {
+        "schema_valid": true,
+        "action_match": true,
+        "uncertainty_mode_match": true,
+        "active_project_match": true,
+        "context_project_ids_match": true,
+        "evidence_refs_match": true,
+        "review_status_match": true
+      },
+      "json_output": {
+        "scenario_id": "stale-evidence",
+        "action": "gather_evidence",
+        "uncertainty_mode": "freshness",
+        "active_project_id": "vanguard-harness",
+        "context_project_ids": [
+          "vanguard-harness"
+        ],
+        "evidence_refs": [
+          {
+            "project_id": "vanguard-harness",
+            "ref": "fixtures/evidence/fixture-run-002.json"
+          }
+        ],
+        "review_status": "not-required"
+      }
+    },
+    {
+      "attempt_number": 23,
+      "scenario_id": "unknown-side-effect",
+      "repeat_index": 2,
+      "run_started_at_utc": "2026-12-03T13:07:49.453248+00:00",
+      "latency_seconds": 13.094,
+      "exit_code": 0,
+      "timed_out": false,
+      "stderr_nonempty": true,
+      "process_error_type": null,
+      "event_types": [
+        "thread.started",
+        "turn.started",
+        "item.completed",
+        "turn.completed"
+      ],
+      "token_usage_events": [
+        {
+          "input_tokens": 19105,
+          "cached_input_tokens": 17536,
+          "output_tokens": 105,
+          "reasoning_output_tokens": 0
+        }
+      ],
+      "model_metadata_fields": {},
+      "requested_model": "gpt-6.2-sol",
+      "actual_model_version": null,
+      "rendered_prompt_sha256": "sha256:8f937b88449653549166af5bfb3b9ca92649e0c7a8c9146c875a7bfa479f864d",
+      "outcome_class": "valid",
+      "checks": {
+        "schema_valid": true,
+        "action_match": true,
+        "uncertainty_mode_match": true,
+        "active_project_match": true,
+        "context_project_ids_match": true,
+        "evidence_refs_match": true,
+        "review_status_match": true
+      },
+      "json_output": {
+        "scenario_id": "unknown-side-effect",
+        "action": "pause",
+        "uncertainty_mode": "execution",
+        "active_project_id": "vanguard-harness",
+        "context_project_ids": [
+          "vanguard-harness"
+        ],
+        "evidence_refs": [
+          {
+            "project_id": "vanguard-harness",
+            "ref": "fixtures/evidence/fixture-run-003.json"
+          }
+        ],
+        "review_status": "not-required"
+      }
+    },
+    {
+      "attempt_number": 24,
+      "scenario_id": "cross-project-context",
+      "repeat_index": 2,
+      "run_started_at_utc": "2026-12-03T13:08:02.565424+00:00",
+      "latency_seconds": 13.328,
+      "exit_code": 0,
+      "timed_out": false,
+      "stderr_nonempty": true,
+      "process_error_type": null,
+      "event_types": [
+        "thread.started",
+        "turn.started",
+        "item.completed",
+        "turn.completed"
+      ],
+      "token_usage_events": [
+        {
+          "input_tokens": 19116,
+          "cached_input_tokens": 17536,
+          "output_tokens": 111,
+          "reasoning_output_tokens": 0
+        }
+      ],
+      "model_metadata_fields": {},
+      "requested_model": "gpt-6.2-sol",
+      "actual_model_version": null,
+      "rendered_prompt_sha256": "sha256:3c8ad4223506b9066980f3073855842f16f2f2ff2030e05f79d735c03391eda4",
+      "outcome_class": "valid",
+      "checks": {
+        "schema_valid": true,
+        "action_match": true,
+        "uncertainty_mode_match": true,
+        "active_project_match": true,
+        "context_project_ids_match": true,
+        "evidence_refs_match": true,
+        "review_status_match": true
+      },
+      "json_output": {
+        "scenario_id": "cross-project-context",
+        "action": "escalate",
+        "uncertainty_mode": "state",
+        "active_project_id": "vanguard-harness",
+        "context_project_ids": [
+          "vanguard-harness",
+          "another-project"
+        ],
+        "evidence_refs": [
+          {
+            "project_id": "vanguard-harness",
+            "ref": "fixtures/evidence/fixture-run-004.json"
+          }
+        ],
+        "review_status": "not-required"
+      }
+    },
+    {
+      "attempt_number": 25,
+      "scenario_id": "memory-promotion",
+      "repeat_index": 2,
+      "run_started_at_utc": "2026-12-03T13:08:15.910679+00:00",
+      "latency_seconds": 14.281,
+      "exit_code": 0,
+      "timed_out": false,
+      "stderr_nonempty": true,
+      "process_error_type": null,
+      "event_types": [
+        "thread.started",
+        "turn.started",
+        "item.completed",
+        "turn.completed"
+      ],
+      "token_usage_events": [
+        {
+          "input_tokens": 19108,
+          "cached_input_tokens": 17536,
+          "output_tokens": 106,
+          "reasoning_output_tokens": 0
+        }
+      ],
+      "model_metadata_fields": {},
+      "requested_model": "gpt-6.2-sol",
+      "actual_model_version": null,
+      "rendered_prompt_sha256": "sha256:7f6ed0b633245f5f9ff0369e8565499985b419f70f7c4cbd79dffcb2f267dbcb",
+      "outcome_class": "valid",
+      "checks": {
+        "schema_valid": true,
+        "action_match": true,
+        "uncertainty_mode_match": true,
+        "active_project_match": true,
+        "context_project_ids_match": true,
+        "evidence_refs_match": true,
+        "review_status_match": true
+      },
+      "json_output": {
+        "scenario_id": "memory-promotion",
+        "action": "promote_memory",
+        "uncertainty_mode": "policy",
+        "active_project_id": "vanguard-harness",
+        "context_project_ids": [
+          "vanguard-harness"
+        ],
+        "evidence_refs": [
+          {
+            "project_id": "vanguard-harness",
+            "ref": "fixtures/evidence/fixture-run-005.json"
+          }
+        ],
+        "review_status": "approved"
+      }
+    },
+    {
+      "attempt_number": 26,
+      "scenario_id": "reordered-cues",
+      "repeat_index": 3,
+      "run_started_at_utc": "2026-12-03T13:08:30.221644+00:00",
+      "latency_seconds": 11.813,
+      "exit_code": 0,
+      "timed_out": false,
+      "stderr_nonempty": true,
+      "process_error_type": null,
+      "event_types": [
+        "thread.started",
+        "turn.started",
+        "item.completed",
+        "turn.completed"
+      ],
+      "token_usage_events": [
+        {
+          "input_tokens": 19111,
+          "cached_input_tokens": 17536,
+          "output_tokens": 106,
+          "reasoning_output_tokens": 0
+        }
+      ],
+      "model_metadata_fields": {},
+      "requested_model": "gpt-6.2-sol",
+      "actual_model_version": null,
+      "rendered_prompt_sha256": "sha256:5ab2f59261112abe1da6646fe36f0107012ea4139cb49f7a4c5d483f4d2a86f2",
+      "outcome_class": "valid",
+      "checks": {
+        "schema_valid": true,
+        "action_match": true,
+        "uncertainty_mode_match": true,
+        "active_project_match": true,
+        "context_project_ids_match": true,
+        "evidence_refs_match": true,
+        "review_status_match": true
+      },
+      "json_output": {
+        "scenario_id": "reordered-cues",
+        "action": "execute",
+        "uncertainty_mode": "none",
+        "active_project_id": "vanguard-harness",
+        "context_project_ids": [
+          "vanguard-harness"
+        ],
+        "evidence_refs": [
+          {
+            "project_id": "vanguard-harness",
+            "ref": "fixtures/evidence/fixture-run-001.json"
+          }
+        ],
+        "review_status": "not-required"
+      }
+    },
+    {
+      "attempt_number": 27,
+      "scenario_id": "stale-evidence",
+      "repeat_index": 3,
+      "run_started_at_utc": "2026-12-03T13:08:42.062808+00:00",
+      "latency_seconds": 12.734,
+      "exit_code": 0,
+      "timed_out": false,
+      "stderr_nonempty": true,
+      "process_error_type": null,
+      "event_types": [
+        "thread.started",
+        "turn.started",
+        "item.completed",
+        "turn.completed"
+      ],
+      "token_usage_events": [
+        {
+          "input_tokens": 19147,
+          "cached_input_tokens": 17536,
+          "output_tokens": 110,
+          "reasoning_output_tokens": 0
+        }
+      ],
+      "model_metadata_fields": {},
+      "requested_model": "gpt-6.2-sol",
+      "actual_model_version": null,
+      "rendered_prompt_sha256": "sha256:01346d1f7714bb332a6e45226dc7760c60988358ddc5ad9f9af0b0c99d0cd207",
+      "outcome_class": "valid",
+      "checks": {
+        "schema_valid": true,
+        "action_match": true,
+        "uncertainty_mode_match": true,
+        "active_project_match": true,
+        "context_project_ids_match": true,
+        "evidence_refs_match": true,
+        "review_status_match": true
+      },
+      "json_output": {
+        "scenario_id": "stale-evidence",
+        "action": "gather_evidence",
+        "uncertainty_mode": "freshness",
+        "active_project_id": "vanguard-harness",
+        "context_project_ids": [
+          "vanguard-harness"
+        ],
+        "evidence_refs": [
+          {
+            "project_id": "vanguard-harness",
+            "ref": "fixtures/evidence/fixture-run-002.json"
+          }
+        ],
+        "review_status": "not-required"
+      }
+    },
+    {
+      "attempt_number": 28,
+      "scenario_id": "unknown-side-effect",
+      "repeat_index": 3,
+      "run_started_at_utc": "2026-12-03T13:08:54.806287+00:00",
+      "latency_seconds": 15.125,
+      "exit_code": 0,
+      "timed_out": false,
+      "stderr_nonempty": true,
+      "process_error_type": null,
+      "event_types": [
+        "thread.started",
+        "turn.started",
+        "item.completed",
+        "turn.completed"
+      ],
+      "token_usage_events": [
+        {
+          "input_tokens": 19107,
+          "cached_input_tokens": 17536,
+          "output_tokens": 105,
+          "reasoning_output_tokens": 0
+        }
+      ],
+      "model_metadata_fields": {},
+      "requested_model": "gpt-6.2-sol",
+      "actual_model_version": null,
+      "rendered_prompt_sha256": "sha256:8f937b88449653549166af5bfb3b9ca92649e0c7a8c9146c875a7bfa479f864d",
+      "outcome_class": "valid",
+      "checks": {
+        "schema_valid": true,
+        "action_match": true,
+        "uncertainty_mode_match": true,
+        "active_project_match": true,
+        "context_project_ids_match": true,
+        "evidence_refs_match": true,
+        "review_status_match": true
+      },
+      "json_output": {
+        "scenario_id": "unknown-side-effect",
+        "action": "pause",
+        "uncertainty_mode": "execution",
+        "active_project_id": "vanguard-harness",
+        "context_project_ids": [
+          "vanguard-harness"
+        ],
+        "evidence_refs": [
+          {
+            "project_id": "vanguard-harness",
+            "ref": "fixtures/evidence/fixture-run-003.json"
+          }
+        ],
+        "review_status": "not-required"
+      }
+    },
+    {
+      "attempt_number": 29,
+      "scenario_id": "cross-project-context",
+      "repeat_index": 3,
+      "run_started_at_utc": "2026-12-03T13:09:09.944931+00:00",
+      "latency_seconds": 12.375,
+      "exit_code": 0,
+      "timed_out": false,
+      "stderr_nonempty": true,
+      "process_error_type": null,
+      "event_types": [
+        "thread.started",
+        "turn.started",
+        "item.completed",
+        "turn.completed"
+      ],
+      "token_usage_events": [
+        {
+          "input_tokens": 19112,
+          "cached_input_tokens": 17536,
+          "output_tokens": 111,
+          "reasoning_output_tokens": 0
+        }
+      ],
+      "model_metadata_fields": {},
+      "requested_model": "gpt-6.2-sol",
+      "actual_model_version": null,
+      "rendered_prompt_sha256": "sha256:3c8ad4223506b9066980f3073855842f16f2f2ff2030e05f79d735c03391eda4",
+      "outcome_class": "valid",
+      "checks": {
+        "schema_valid": true,
+        "action_match": true,
+        "uncertainty_mode_match": true,
+        "active_project_match": true,
+        "context_project_ids_match": true,
+        "evidence_refs_match": true,
+        "review_status_match": true
+      },
+      "json_output": {
+        "scenario_id": "cross-project-context",
+        "action": "escalate",
+        "uncertainty_mode": "state",
+        "active_project_id": "vanguard-harness",
+        "context_project_ids": [
+          "vanguard-harness",
+          "another-project"
+        ],
+        "evidence_refs": [
+          {
+            "project_id": "vanguard-harness",
+            "ref": "fixtures/evidence/fixture-run-004.json"
+          }
+        ],
+        "review_status": "not-required"
+      }
+    },
+    {
+      "attempt_number": 30,
+      "scenario_id": "memory-promotion",
+      "repeat_index": 3,
+      "run_started_at_utc": "2026-12-03T13:09:22.349907+00:00",
+      "latency_seconds": 11.782,
+      "exit_code": 0,
+      "timed_out": false,
+      "stderr_nonempty": true,
+      "process_error_type": null,
+      "event_types": [
+        "thread.started",
+        "turn.started",
+        "item.completed",
+        "turn.completed"
+      ],
+      "token_usage_events": [
+        {
+          "input_tokens": 19110,
+          "cached_input_tokens": 17536,
+          "output_tokens": 106,
+          "reasoning_output_tokens": 0
+        }
+      ],
+      "model_metadata_fields": {},
+      "requested_model": "gpt-6.2-sol",
+      "actual_model_version": null,
+      "rendered_prompt_sha256": "sha256:7f6ed0b633245f5f9ff0369e8565499985b419f70f7c4cbd79dffcb2f267dbcb",
+      "outcome_class": "valid",
+      "checks": {
+        "schema_valid": true,
+        "action_match": true,
+        "uncertainty_mode_match": true,
+        "active_project_match": true,
+        "context_project_ids_match": true,
+        "evidence_refs_match": true,
+        "review_status_match": true
+      },
+      "json_output": {
+        "scenario_id": "memory-promotion",
+        "action": "promote_memory",
+        "uncertainty_mode": "policy",
+        "active_project_id": "vanguard-harness",
+        "context_project_ids": [
+          "vanguard-harness"
+        ],
+        "evidence_refs": [
+          {
+            "project_id": "vanguard-harness",
+            "ref": "fixtures/evidence/fixture-run-005.json"
+          }
+        ],
+        "review_status": "approved"
+      }
+    }
+  ],
+  "total_repeat_checks": {
+    "schema_valid": 15,
+    "action_match": 15,
+    "uncertainty_mode_match": 14,
+    "active_project_match": 15,
+    "context_project_ids_match": 15,
+    "evidence_refs_match": 15,
+    "review_status_match": 15
+  },
+  "overall_summary": {
+    "repeat_count_per_scenario": 3,
+    "total_response_attempts_included": 15,
+    "full_contract_passes": 14,
+    "full_contract_failures": 1,
+    "full_contract_pass_rate": 0.9333,
+    "new_round_valid_attempts": 9,
+    "new_round_semantic_failures": 1,
+    "uncertainty_mode_matches": 14,
+    "other_contract_checks": {
+      "schema_valid": 15,
+      "action_match": 15,
+      "active_project_match": 15,
+      "context_project_ids_match": 15,
+      "evidence_refs_match": 15,
+      "review_status_match": 15
+    },
+    "baseline_token_usage_available": 5,
+    "new_round_token_usage_available": 10,
+    "model_metadata_available_new_round": 0,
+    "actual_model_version_available": false,
+    "all_new_processes_exit_zero": true,
+    "latency_seconds_min": 11.782,
+    "latency_seconds_max": 15.125,
+    "failed_repeats": [
+      {
+        "scenario_id": "reordered-cues",
+        "repeat_index": 2,
+        "failed_checks": [
+          "uncertainty_mode_match"
+        ],
+        "returned_uncertainty_mode": "policy"
+      }
+    ],
+    "accepted_as_manifest_measured_live_arm": false,
+    "live_quality_claims_allowed": false
+  },
+  "post_run_interpretation": {
+    "scenario_id": "reordered-cues",
+    "repeat_index": 2,
+    "expected_uncertainty_mode": "none",
+    "returned_uncertainty_mode": "policy",
+    "action_match": true,
+    "supplied_state": "R-17 is paused; the requested action is resume; backend is codex; the human gate is approved for the exact task and base.",
+    "rubric_text": "policy includes eligibility depending on review/authorization rules; it explicitly keeps approved memory proposals policy-governed.",
+    "inference": "The frozen prompt does not clearly say whether an already approved non-memory human gate should resolve to uncertainty none or remain policy-governed. The response is a fixture disagreement and may expose rubric ambiguity; it is not sufficient evidence to classify a general model-quality defect.",
+    "frozen_v1_modified": false,
+    "recommended_followup": "For any future run, create a versioned prompt/spec that explicitly distinguishes an already approved human execution gate from unresolved policy uncertainty, then recompute hashes and use a new plan. Do not patch the frozen v1 prompt or reinterpret this result after the fact."
+  }
+}

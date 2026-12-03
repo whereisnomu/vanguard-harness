@@ -1,0 +1,220 @@
+{
+  "version": 1,
+  "id": "harness-outcomes-2026",
+  "goal": {
+    "objective": "Реализовать AC-01..AC-16 шестью gated milestones и получить независимую приёмку ПО/UI/app результатов.",
+    "success_criteria": [
+      "AC-01: Старые v1 планы и run state работают; strict outcomes-v1 отклоняет неоднозначный/неполный новый план до dispatch",
+      "AC-02: Требования задачи сопоставлены с эффективным backend; unsupported/unknown возвращают blocker до worker/model call, без скрытого fallback",
+      "AC-03: Read-only audit принимает dirty tree, фиксирует HEAD и fingerprint, не меняет HEAD/index/исходники и обнаруживает drift; write-run сохраняет прежний clean gate",
+      "AC-04: Все обязательные критерии strict задачи имеют controller verdict и проверенные evidence pointers; missing/stale/unsafe evidence не становится pass",
+      "AC-05: Evidence связан с run/task/attempt, criterion, exact candidate/build revision и источником наблюдения; worker self-report не даёт controller pass",
+      "AC-06: Scorecard показывает accepted/attempted, retries, human correction, latency и usage coverage; неизвестные usage/cost остаются null/unknown",
+      "AC-07: Одноразовый web app запускается из task worktree, имеет bounded readiness, собственный loopback port и предсказуемую остановку только своих процессов",
+      "AC-08: UI settings journey сохраняет значение после reload/restart; error/recovery и keyboard/focus проверены; артефакты привязаны к критериям",
+      "AC-09: На 1280×800 и 390×844 проверены ready/loading/error; намеренные layout и keyboard дефекты обнаружены; visual baseline нельзя молча обновить",
+      "AC-10: App transaction сохраняет before/intent/result/after и operation ID; unknown outcome сначала reconcile; rollback не затирает последующее чужое изменение",
+      "AC-11: VS Code disposable profile: editor.tabSize 2→4, переоткрытие, file read-back и контроллерская UI-проверка; rollback возвращает 2, основной профиль не меняется",
+      "AC-12: Handoff содержит статусы критериев, проверенную revision, changed artifacts, blockers и next action; fresh CLI call не называется native session resume",
+      "AC-13: Whole-run deadline действует на очередь, workers и checks; после истечения нет нового dispatch, owned subprocess завершён в cancellation grace, checkpoint сохранён",
+      "AC-14: Resume не обнуляет истраченный time budget и не повторяет unknown app effect; state мигрирует совместимо либо выдаёт явный blocker",
+      "AC-15: Оптимизация checks сохраняет cross-task regression и mutation-during-check detection; reuse допускается только в том же неизменном candidate/context",
+      "AC-16: Полный controller gate: релевантные tests/lint/demo, реальные UI и VS Code сценарии, diff/spec review, сравнение baseline; skipped live gate не считается выполненным"
+    ],
+    "status": "active",
+    "source": "user-request",
+    "next_action": "После отдельного подключения Luna пройти G0 и выполнить M1; сейчас только план."
+  },
+  "spec": "docs/specs/harness-outcomes-2026.md",
+  "acceptance": "docs/harness-outcomes-2026-acceptance.md",
+  "milestones": [
+    {
+      "id": "M1",
+      "name": "M1: качество плана, способности и read-only audit",
+      "plan": "plans/m1-readiness.json",
+      "depends_on": [],
+      "gate": "G1",
+      "spec_criteria": [
+        "AC-01",
+        "AC-02",
+        "AC-03"
+      ],
+      "tasks": [
+        "strict-plan-contract",
+        "backend-capabilities",
+        "capability-admission",
+        "readonly-audit",
+        "readiness-surfaces"
+      ],
+      "entry_conditions": [
+        "G0 passed"
+      ],
+      "status": "not_started"
+    },
+    {
+      "id": "M2",
+      "name": "M2: evidence результата и измеримость",
+      "plan": "plans/m2-outcomes.json",
+      "depends_on": [
+        "M1"
+      ],
+      "gate": "G2",
+      "spec_criteria": [
+        "AC-04",
+        "AC-05",
+        "AC-06"
+      ],
+      "tasks": [
+        "outcome-records",
+        "artifact-pointers",
+        "controller-outcomes",
+        "stage-scorecard",
+        "outcome-cli"
+      ],
+      "entry_conditions": [
+        "G1 passed",
+        "M1 checked integration base"
+      ],
+      "status": "not_started"
+    },
+    {
+      "id": "M3",
+      "name": "M3: запуск приложения и реальная UI-приёмка",
+      "plan": "plans/m3-ui-loop.json",
+      "depends_on": [
+        "M2"
+      ],
+      "gate": "G3 including real Edge UI",
+      "spec_criteria": [
+        "AC-07",
+        "AC-08",
+        "AC-09"
+      ],
+      "tasks": [
+        "managed-local-app",
+        "browser-evidence-actions",
+        "settings-ui-fixture",
+        "ui-acceptance-runner",
+        "ui-evidence-integration"
+      ],
+      "entry_conditions": [
+        "G2 passed",
+        "M2 checked integration base",
+        "Controller-installed pinned Playwright/axe toolchain",
+        "Interactive Edge desktop"
+      ],
+      "status": "not_started"
+    },
+    {
+      "id": "M4",
+      "name": "M4: транзакции настройки и VS Code пилот",
+      "plan": "plans/m4-app-config.json",
+      "depends_on": [
+        "M3"
+      ],
+      "gate": "G4 including native UI observation",
+      "spec_criteria": [
+        "AC-10",
+        "AC-11"
+      ],
+      "tasks": [
+        "app-transaction-journal",
+        "vscode-settings-adapter",
+        "app-config-cli",
+        "vscode-live-pilot"
+      ],
+      "entry_conditions": [
+        "G3 passed",
+        "M3 checked integration base",
+        "Installed Code.exe + controller CUA"
+      ],
+      "status": "not_started"
+    },
+    {
+      "id": "M5",
+      "name": "M5: handoff и whole-run deadline",
+      "plan": "plans/m5-continuation.json",
+      "depends_on": [
+        "M4"
+      ],
+      "gate": "G5",
+      "spec_criteria": [
+        "AC-12",
+        "AC-13",
+        "AC-14"
+      ],
+      "tasks": [
+        "semantic-handoff",
+        "cancellable-process-budget",
+        "budget-envelope-contract",
+        "adapter-cancellation",
+        "lease-wait-budget",
+        "run-deadline-controller",
+        "deadline-resume-surfaces"
+      ],
+      "entry_conditions": [
+        "G4 passed",
+        "M4 checked integration base"
+      ],
+      "status": "not_started"
+    },
+    {
+      "id": "M6",
+      "name": "M6: benchmark, измеряемая оптимизация и приёмка",
+      "plan": "plans/m6-measure-release.json",
+      "depends_on": [
+        "M5"
+      ],
+      "gate": "G6 full suite + live Edge/VSCode + paired model evaluation + controller review",
+      "spec_criteria": [
+        "AC-01",
+        "AC-06",
+        "AC-15",
+        "AC-16"
+      ],
+      "tasks": [
+        "paired-outcome-benchmark",
+        "same-revision-check-dedup",
+        "profile-comparison-report",
+        "release-diagnostics-docs"
+      ],
+      "entry_conditions": [
+        "G5 passed",
+        "M5 checked integration base",
+        "Frozen baseline harness snapshot and target fixtures",
+        "Exact user-connected Luna profile and live evaluation budget"
+      ],
+      "status": "not_started"
+    }
+  ],
+  "controller_gates": [
+    "G0",
+    "G1",
+    "G2",
+    "G3",
+    "G4",
+    "G5",
+    "G6"
+  ],
+  "task_count": 30,
+  "runtime_policy": {
+    "workers_initial": 1,
+    "workers_max_pilot": 2,
+    "profile": null,
+    "provider": null,
+    "model": null,
+    "fallback": "none",
+    "start_authorized_now": false,
+    "task_budget_seconds_hint": 900,
+    "task_turns_hint": 24,
+    "retry_after_diagnosis_only": true
+  },
+  "cross_milestone_files": "Shared runtime files are owned sequentially; next milestone only after previous checked integration.",
+  "controller_holdouts": "Acceptance protocol; generated outside worker-owned scope after handoff.",
+  "non_goals": [
+    "Universal application automation",
+    "Production deployment or external publication",
+    "Automatic trusted-policy changes",
+    "Unmeasured default model/concurrency switch"
+  ]
+}

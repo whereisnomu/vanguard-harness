@@ -1,10 +1,44 @@
+import hashlib
 import json
+import subprocess
+import sys
+from types import SimpleNamespace
 
 import pytest
 
 from vanguard.launcher import (create_project, ensure_model, execute_request, menu, prepare_request,
                                resumable_runs, execute_prepared_plan)
 from vanguard.process import git
+
+
+def test_prepared_plan_launches_cli_without_a_windows_console(tmp_path, monkeypatch):
+    repo = create_project(tmp_path / "project")
+    job = tmp_path / "jobs" / "approved"
+    job.mkdir(parents=True)
+    plan = b"{}"
+    (job / "plan.json").write_bytes(plan)
+    base_head = git(repo, "rev-parse", "HEAD")
+    (job / "lifecycle.json").write_text(json.dumps({
+        "repo": str(repo), "base_head": base_head,
+        "plan_sha256": hashlib.sha256(plan).hexdigest(), "stages": [],
+    }), encoding="utf-8")
+    observed_flags = []
+    def fake_popen(argv, **kwargs):
+        assert argv[1:3] == ["-m", "vanguard.cli"]
+        observed_flags.append(kwargs.get("creationflags"))
+        return SimpleNamespace(stdout=[], wait=lambda: 0)
+
+    def fake_run(argv, **kwargs):
+        stdout = base_head if argv[-2:] == ["rev-parse", "HEAD"] else ""
+        return SimpleNamespace(returncode=0, stdout=stdout)
+
+    monkeypatch.setattr(subprocess, "CREATE_NO_WINDOW", 0x08000000, raising=False)
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setattr(subprocess, "Popen", fake_popen)
+    monkeypatch.setattr(subprocess, "run", fake_run)
+
+    assert execute_prepared_plan(job, "local")["exit_code"] == 0
+    assert observed_flags == [0x08000000]
 
 
 def test_new_project_is_ready_for_work_and_existing_files_are_not_committed(tmp_path):

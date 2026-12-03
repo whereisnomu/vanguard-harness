@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "id": "harness-outcomes-2026",
+  "planning": "prepared-validated",
+  "implementation": "not_started",
+  "execution_authorized_now": false,
+  "vanguard_mcp_job_id": null,
+  "reason_no_job_id": "Plan-only request; dirty source preserved. Portable JSON plans use existing validate/run interfaces after G0.",
+  "next_action": "User connects exact Luna profile; controller completes G0 and launches M1. No workers launched now.",
+  "model_ready": "not_probed",
+  "live_gates": "not_run",
+  "required_future_inputs": [
+    "Exact Luna profile/provider/model connected by user",
+    "Controller-approved clean execution snapshot",
+    "Controller Edge/CUA availability and explicit live benchmark budget"
+  ],
+  "progress_source_after_launch": ".vanguard/runs/<actual-id>/state.json and events.jsonl; never invent job state",
+  "plan_validation": "plan-validation.json"
+}

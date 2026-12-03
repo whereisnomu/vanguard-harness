@@ -126,8 +126,10 @@ def refresh_project_learning(runs_root, learning_root, repo):
         if status in metrics:
             metrics[status] += 1
         metrics["context_rollovers"] += rollovers
-        event_failures = [event for event in events if event.get("event") in ("task_failed", "task_paused")]
-        # State is the fallback for a damaged/missing journal; event history retains earlier failed attempts.
+        # Goal transitions reuse these names but do not identify a task.
+        event_failures = [event for event in events
+                          if event.get("event") in ("task_failed", "task_paused") and event.get("task")]
+        # Use state only when the journal has no task-level failures or pauses.
         if not event_failures:
             for task_id, record in (state.get("tasks", {}) if isinstance(state.get("tasks", {}), dict) else {}).items():
                 if record.get("status") in ("failed", "paused"):

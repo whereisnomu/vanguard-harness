@@ -9,6 +9,11 @@ import time
 from pathlib import Path
 
 
+def background_process_kwargs():
+    """Hide the console for non-interactive subprocesses on Windows."""
+    return {"creationflags": subprocess.CREATE_NO_WINDOW} if sys.platform == "win32" else {}
+
+
 def python_executable():
     """Use the console-capable interpreter when the desktop UI itself runs under pythonw."""
     return os.environ.get("VANGUARD_PYTHON", sys.executable)
@@ -30,7 +35,7 @@ def run(argv, cwd, timeout=120, env=None, input_text=None, inherit_env=True):
         p = subprocess.Popen(argv, cwd=cwd, env=variables,
                              stdin=subprocess.PIPE if input_text is not None else subprocess.DEVNULL,
                              stdout=log, stderr=subprocess.STDOUT,
-                             start_new_session=os.name != "nt")
+                             start_new_session=os.name != "nt", **background_process_kwargs())
         timed_out = False
         try:
             if input_text is None:
@@ -41,7 +46,7 @@ def run(argv, cwd, timeout=120, env=None, input_text=None, inherit_env=True):
             timed_out = True
             if os.name == "nt":
                 subprocess.run(["taskkill", "/PID", str(p.pid), "/T", "/F"],
-                               capture_output=True, check=False)
+                               capture_output=True, check=False, **background_process_kwargs())
             else:
                 try:
                     os.killpg(p.pid, signal.SIGKILL)
@@ -61,7 +66,7 @@ def git(repo, *args):
         result = subprocess.run(["git", "-c", "core.quotePath=false", *args], cwd=Path(repo),
                                 stdin=subprocess.DEVNULL, capture_output=True, text=True,
                                 encoding="utf-8", errors="replace",
-                                timeout=120, check=False)
+                                timeout=120, check=False, **background_process_kwargs())
     except subprocess.TimeoutExpired as error:
         output = "\n".join(part for part in (error.stdout, error.stderr) if part)
         raise RuntimeError(f"git {' '.join(args[:3])} timed out: {output}") from None

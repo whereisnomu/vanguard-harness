@@ -15,7 +15,7 @@ from pathlib import Path
 
 from .agents import ChatClient, make_plan, private
 from .contracts import ContractError
-from .process import git, run
+from .process import background_process_kwargs, git, run
 from .profiles import DEFAULT_PROFILE, authorize_codex, resolve_profile, saved_runtime, saved_selection
 from .storage import save_json, write_bytes
 
@@ -141,7 +141,7 @@ def execute_prepared_plan(job_dir, worker_profile, model=None, config_file=None,
         try:
             process = subprocess.Popen([cli_python, "-m", "vanguard.cli", *argv], cwd=root, env=env,
                                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-                                       encoding="utf-8", errors="replace")
+                                       encoding="utf-8", errors="replace", **background_process_kwargs())
             for line in process.stdout:
                 if on_output:
                     on_output(line.rstrip("\r\n"))
