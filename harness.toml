@@ -107,6 +107,16 @@ verified_repair_attempts = 1
 
 [profiles.claude]
 backend = "claude"
+transport = "fcc"
+base_url = "http://127.0.0.1:8082"
+key_env = "ANTHROPIC_AUTH_TOKEN"
+worker_timeout = 900
+# Set model to the original FCC model ID.
+
+[profiles.anthropic]
+backend = "claude"
+transport = "direct"
+base_url = "https://api.anthropic.com"
 key_env = "ANTHROPIC_API_KEY"
 worker_timeout = 900
 # Set model to pin the Claude model for this profile.

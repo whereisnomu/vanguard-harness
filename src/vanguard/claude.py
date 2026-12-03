@@ -15,6 +15,7 @@ from pathlib import Path, PureWindowsPath
 from .agents import messages_for
 from .contracts import owns
 from .process import python_executable
+from .profiles import ClaudeTransport, claude_transport
 
 _READ_TOOLS = ("Read", "Glob", "Grep")
 _WRITE_FIELDS = {
@@ -55,9 +56,33 @@ async def _result(sdk, prompt, options, timeout):
     return result
 
 
-def _invoke(prompt, cwd, api_key_env, model, timeout, policy=None):
-    key = os.environ.get(api_key_env)
-    if not key or not key.strip():
+_EXECUTION_ENV = {
+    "PATH", "PATHEXT", "SYSTEMROOT", "WINDIR", "SYSTEMDRIVE", "COMSPEC",
+    "TEMP", "TMP", "TMPDIR", "LANG", "LC_ALL",
+}
+
+
+def _sdk_env(route, config, key):
+    # The SDK overlays options.env on the parent environment. Blank ambient entries
+    # by name so custom credential names cannot survive the merge.
+    env = {name: "" for name in os.environ
+           if name.upper() not in _EXECUTION_ENV or name.upper() == route.key_env.upper()}
+    env.update({
+        "ANTHROPIC_API_KEY": key if route.kind == "direct" else "",
+        "ANTHROPIC_AUTH_TOKEN": key if route.kind == "fcc" else "",
+        "ANTHROPIC_BASE_URL": route.base_url,
+        "CLAUDE_CONFIG_DIR": config,
+        "CLAUDE_CODE_OAUTH_TOKEN": "",
+        "CLAUDE_CODE_USE_BEDROCK": "0",
+        "CLAUDE_CODE_USE_VERTEX": "0",
+        "CLAUDE_CODE_USE_FOUNDRY": "0",
+    })
+    return env
+
+
+def _invoke(prompt, cwd, route, model, timeout, policy=None):
+    key = os.environ.get(route.key_env, "")
+    if route.kind == "direct" and not key.strip():
         raise RuntimeError("Claude API key is missing from the environment variable configured for this profile.")
     sdk = _sdk()
     with tempfile.TemporaryDirectory(prefix="vanguard-claude-") as config:
@@ -77,16 +102,7 @@ def _invoke(prompt, cwd, api_key_env, model, timeout, policy=None):
                 setting_sources=[], mcp_servers={}, plugins=[],
                 extra_args={"bare": None, "no-session-persistence": None,
                             "strict-mcp-config": None, "mcp-config": '{"mcpServers":{}}'},
-                env={
-                    "ANTHROPIC_API_KEY": key, "CLAUDE_CONFIG_DIR": config,
-                    "ANTHROPIC_AUTH_TOKEN": "", "ANTHROPIC_CUSTOM_HEADERS": "",
-                    "CLAUDE_CODE_OAUTH_TOKEN": "",
-                    "CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR": "",
-                    "CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR": "",
-                    "ANTHROPIC_BASE_URL": "https://api.anthropic.com",
-                    "CLAUDE_CODE_USE_BEDROCK": "0", "CLAUDE_CODE_USE_VERTEX": "0",
-                    "CLAUDE_CODE_USE_FOUNDRY": "0",
-                },
+                env=_sdk_env(route, config, key if key.strip() else ""),
                 stderr=lambda _: None,
                 **worker_options,
             )
@@ -108,15 +124,16 @@ def _invoke(prompt, cwd, api_key_env, model, timeout, policy=None):
 
 
 class ClaudeClient:
-    def __init__(self, cwd, api_key_env, model=None, timeout=300):
-        self.cwd, self.api_key_env = Path(cwd), api_key_env
+    def __init__(self, cwd, api_key_env, model=None, timeout=300, *, transport: ClaudeTransport | None = None):
+        self.cwd = Path(cwd)
+        self.transport = transport or claude_transport({"key_env": api_key_env})
         self.model, self.timeout = model, timeout
 
     def complete(self, messages, tools=None):
         if tools:
             raise ValueError("Claude planning client does not expose API tool schemas.")
         prompt = "\n\n".join(message["content"] for message in messages)
-        result = _invoke(prompt, self.cwd, self.api_key_env, self.model, self.timeout)
+        result = _invoke(prompt, self.cwd, self.transport, self.model, self.timeout)
         if not isinstance(result.result, str) or not result.result.strip():
             raise RuntimeError("Claude planner returned an empty terminal result.")
         return {"role": "assistant", "content": result.result}, _usage(result)
@@ -215,8 +232,9 @@ class _WorkerPermissions:
 
 
 class ClaudeWorker:
-    def __init__(self, api_key_env, model=None, timeout=900):
-        self.api_key_env, self.model, self.timeout = api_key_env, model, timeout
+    def __init__(self, api_key_env, model=None, timeout=900, *, transport: ClaudeTransport | None = None):
+        self.transport = transport or claude_transport({"key_env": api_key_env})
+        self.model, self.timeout = model, timeout
 
     def __call__(self, task, directory, context):
         directory = Path(directory).resolve()
@@ -226,5 +244,5 @@ class ClaudeWorker:
         prompt += ("\nUse only the declared paths. Run only these approved argv checks:\n"
                    + json.dumps(sorted(policy.checks))
                    + "\nThe outer controller owns Git commits and integration.")
-        result = _invoke(prompt, directory, self.api_key_env, self.model, self.timeout, policy)
+        result = _invoke(prompt, directory, self.transport, self.model, self.timeout, policy)
         return {"summary": "Claude worker completed.", "backend": "claude", "usage": _usage(result)}

@@ -24,7 +24,8 @@ from .memory import Memory
 from .opencode_adapter import OpenCodeClient, OpenCodeWorker
 from .learning import project_learning_dir, refresh_project_learning, review_learning
 from .process import CHECK_ENV_ALLOWLIST, git, python_executable, run
-from .profiles import HTTP_BACKENDS, claude_key_env, authorize_codex, require_resume_profile, resolve_profile, saved_runtime, saved_selection
+from .profiles import (HTTP_BACKENDS, authorize_codex, claude_key_env, claude_transport,
+                       configured_claude_route, require_resume_profile, resolve_profile, saved_runtime, saved_selection)
 from .research import checkpoint as research_checkpoint
 from .research import init_knowledge_base, init_workspace, propose_kb, status as research_status
 from .research import validate_workspace as validate_research_workspace
@@ -106,7 +107,7 @@ def profile(args, cfg):
     for field in ("base_url", "model", "key_env"):
         if getattr(args, field, None):
             result[field] = getattr(args, field)
-    return result
+    return configured_claude_route(result) if result["backend"] == "claude" else result
 
 
 def client_for(p, cfg, *, local_only=False):
@@ -130,8 +131,9 @@ def planner_for(selected, cfg, root, cwd):
     if selected["backend"] == "claude":
         from .claude import ClaudeClient
 
-        return ClaudeClient(cwd, claude_key_env(selected), selected.get("model"),
-                            selected.get("worker_timeout", 300))
+        route = claude_transport(selected)
+        return ClaudeClient(cwd, route.key_env, selected.get("model"),
+                            selected.get("worker_timeout", 300), transport=route)
     if selected["backend"] != "codex":
         if selected["backend"] == "hermes":
             executable = selected.get("executable", "hermes")
@@ -172,8 +174,9 @@ def worker_for(selected, cfg, root, max_turns=None, max_sessions=None, context_t
     if backend == "claude":
         from .claude import ClaudeWorker
 
-        return ClaudeWorker(claude_key_env(selected), selected.get("model"),
-                            selected.get("worker_timeout", 900))
+        route = claude_transport(selected)
+        return ClaudeWorker(route.key_env, selected.get("model"),
+                            selected.get("worker_timeout", 900), transport=route)
     if backend == "hermes":
         exe = resolve_install_path(root, selected["executable"])
         if not exe.exists():
@@ -1295,12 +1298,25 @@ def main(argv=None):
                                  ensure_ascii=False, indent=2))
                 return 0
             saved = saved_runtime(run_dir) if resume else {}
+            route_overrides = args.base_url or args.model or args.key_env
             if resume:
                 require_resume_profile(saved, args.profile)
-            selected = dict(saved_selection(saved)) if resume and not args.profile else profile(args, cfg)
-            for field in ("model", "base_url", "key_env"):
-                if getattr(args, field):
-                    selected[field] = getattr(args, field)
+            if resume and not args.profile:
+                selected = dict(saved_selection(saved))
+                if route_overrides:
+                    for route in saved.get("routes", {}).values():
+                        backends = (selected["backend"], route["backend"])
+                        if "claude" in backends and (
+                            backends[0] != backends[1] or claude_transport(selected) != claude_transport(route)
+                        ):
+                            raise ValueError("Saved worker routes differ. Specify --profile explicitly to override.")
+                for field in ("model", "base_url", "key_env"):
+                    if getattr(args, field):
+                        selected[field] = getattr(args, field)
+                if selected["backend"] == "claude":
+                    selected = configured_claude_route(selected)
+            else:
+                selected = profile(args, cfg)
             if saved:
                 cfg = {**cfg, "continuation": saved.get("continuation", cfg.get("continuation", {}))}
             routes = dict(saved.get("routes", {})) if resume and not args.profile else {}
@@ -1320,7 +1336,7 @@ def main(argv=None):
             runtime = {"selected": selected, "routes": routes, "continuation": continuation}
             if getattr(args, "base_head", None):
                 runtime["base_head"] = args.base_head
-            override_route = args.profile or args.base_url or args.model or args.key_env
+            override_route = args.profile or route_overrides
             effective_routes = routes if saved.get("envelope_routes_version") == 1 and not override_route else None
             if effective_routes is None:
                 effective_routes = {}
