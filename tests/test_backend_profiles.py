@@ -4,6 +4,31 @@ from types import SimpleNamespace
 import pytest
 
 from vanguard import cli
+from vanguard.profiles import resolve_profile
+
+
+@pytest.mark.parametrize("transport", [{}, {"transport": "fcc"}], ids=["legacy-direct", "fcc"])
+@pytest.mark.parametrize("key_env", [
+    "PATH", "pAtH", "PATHEXT", "pAtHeXt", "SYSTEMROOT", "sYsTeMrOoT",
+    "WINDIR", "wInDiR", "SYSTEMDRIVE", "sYsTeMdRiVe", "COMSPEC", "cOmSpEc",
+    "TEMP", "tEmP", "TMP", "tMp", "TMPDIR", "tMpDiR", "LANG", "lAnG", "LC_ALL", "lC_aLl",
+])
+def test_claude_profile_rejects_reserved_credential_names(transport, key_env):
+    profile = {"backend": "claude", "key_env": key_env, **transport}
+    with pytest.raises(ValueError, match="reserved execution variable"):
+        resolve_profile({"profiles": {"claude": profile}}, "claude")
+
+
+@pytest.mark.parametrize(("settings", "expected"), [
+    ({"transport": "fcc"}, "ANTHROPIC_AUTH_TOKEN"),
+    ({"transport": "direct"}, "ANTHROPIC_API_KEY"),
+    ({"transport": "fcc", "key_env": "Custom_Claude_Secret"}, "Custom_Claude_Secret"),
+    ({"key_env": "Custom_Claude_Secret"}, "Custom_Claude_Secret"),
+])
+def test_claude_profile_preserves_supported_credential_names(settings, expected):
+    profile = {"backend": "claude", **settings}
+    _, selected = resolve_profile({"profiles": {"claude": profile}}, "claude")
+    assert selected["key_env"] == expected
 
 
 @pytest.mark.parametrize(("profile", "backend"), [

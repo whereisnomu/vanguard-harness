@@ -22,6 +22,11 @@ environment on the host's, the adapter blanks ambient variables outside a small
 execution allowlist and disables known alternate authentication and provider routes.
 The host, managed settings and executables must be trusted.
 
+Claude profiles reject the reserved execution variable names `PATH`, `PATHEXT`,
+`SYSTEMROOT`, `WINDIR`, `SYSTEMDRIVE`, `COMSPEC`, `TEMP`, `TMP`, `TMPDIR`,
+`LANG`, and `LC_ALL` as `key_env` values regardless of case. Accepted names
+retain their configured spelling.
+
 ## Integration seams
 
 - `ClaudeClient(cwd, api_key_env, model=None, timeout=300).complete(messages, tools=None)`
