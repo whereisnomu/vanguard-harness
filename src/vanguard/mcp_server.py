@@ -188,7 +188,8 @@ class VanguardMCPService:
         status = state.get("status")
         if status == "running":
             current = self.task_status(task_id)
-            if current["status"] == "running":
+            status = current["status"]
+            if status == "running":
                 return current
         if status not in ("paused", "failed", "interrupted", "blocked"):
             raise ValueError(f"Run cannot resume from status {status!r}")

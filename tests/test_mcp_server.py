@@ -253,6 +253,42 @@ def test_resume_with_missing_profile_requires_explicit_choice(tmp_path, monkeypa
     assert launches == [(["resume", str(run_dir), "--profile", "codex"], "resume")]
 
 
+def test_resume_recovers_running_state_when_worker_process_is_gone(tmp_path, monkeypatch):
+    service, job = _saved_job(tmp_path, risk="low")
+    run_dir = tmp_path / ".vanguard" / "runs" / job.name
+    run_dir.mkdir(parents=True)
+    (run_dir / "state.json").write_text(json.dumps({
+        "status": "running",
+        "tasks": {"record": {"status": "running", "attempt": 1}},
+    }), encoding="utf-8")
+    (run_dir / "runtime.json").write_text(json.dumps({
+        "selected": {
+            "backend": "hermes",
+            "executable": "hermes.exe",
+            "home": "hermes-home",
+            "model": "gpt-6.2-sol",
+            "provider": "openai-codex",
+        },
+    }), encoding="utf-8")
+    (job / "worker.json").write_text(json.dumps({"pid": 987654321}), encoding="utf-8")
+    monkeypatch.setattr("vanguard.mcp_server._pid_is_running", lambda path: False)
+    launches = []
+    monkeypatch.setattr(
+        service,
+        "_launch",
+        lambda task_id, args, mode: launches.append((task_id, args, mode)),
+    )
+
+    result = service.resume_task(job.name, retry_failed=True)
+
+    assert result is None
+    assert launches == [(
+        job.name,
+        ["resume", str(run_dir), "--retry-failed"],
+        "resume",
+    )]
+
+
 def _saved_job(root, *, risk, spawn=None):
     root.mkdir(parents=True, exist_ok=True)
     (root / "harness.toml").write_text('[profiles.codex]\nbackend = "codex"\n', encoding="utf-8")
