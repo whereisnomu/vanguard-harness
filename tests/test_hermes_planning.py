@@ -37,6 +37,7 @@ PLAN_JSON = json.dumps(PLAN, indent=2)
 @pytest.fixture
 def hermes_plan(monkeypatch, tmp_path):
     calls = []
+    environments = []
     client = agents.HermesClient("hermes.exe", tmp_path / "home", tmp_path,
                                  model="fixture-model", provider="openai-codex")
 
@@ -48,11 +49,13 @@ def hermes_plan(monkeypatch, tmp_path):
                 })}
             assert argv[1] == "chat"
             calls.append(argv)
+            environments.append(env)
             return {"code": code, "output": output}
 
         monkeypatch.setattr(agents, "run", subprocess_result)
         return agents.make_plan(client, "Make a fixture plan")
 
+    make.environments = environments
     return make, calls
 
 
@@ -63,6 +66,22 @@ def test_hermes_planner_has_explicit_turn_budget(hermes_plan):
     assert argv.count("--max-turns") == 1
     budget = argv.index("--max-turns")
     assert argv[budget + 1] == "4"
+
+
+def test_hermes_planner_selects_explicit_empty_toolset(hermes_plan):
+    make, calls = hermes_plan
+    assert make(PLAN_JSON) == PLAN
+    argv, = calls
+    toolsets = argv.index("--toolsets")
+    assert argv[toolsets + 1] == "bot_room"
+
+
+def test_hermes_planner_clears_kanban_worker_marker(hermes_plan, monkeypatch):
+    make, _ = hermes_plan
+    monkeypatch.setenv("HERMES_KANBAN_TASK", "inherited-worker-task")
+
+    assert make(PLAN_JSON) == PLAN
+    assert make.environments[-1]["HERMES_KANBAN_TASK"] == ""
 
 
 @pytest.mark.parametrize("output", [

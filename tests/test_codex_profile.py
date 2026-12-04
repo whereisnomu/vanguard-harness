@@ -34,7 +34,7 @@ def test_codex_planner_uses_cli_last_message_without_an_api_key(tmp_path, monkey
     assert not any("mcp_servers." in arg for arg in seen["argv"])
 
 
-def test_hermes_planner_uses_configured_read_only_cli(tmp_path, monkeypatch):
+def test_hermes_planner_selects_explicit_empty_toolset(tmp_path, monkeypatch):
     import vanguard.agents as agents
     import vanguard.cli as cli
 
@@ -63,7 +63,7 @@ def test_hermes_planner_uses_configured_read_only_cli(tmp_path, monkeypatch):
     assert "--ignore-user-config" not in seen["argv"]
     assert "--ignore-rules" in seen["argv"]
     assert "--toolsets" in seen["argv"]
-    assert seen["argv"][seen["argv"].index("--toolsets") + 1] == ""
+    assert seen["argv"][seen["argv"].index("--toolsets") + 1] == "bot_room"
     assert seen["argv"][seen["argv"].index("--provider") + 1] == "openai-codex"
     assert "--run-budget" not in seen["argv"]
     assert Path(seen["cwd"]) == tmp_path

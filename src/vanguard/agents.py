@@ -730,6 +730,8 @@ class CodexClient:
 class HermesClient:
     """Use Hermes for an isolated, tool-less planning request."""
 
+    EMPTY_TOOLSET = "bot_room"
+
     def __init__(self, executable, home, cwd, model=None, timeout=300, provider=None):
         self.executable, self.home, self.cwd = str(executable), str(home), str(cwd)
         self.model, self.timeout, self.provider = model, timeout, provider
@@ -744,7 +746,9 @@ class HermesClient:
         prompt = "\n\n".join(m.get("content", "") for m in messages)
         argv = [self.executable, "chat", "--query-file", "-", "--oneshot", "--source", "tool",
                 "--quiet", "--ignore-rules",
-                "--toolsets", "", "--format", "text", "--in", self.cwd,
+                # Empty CLI values fall back to automatic/default tool selection in pinned Hermes. Its
+                # explicit bot_room toolset is empty (no local extension is registered in this installation).
+                "--toolsets", self.EMPTY_TOOLSET, "--format", "text", "--in", self.cwd,
                 "--max-turns", "4", "--cli"]
         if self.provider != "openai-codex":
             argv.extend(["--run-budget", str(self.timeout)])
@@ -753,7 +757,9 @@ class HermesClient:
         if self.model:
             argv.extend(["--model", self.model])
         result = run(argv, self.cwd, self.timeout,
-                     env={"HERMES_HOME": self.home, "TERMINAL_CWD": self.cwd}, input_text=prompt)
+                     env={"HERMES_HOME": self.home, "TERMINAL_CWD": self.cwd,
+                          # Hermes auto-adds Kanban tools when this worker marker is inherited.
+                          "HERMES_KANBAN_TASK": ""}, input_text=prompt)
         if result["code"]:
             raise RuntimeError(f"Hermes planner exited with code {result['code']}; inspect terminal output")
         # The runner merges stderr, where Hermes prints its final session metadata.
