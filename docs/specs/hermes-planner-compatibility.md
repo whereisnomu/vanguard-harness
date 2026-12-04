@@ -84,4 +84,4 @@ The regressions cover both the explicit empty toolset selection and the inherite
 - .venv/Scripts/python.exe -m ruff check src/vanguard/agents.py tests/test_hermes_planning.py tests/test_codex_profile.py — exit 0.
 - git diff --check — exit 0.
 
-No live planner was run, so Hermes recovery is not yet confirmed in this environment. A future Hermes upgrade must re-check the empty-toolset and Kanban-marker behavior before updating the pin.
+A live planner smoke on 2026-12-04 used the patched HermesClient/make_plan with Hermes v0.23.4, provider openai-codex, and model gpt-6.2-sol. The parent process deliberately set HERMES_KANBAN_TASK to a nonempty marker; the client returned a schema-valid one-task plan (append-compatibility-note, writable path docs/specs/hermes-planner-compatibility.md, risk low). The plan was inspected only and never executed. This verifies planner generation for this installed route; full Vanguard task creation, worker execution and future Hermes pins/extensions remain unverified. A future Hermes upgrade must re-check the empty-toolset and Kanban-marker behavior before updating the pin.
