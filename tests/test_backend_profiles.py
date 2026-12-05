@@ -6,12 +6,17 @@ import pytest
 from vanguard import cli
 
 
-@pytest.mark.parametrize(("profile", "backend"), [(None, "hermes"), ("lmstudio", "local")])
+@pytest.mark.parametrize(("profile", "backend"), [
+    (None, "codex"), ("lmstudio", "local"), ("hermes", "hermes")
+])
 def test_cli_plan_uses_default_or_explicit_profile(tmp_path, monkeypatch, profile, backend):
     request = tmp_path / "request.txt"
     request.write_text("Create a file", encoding="utf-8")
     seen = []
+    authorized = []
     monkeypatch.setattr(cli, "git", lambda *args: "")
+    monkeypatch.setattr(cli, "authorize_codex",
+                        lambda selected, root, account_status: authorized.append(selected["backend"]))
     monkeypatch.setattr(cli, "planner_for", lambda selected, *args: seen.append(selected["backend"]))
     monkeypatch.setattr(cli, "make_plan", lambda *args: {"tasks": []})
 
@@ -20,6 +25,7 @@ def test_cli_plan_uses_default_or_explicit_profile(tmp_path, monkeypatch, profil
         args.extend(["--profile", profile])
     assert cli.main(args) == 0
     assert seen == [backend]
+    assert authorized == [backend]
 
 
 def test_cli_resume_without_saved_profile_requires_explicit_choice(tmp_path, monkeypatch, capsys):
@@ -46,20 +52,24 @@ def test_cli_reports_hermes_failure_without_trying_another_planner(tmp_path, mon
     monkeypatch.setattr(cli, "git", lambda *args: "")
     monkeypatch.setattr(cli, "planner_for", unavailable)
 
-    args = ["plan", "--request-file", str(request), "--repo", str(tmp_path), "--out", str(output)]
+    args = ["plan", "--request-file", str(request), "--repo", str(tmp_path), "--out", str(output),
+            "--profile", "hermes"]
     assert cli.main(args) == 1
     assert seen == ["hermes"]
     assert "Hermes unavailable" in capsys.readouterr().err
     assert not output.exists()
 
 
-def test_cli_run_dispatches_default_hermes_worker(tmp_path, monkeypatch):
+def test_cli_run_dispatches_documented_default_profile_worker(tmp_path, monkeypatch):
     selected = []
+    authorized = []
     task = {"role": "implementer"}
     monkeypatch.setattr(cli, "load", lambda path: {"tasks": [task]})
+    monkeypatch.setattr(cli, "authorize_codex",
+                        lambda profile, root, account_status: authorized.append(profile["backend"]))
 
     def worker_for(profile, *args):
-        selected.append(profile["backend"])
+        selected.append((profile["backend"], profile.get("model"), profile.get("reasoning_effort")))
         return lambda *args: None
 
     def orchestrator(*args, worker, **kwargs):
@@ -72,17 +82,27 @@ def test_cli_run_dispatches_default_hermes_worker(tmp_path, monkeypatch):
     monkeypatch.setattr(cli, "worker_for", worker_for)
     monkeypatch.setattr(cli, "Orchestrator", orchestrator)
     assert cli.main(["run", "plan.json", "--repo", str(tmp_path), "--run-dir", str(tmp_path)]) == 0
-    assert selected == ["hermes"]
+    assert selected == [("codex", "gpt-6-luna", "max")]
+    assert authorized == ["codex"]
 
 
-@pytest.mark.parametrize(("choice", "backend"), [("", "hermes"), ("codex", "codex")])
-def test_menu_uses_hermes_by_default_and_authorizes_explicit_codex(tmp_path, monkeypatch, choice, backend):
+@pytest.mark.parametrize(("choice", "profile", "backend"), [
+    ("", "codex_luna_max", "codex"), ("codex", "codex", "codex"), ("hermes", "hermes", "hermes")
+])
+def test_menu_uses_configured_default_and_authorizes_codex(tmp_path, monkeypatch, choice, profile, backend):
     from vanguard import launcher
 
     repo = tmp_path / "project"
     repo.mkdir()
     (repo / "README.md").touch()
-    config = {"profiles": {"hermes": {"backend": "hermes"}, "codex": {"backend": "codex"}}}
+    config = {
+        "default_profile": "codex_luna_max",
+        "profiles": {
+            "hermes": {"backend": "hermes"},
+            "codex": {"backend": "codex"},
+            "codex_luna_max": {"backend": "codex", "model": "gpt-6-luna", "reasoning_effort": "max"},
+        },
+    }
     answers = iter(["1", str(repo), "Create a file", ".", choice, "0"])
     auth = []
     monkeypatch.setattr("builtins.input", lambda prompt="": next(answers))
@@ -98,5 +118,5 @@ def test_menu_uses_hermes_by_default_and_authorizes_explicit_codex(tmp_path, mon
     monkeypatch.setattr(launcher, "execute_request", execute)
 
     assert launcher.menu(config, tmp_path) == 0
-    assert selected == [(backend, backend)]
-    assert auth == ([True] if choice == "codex" else [])
+    assert selected == [(backend, profile)]
+    assert auth == ([True] if backend == "codex" else [])

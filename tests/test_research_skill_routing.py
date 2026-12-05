@@ -56,16 +56,20 @@ def test_meta_api_is_not_a_runtime_profile():
     settings = tomllib.loads(config.read_text(encoding="utf-8"))
 
     assert "meta" not in settings["profiles"]
-    assert settings["default_profile"] == "hermes"
-    assert settings.get("roles", {}).get("planner", "hermes") == "hermes"
+    assert settings["default_profile"] == "codex_luna_max"
+    assert settings.get("roles", {}).get("planner", settings["default_profile"]) == "codex_luna_max"
     assert "codex" in settings["profiles"]
 
 
-def test_luna_profiles_use_explicit_bedrock_models_without_becoming_default():
+def test_luna_profiles_use_explicit_models_with_the_documented_default():
     config = Path(__file__).resolve().parents[1] / "harness.toml"
     settings = tomllib.loads(config.read_text(encoding="utf-8"))
 
-    assert settings["default_profile"] == "hermes"
+    assert settings["default_profile"] == "codex_luna_max"
+    assert settings["profiles"]["codex_luna_max"]["backend"] == "codex"
+    assert settings["profiles"]["codex_luna_max"]["model"] == "gpt-6-luna"
+    assert settings["profiles"]["codex_luna_max"]["reasoning_effort"] == "max"
+    assert settings["profiles"]["codex_luna_max"]["verified_repair_attempts"] == 1
     assert settings["profiles"]["hermes_luna_5"] == {
         "backend": "hermes",
         "home": ".tools/hermes-home",

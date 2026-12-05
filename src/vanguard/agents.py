@@ -727,6 +727,133 @@ class CodexClient:
             return {"role": "assistant", "content": content}, {}
 
 
+_HERMES_DIAGNOSTIC_LIMIT = 1200
+_HERMES_AUTHORIZATION_HEADER = re.compile(
+    r"(?im)(\b(?:proxy[\s_-]?authorization|authorization)\s*:\s*)[^\r\n]*"
+)
+_HERMES_SECRET_FIELD = re.compile(
+    r"(?i)(?P<prefix>\b(?P<name>(?:[A-Za-z0-9]+[_-])*(?:authorization(?:[\s_-]?code)?|auth[\s_-]?code|"
+    r"proxy[\s_-]?authorization|api[\s_-]?key|access[\s_-]?token|"
+    r"refresh[\s_-]?token|id[\s_-]?token|client[\s_-]?secret|password|secret|cookie|credential|"
+    r"device[\s_-]?code|user[\s_-]?code|verification[\s_-]?code|one[\s_-]?time[\s_-]?code|"
+    r"session[\s_-]?id|token|key))\b\\*[\"']?\s*(?:=|:)\s*)"
+)
+_HERMES_QUERY_SECRET = re.compile(
+    r"(?i)([?&#](?:code|token|api[\s_-]?key|access[\s_-]?token|refresh[\s_-]?token|secret|"
+    r"authorization[\s_-]?code|auth[\s_-]?code|device[\s_-]?code|user[\s_-]?code|"
+    r"verification[\s_-]?code|one[\s_-]?time[\s_-]?code|session[\s_-]?id|state)=)"
+    r"[^&#\s]+"
+)
+_HERMES_JWT = re.compile(r"\b[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b")
+_HERMES_BEARER = re.compile(r"(?i)\bBearer\s+[^,;\s]+")
+_HERMES_URL_USERINFO = re.compile(r"(?i)(https?://)[^/@\s]+(?::[^/@\s]*)?@")
+_HERMES_TOKEN_PREFIX = re.compile(r"\b(?:sk-[A-Za-z0-9_-]{8,}|gh[pousr]_[A-Za-z0-9_]{10,})\b")
+_HERMES_OPAQUE_TOKEN = re.compile(r"\b[A-Za-z0-9_-]{48,}\b")
+_HERMES_ANSI = re.compile(r"(?:\x1b\[|\x9b)[0-?]*[ -/]*[@-~]")
+
+
+def _find_hermes_secret_quote_close(value, quote, slash_count, start=0):
+    for index in range(start, len(value)):
+        if value[index] != quote:
+            continue
+        previous = index
+        while previous > 0 and value[previous - 1] == "\\":
+            previous -= 1
+        following = index + 1
+        if (index - previous == slash_count
+                and (following == len(value) or value[following] in ",; \t}])&")):
+            return index
+    return None
+
+
+def _redact_hermes_secret_fields(text):
+    """Mask credential values while keeping clearly separated diagnostic context."""
+    redacted_lines = []
+    continuation_quote = None
+    suppress_remainder = False
+    token_field_suffixes = (
+        "apikey", "accesstoken", "refreshtoken", "idtoken", "authorizationcode", "authcode",
+        "devicecode", "usercode", "verificationcode", "onetimecode", "sessionid", "token", "key", "code",
+    )
+
+    for line in text.splitlines(keepends=True):
+        if suppress_remainder:
+            redacted_lines.append("[remaining diagnostic omitted]")
+            break
+        line_ending = "\n" if line.endswith("\n") else ""
+        content = line[:-1] if line_ending else line
+        if continuation_quote:
+            quote, slash_count = continuation_quote
+            closing_quote = _find_hermes_secret_quote_close(content, quote, slash_count)
+            if closing_quote is None:
+                redacted_lines.append(line_ending)
+                continue
+            content = content[closing_quote + 1:]
+            continuation_quote = None
+
+        output = []
+        cursor = 0
+        while match := _HERMES_SECRET_FIELD.search(content, cursor):
+            value_start = match.end()
+            value = content[value_start:]
+            opening_quote = re.match(r"(\\*)([\"'])", value)
+            output.append(content[cursor:value_start])
+            if opening_quote:
+                slash_count = len(opening_quote.group(1))
+                quote = opening_quote.group(2)
+                closing_quote = _find_hermes_secret_quote_close(value, quote, slash_count,
+                                                                opening_quote.end())
+                output.append("[REDACTED]")
+                if closing_quote is None:
+                    continuation_quote = (quote, slash_count)
+                    cursor = len(content)
+                    break
+                cursor = value_start + closing_quote + 1
+            else:
+                normalized_name = re.sub(r"[^a-z0-9]", "", match.group("name").lower())
+                if not value and line_ending:
+                    suppress_remainder = True
+                if normalized_name.endswith(token_field_suffixes):
+                    delimiter = re.search(r"[,;\s&}]", value)
+                    value_end = delimiter.start() if delimiter else len(value)
+                else:
+                    value_end = len(value)
+                output.append("[REDACTED]")
+                cursor = value_start + value_end
+        output.append(content[cursor:])
+        redacted_lines.append("".join(output) + line_ending)
+
+    return "".join(redacted_lines)
+
+
+def _safe_hermes_diagnostic(output):
+    """Return a short terminal excerpt with common credentials removed."""
+    if not isinstance(output, str) or not output.strip():
+        return "no terminal output captured"
+
+    text = (_HERMES_ANSI.sub("", output).replace("\r\n", "\n")
+            .replace("\u2028", "\n").replace("\u2029", "\n"))
+    text = "".join(
+        character for character in text
+        if character in "\n\t"
+        or (ord(character) >= 32 and ord(character) != 127 and not 128 <= ord(character) <= 159)
+    )
+    text = _HERMES_AUTHORIZATION_HEADER.sub(r"\1[REDACTED]", text)
+    text = _HERMES_URL_USERINFO.sub(r"\1[REDACTED]@", text)
+    text = _HERMES_BEARER.sub("Bearer [REDACTED]", text)
+    text = _HERMES_QUERY_SECRET.sub(r"\1[REDACTED]", text)
+    text = _redact_hermes_secret_fields(text)
+    text = _HERMES_JWT.sub("[REDACTED]", text)
+    text = _HERMES_TOKEN_PREFIX.sub("[REDACTED]", text)
+    text = _HERMES_OPAQUE_TOKEN.sub("[REDACTED]", text)
+    text = text.strip(" \r\n\t")
+    if not text:
+        return "no terminal output captured"
+    if len(text) > _HERMES_DIAGNOSTIC_LIMIT:
+        text = "[earlier output omitted]\n" + text[-_HERMES_DIAGNOSTIC_LIMIT:]
+    return text
+
+
 class HermesClient:
     """Use Hermes for an isolated, tool-less planning request."""
 
@@ -761,7 +888,8 @@ class HermesClient:
                           # Hermes auto-adds Kanban tools when this worker marker is inherited.
                           "HERMES_KANBAN_TASK": ""}, input_text=prompt)
         if result["code"]:
-            raise RuntimeError(f"Hermes planner exited with code {result['code']}; inspect terminal output")
+            diagnostic = _safe_hermes_diagnostic(result.get("output"))
+            raise RuntimeError(f"Hermes planner exited with code {result['code']}; diagnostic:\n{diagnostic}")
         # The runner merges stderr, where Hermes prints its final session metadata.
         content = re.sub(r"\r?\nsession_id: (?:[0-9]{8}_[0-9]{6}_[0-9a-f]{6}|local-[0-9a-f]{64})"
                          r"(?:\r?\n[ \t\r\n]*)?\Z",

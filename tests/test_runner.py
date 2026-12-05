@@ -173,6 +173,36 @@ def test_green_exit_without_passing_checks_is_failure(repo, tmp_path):
     assert o.execute()["status"] == "failed"
 
 
+def test_noop_worker_cannot_be_merged_when_acceptance_check_passes(repo, tmp_path):
+    base = git(repo, "rev-parse", "HEAD")
+    run = tmp_path / "run"
+
+    def no_op(t, directory, context):
+        return {"summary": "no changes required"}
+
+    no_op_task = task("one", checks=[["{python}", "-c", "print('acceptance passes without changes')"]])
+
+    result = Orchestrator(repo, contract([no_op_task]), run, worker=no_op).execute()
+
+    assert result["status"] == "failed"
+    assert result["tasks"]["one"]["status"] == "failed"
+    assert "no changes" in result["tasks"]["one"]["error"].lower()
+
+    integration = Path(result["integration_path"])
+    assert git(integration, "rev-parse", "HEAD") == base
+    assert git(integration, "status", "--porcelain") == ""
+
+    evidence = json.loads((run / "evidence" / "one-1.json").read_text(encoding="utf-8"))
+    assert evidence["base"] == evidence["commit"] == base
+    assert evidence["git_after_commit"]["head"] == base
+    base_tree = git(repo, "rev-parse", f"{base}^{{tree}}")
+    assert evidence["worker_delta"] == {
+        "base_tree": base_tree,
+        "task_tree": base_tree,
+        "has_changes": False,
+    }
+
+
 def test_out_of_scope_changes_are_rejected(repo, tmp_path):
     def rogue(t, directory, context):
         worker(t, directory, context)
