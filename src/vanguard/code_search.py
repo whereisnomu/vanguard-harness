@@ -108,7 +108,7 @@ def windows_handle(path, *, read=False):
 
 
 @contextmanager
-def directory_handle(path, parent_fd=None):
+def directory_handle(path, parent_fd=None, expected=None):
     if os.name == "nt":
         with windows_handle(path):
             info = path.lstat()
@@ -116,11 +116,15 @@ def directory_handle(path, parent_fd=None):
                 raise Skipped("linked_entry")
             if not stat.S_ISDIR(info.st_mode):
                 raise Skipped("not_directory")
+            if expected is not None and directory_identity(info) != directory_identity(expected):
+                raise Skipped("changed_directory")
             yield None
     else:
         fd = os.open(path.name if parent_fd is not None else path,
                      os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent_fd)
         try:
+            if expected is not None and directory_identity(os.fstat(fd)) != directory_identity(expected):
+                raise Skipped("changed_directory")
             yield fd
         finally:
             os.close(fd)
@@ -138,6 +142,10 @@ def entry_stat(path, parent_fd):
 
 def fingerprint(info):
     return [info.st_dev, info.st_ino, info.st_mode, info.st_nlink, info.st_size, info.st_mtime_ns, info.st_ctime_ns]
+
+
+def directory_identity(info):
+    return info.st_dev, info.st_ino, stat.S_IFMT(info.st_mode)
 
 
 @contextmanager
@@ -184,8 +192,8 @@ def locate(root, relative, private, visit=lambda: None):
         for part in parts[:-1]:
             visit()
             path /= part
-            entry_stat(path, fd)
-            fd = stack.enter_context(directory_handle(path, fd))
+            info = entry_stat(path, fd)
+            fd = stack.enter_context(directory_handle(path, fd, expected=info))
         visit()
         path /= parts[-1]
         yield path, fd, entry_stat(path, fd)
@@ -265,7 +273,7 @@ def search_code(root, scopes, query, *, private, path=None, context_lines=1, max
         if stat.S_ISDIR(info.st_mode):
             if not descend:
                 raise Skipped("directory_not_owned")
-            return children(target, fd, relative)
+            return children(target, fd, relative, info)
         if not stat.S_ISREG(info.st_mode):
             raise Skipped("non_regular_file")
         if files == FILE_LIMIT:
@@ -307,8 +315,8 @@ def search_code(root, scopes, query, *, private, path=None, context_lines=1, max
                     raise Skipped("response_limit")
         return None
 
-    def children(target, parent_fd, relative):
-        with directory_handle(target, parent_fd) as fd:
+    def children(target, parent_fd, relative, info):
+        with directory_handle(target, parent_fd, expected=info) as fd:
             with os.scandir(target if fd is None else fd) as listing:
                 while True:
                     if entries == ENTRY_LIMIT:

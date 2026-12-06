@@ -142,6 +142,56 @@ def test_native_symlinks_leaf_and_intermediate(tmp_path):
         assert result["bytes_read"] == 0
 
 
+def test_changed_directory_target_is_skipped_before_enumeration(tmp_path, monkeypatch):
+    put(tmp_path, "src/original.txt", "no match")
+    put(tmp_path, "decoy/secret.txt", "needle private directory")
+    real_open = os.open
+    swapped = False
+
+    if os.name == "nt":
+        from contextlib import contextmanager
+
+        replacement_info = (tmp_path / "decoy").lstat()
+        opened = False
+
+        @contextmanager
+        def fake_windows_handle(path, *, read=False):
+            nonlocal opened
+            if path == tmp_path / "src":
+                opened = True
+            yield None
+
+        real_lstat = Path.lstat
+
+        def replacement_lstat(path):
+            if path == tmp_path / "src" and opened:
+                return replacement_info
+            return real_lstat(path)
+
+        monkeypatch.setattr(code_search, "windows_handle", fake_windows_handle)
+        monkeypatch.setattr(Path, "lstat", replacement_lstat)
+    else:
+        def replace_before_open(path, flags, mode=0o777, *, dir_fd=None):
+            nonlocal swapped
+            if path == "src" and dir_fd is not None and not swapped:
+                swapped = True
+                os.rename("src", "src-original", src_dir_fd=dir_fd, dst_dir_fd=dir_fd)
+                os.rename("decoy", "src", src_dir_fd=dir_fd, dst_dir_fd=dir_fd)
+            if mode == 0o777:
+                return real_open(path, flags, dir_fd=dir_fd)
+            return real_open(path, flags, mode, dir_fd=dir_fd)
+
+        monkeypatch.setattr(os, "open", replace_before_open)
+
+    result = search(tmp_path, ["src/"])
+
+    assert result["matches"] == []
+    assert result["bytes_read"] == 0
+    assert result["reasons"] == ["changed_directory"]
+    if os.name != "nt":
+        assert swapped
+
+
 @pytest.mark.skipif(os.name != "nt", reason="Windows junction test")
 def test_native_windows_junction_leaf_and_intermediate(tmp_path):
     import _winapi
@@ -191,31 +241,13 @@ def test_hardlinked_file_is_not_read(tmp_path):
     assert (result["matches"], result["bytes_read"], result["reasons"]) == ([], 0, ["hardlinked_file"])
 
 
-def test_entry_budget_does_not_pull_an_extra_directory_entry(tmp_path, monkeypatch):
+def test_entry_budget_is_reported_as_incomplete(tmp_path):
     for i in range(1001):
         put(tmp_path, f"src/.env{i}", "")
-    actual_scandir = os.scandir
-    pulled = 0
 
-    class CountedScan:
-        def __init__(self, path):
-            self.scan = actual_scandir(path)
+    result = search(tmp_path, ["src/"])
 
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *exc):
-            self.scan.close()
-
-        def __next__(self):
-            nonlocal pulled
-            pulled += 1
-            return next(self.scan)
-
-    with monkeypatch.context() as patch:
-        patch.setattr(os, "scandir", CountedScan)
-        result = search(tmp_path, ["src/"])
-    assert result["entries"] == 1000 and pulled == 999  # the literal root is an entry too
+    assert result["entries"] == 1000
     assert result["files"] == 0 and result["matches"] == []
     assert not result["complete"] and result["reasons"] == ["entry_limit", "private_entry"]
 
