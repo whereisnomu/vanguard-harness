@@ -1,0 +1,395 @@
+"""Bounded literal search in the intersection of a request and task ownership."""
+
+import hashlib
+import json
+import os
+import stat
+from contextlib import ExitStack, contextmanager
+from functools import lru_cache
+from pathlib import Path, PurePosixPath, PureWindowsPath
+
+from .contracts import owns, safe_relative
+from .evaluation import is_link
+
+ENTRY_LIMIT = 1000
+FILE_LIMIT = 200
+BYTE_LIMIT = 8 * 1024 * 1024
+FILE_BYTES = 2 * 1024 * 1024
+RESPONSE_BYTES = 12000
+CACHE_DIRS = {".cache", ".mypy_cache", ".pytest_cache", ".ruff_cache", ".tox", ".nox"}
+LINE_BREAKS = "\n\r\v\f\x1c\x1d\x1e\x85\u2028\u2029"
+
+
+class Skipped(Exception):
+    """Fixed reason code, not an OS error that could disclose a path."""
+
+
+def relative_path(value):
+    safe_relative(value)
+    path = PurePosixPath(value)
+    if path.as_posix() != value.removesuffix("/") or any(
+        part.endswith((".", " ")) or PureWindowsPath(part).is_reserved()
+        or any(ord(char) < 32 or char in '<>"|' for char in part)
+        for part in path.parts
+    ):
+        raise ValueError("Expected a canonical relative search path")
+    value.encode("utf-8")
+    return path.as_posix()
+
+
+def excluded(path, private):
+    folded = path.casefold()
+    return private(folded) or bool(CACHE_DIRS.intersection(folded.split("/")))
+
+
+def search_roots(scopes, path=None):
+    """Derive literal roots without enumerating any out-of-scope siblings."""
+    narrowed = relative_path(path) if path is not None else None
+    roots = set()
+    for scope in scopes:
+        root = scope.rstrip("/")
+        if narrowed is None or owns(root, [narrowed + "/"]):
+            roots.add(scope)
+        elif owns(narrowed, [scope]):
+            roots.add(narrowed + ("/" if scope.endswith("/") else ""))
+    return sorted(root for root in roots if not any(
+        other != root and other.endswith("/") and owns(root.rstrip("/"), [other])
+        for other in roots
+    ))
+
+
+@lru_cache(maxsize=1)
+def windows_file_api():
+    from ctypes import WinDLL, POINTER, wintypes as win
+
+    kernel = WinDLL("kernel32", use_last_error=True)
+    kernel.CreateFileW.argtypes = [win.LPCWSTR, win.DWORD, win.DWORD, win.LPVOID,
+                                   win.DWORD, win.DWORD, win.HANDLE]
+    kernel.CreateFileW.restype = win.HANDLE
+    kernel.GetFinalPathNameByHandleW.argtypes = [win.HANDLE, win.LPWSTR, win.DWORD, win.DWORD]
+    kernel.GetFinalPathNameByHandleW.restype = win.DWORD
+    kernel.GetFileInformationByHandleEx.argtypes = [win.HANDLE, win.INT, POINTER(win.DWORD), win.DWORD]
+    kernel.GetFileInformationByHandleEx.restype = win.BOOL
+    kernel.CloseHandle.argtypes = [win.HANDLE]
+    return kernel
+
+
+@contextmanager
+def windows_handle(path, *, read=False):
+    from ctypes import WinError, create_unicode_buffer, get_last_error, c_void_p, sizeof
+    from ctypes.wintypes import DWORD
+
+    api = windows_file_api()
+    generic_read, read_attributes = 0x80000000, 0x80
+    share_read, share_write, open_existing = 1, 2, 3
+    open_reparse_point, backup_semantics = 0x00200000, 0x02000000
+    # Omit FILE_SHARE_DELETE so a checked directory cannot be replaced while
+    # its children are accessed. File readers also deny concurrent writes.
+    handle = api.CreateFileW(str(path), generic_read if read else read_attributes,
+                             share_read if read else share_read | share_write, None, open_existing,
+                             open_reparse_point | backup_semantics, None)
+    if handle == c_void_p(-1).value:
+        raise WinError(get_last_error())
+    try:
+        # FileAttributeTagInfo checks the opened object, including non-symlink reparse tags.
+        attributes = (DWORD * 2)()
+        if not api.GetFileInformationByHandleEx(handle, 9, attributes, sizeof(attributes)):
+            raise WinError(get_last_error())
+        if attributes[0] & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+            raise Skipped("linked_entry")
+        actual = create_unicode_buffer(32768)
+        size = api.GetFinalPathNameByHandleW(handle, actual, len(actual), 0)
+        if not 0 < size < len(actual) or Path(actual.value).name != path.name:
+            # In particular, do not accept a DOS short-name alias for a private name.
+            raise Skipped("unsafe_path")
+        yield handle
+    finally:
+        api.CloseHandle(handle)
+
+
+@contextmanager
+def directory_handle(path, parent_fd=None, expected=None):
+    if os.name == "nt":
+        with windows_handle(path):
+            info = path.lstat()
+            if is_link(info):
+                raise Skipped("linked_entry")
+            if not stat.S_ISDIR(info.st_mode):
+                raise Skipped("not_directory")
+            if expected is not None and directory_identity(info) != directory_identity(expected):
+                raise Skipped("changed_directory")
+            yield None
+    else:
+        fd = os.open(path.name if parent_fd is not None else path,
+                     os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent_fd)
+        try:
+            if expected is not None and directory_identity(os.fstat(fd)) != directory_identity(expected):
+                raise Skipped("changed_directory")
+            yield fd
+        finally:
+            os.close(fd)
+
+
+def entry_stat(path, parent_fd):
+    if os.name == "nt":
+        info = path.lstat()
+    else:
+        info = os.stat(path.name, dir_fd=parent_fd, follow_symlinks=False)
+    if is_link(info):
+        raise Skipped("linked_entry")
+    return info
+
+
+def fingerprint(info):
+    return [info.st_dev, info.st_ino, info.st_mode, info.st_nlink, info.st_size, info.st_mtime_ns, info.st_ctime_ns]
+
+
+def directory_identity(info):
+    return info.st_dev, info.st_ino, stat.S_IFMT(info.st_mode)
+
+
+@contextmanager
+def file_handle(path, parent_fd, info):
+    if os.name == "nt":
+        from msvcrt import open_osfhandle
+
+        with windows_handle(path, read=True) as handle:
+            if fingerprint(entry_stat(path, parent_fd)) != fingerprint(info):
+                raise Skipped("changed_file")
+            # The CRT owns its handle; duplicate it so the guard retains its own.
+            from _winapi import DuplicateHandle, GetCurrentProcess, DUPLICATE_SAME_ACCESS
+
+            process = GetCurrentProcess()
+            dup = DuplicateHandle(process, handle, process, 0, False, DUPLICATE_SAME_ACCESS)
+            try:
+                fd = open_osfhandle(dup, os.O_RDONLY | os.O_BINARY)
+            except BaseException:
+                windows_file_api().CloseHandle(dup)
+                raise
+            try:
+                yield fd
+            finally:
+                os.close(fd)
+    else:
+        fd = os.open(path.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=parent_fd)
+        try:
+            if fingerprint(os.fstat(fd)) != fingerprint(info):
+                raise Skipped("changed_file")
+            yield fd
+        finally:
+            os.close(fd)
+
+
+@contextmanager
+def locate(root, relative, private, visit=lambda: None):
+    """Pin ancestry before opening or enumerating the final entry."""
+    parts = relative_path(relative).split("/")
+    if excluded(relative, private):
+        raise Skipped("private_entry")
+    with ExitStack() as stack:
+        path = root
+        fd = stack.enter_context(directory_handle(root))
+        for part in parts[:-1]:
+            visit()
+            path /= part
+            info = entry_stat(path, fd)
+            fd = stack.enter_context(directory_handle(path, fd, expected=info))
+        visit()
+        path /= parts[-1]
+        yield path, fd, entry_stat(path, fd)
+
+
+def read_file_bytes(path, parent_fd, info, account):
+    data = bytearray()
+    with file_handle(path, parent_fd, info) as fd:
+        while len(data) < info.st_size:
+            block = os.read(fd, min(65536, info.st_size - len(data)))
+            account(len(block))
+            if not block:
+                break
+            data.extend(block)
+        if len(data) != info.st_size or fingerprint(entry_stat(path, parent_fd)) != fingerprint(info):
+            raise Skipped("changed_file")
+    return data
+
+
+def observation_current(root, relative, observation, private):
+    """Checkpoint verification never follows a new alias or reads a grown file."""
+    try:
+        with locate(Path(root), relative, private) as (path, fd, info):
+            if fingerprint(info) != observation["stat"]:
+                return False
+            expected = observation["sha256"]
+            if expected is None:
+                return True
+            if not stat.S_ISREG(info.st_mode) or info.st_size > FILE_BYTES:
+                return False
+            data = read_file_bytes(path, fd, info, lambda count: None)
+            return hashlib.sha256(data).hexdigest() == expected
+    except (ValueError, OSError, Skipped):
+        return False
+
+
+def search_code(root, scopes, query, *, private, path=None, context_lines=1, max_results=20,
+                observe=lambda path, value: None):
+    """Return bounded JSON data; observations are internal and never sent to the model."""
+    if (not isinstance(query, str) or not 1 <= len(query) <= 256
+            or any(char in query for char in LINE_BREAKS)):
+        raise ValueError("Use a literal single-line UTF-8 query of 1..256 characters")
+    query.encode("utf-8")
+    if type(context_lines) is not int or not 0 <= context_lines <= 2:
+        raise ValueError("context_lines must be an integer in 0..2")
+    if type(max_results) is not int or not 1 <= max_results <= 40:
+        raise ValueError("max_results must be an integer in 1..40")
+    if path is not None and excluded(relative_path(path), private):
+        raise ValueError("Search path is private/runtime data")
+    roots = search_roots(scopes, path)
+    if path is not None and not roots:
+        raise ValueError("Search path is outside the task scope")
+
+    root = Path(root).absolute()
+    reasons, matches = set(), []
+    entries = files = bytes_read = 0
+
+    def visit():
+        nonlocal entries
+        if entries == ENTRY_LIMIT:
+            raise Skipped("entry_limit")
+        entries += 1
+
+    def account(count):
+        nonlocal bytes_read
+        bytes_read += count
+
+    def response():
+        return {"complete": not reasons, "reasons": sorted(reasons), "matches": matches,
+                "entries": entries, "files": files, "bytes_read": bytes_read}
+
+    def fits():
+        return len(json.dumps(response(), ensure_ascii=False).encode("utf-8")) <= RESPONSE_BYTES
+
+    def inspect(target, fd, info, relative, descend):
+        nonlocal files
+        if stat.S_ISDIR(info.st_mode):
+            if not descend:
+                raise Skipped("directory_not_owned")
+            return children(target, fd, relative, info)
+        if not stat.S_ISREG(info.st_mode):
+            raise Skipped("non_regular_file")
+        if files == FILE_LIMIT:
+            raise Skipped("file_limit")
+        files += 1
+        observation = {"stat": fingerprint(info), "sha256": None}
+        try:
+            if info.st_nlink > 1:
+                raise Skipped("hardlinked_file")
+            if info.st_size > FILE_BYTES:
+                raise Skipped("file_size_limit")
+            if info.st_size > BYTE_LIMIT - bytes_read:
+                raise Skipped("byte_limit")
+            data = read_file_bytes(target, fd, info, account)
+            observation["sha256"] = hashlib.sha256(data).hexdigest()
+        finally:
+            observe(relative, observation)
+        if any(byte < 32 and byte not in b"\t\r\n\v\f" for byte in data):
+            raise Skipped("binary_file")
+        try:
+            lines = data.decode("utf-8-sig").splitlines()
+        except UnicodeDecodeError:
+            raise Skipped("invalid_utf8") from None
+        for index, line in enumerate(lines):
+            if query not in line:
+                continue
+            if len(matches) == max_results:
+                raise Skipped("result_limit")
+            first = max(0, index - context_lines)
+            match = {"path": relative, "line": index + 1, "context_start": first + 1,
+                     "context": lines[first:index + context_lines + 1]}
+            matches.append(match)
+            if not fits():
+                reasons.add("response_limit")
+                offset = line.index(query)
+                match.update(context_start=index + 1, context=[line[max(0, offset - 80):offset + len(query) + 80]])
+                if not fits():
+                    matches.pop()
+                    raise Skipped("response_limit")
+        return None
+
+    def children(target, parent_fd, relative, info):
+        with directory_handle(target, parent_fd, expected=info) as fd:
+            with os.scandir(target if fd is None else fd) as listing:
+                while True:
+                    if entries == ENTRY_LIMIT:
+                        # Do not pull even a lookahead entry beyond the hard budget.
+                        raise Skipped("entry_limit")
+                    entry = next(listing, None)
+                    if entry is None:
+                        break
+                    visit()
+                    child = relative + "/" + entry.name
+                    try:
+                        if excluded(child, private):
+                            raise Skipped("private_entry")
+                        relative_path(child)
+                        if not owns(child, scopes):
+                            raise Skipped("outside_scope")
+                        target_child = target / entry.name
+                        yield target_child, fd, entry_stat(target_child, fd), child, True
+                    except ValueError:
+                        reasons.add("unsafe_path")
+                    except Skipped as error:
+                        reasons.add(str(error))
+                    except OSError:
+                        reasons.add("unreadable_entry")
+
+    def walk():
+        for scope in roots:
+            relative = scope.rstrip("/")
+            try:
+                with locate(root, relative, private, visit) as (target, fd, info):
+                    yield target, fd, info, relative, scope.endswith("/")
+            except ValueError:
+                reasons.add("unsafe_path")
+            except FileNotFoundError:
+                reasons.add("missing_path")
+            except OSError:
+                reasons.add("unreadable_entry")
+            except Skipped as error:
+                if str(error) == "entry_limit":
+                    raise
+                reasons.add(str(error))
+
+    # Iterative DFS keeps guard handles alive along the active path without recursion.
+    stack = [walk()]
+    try:
+        while stack:
+            try:
+                entry = next(stack[-1])
+            except StopIteration:
+                stack.pop()
+                continue
+            except OSError:
+                reasons.add("unreadable_entry")
+                stack.pop()
+                continue
+            try:
+                child_iterator = inspect(*entry)
+                if child_iterator is not None:
+                    stack.append(child_iterator)
+            except Skipped as error:
+                reason = str(error)
+                reasons.add(reason)
+                if reason in ("file_limit", "result_limit", "response_limit"):
+                    break
+            except OSError:
+                reasons.add("unreadable_entry")
+    except Skipped as error:
+        reasons.add(str(error))
+    finally:
+        for iterator in reversed(stack):
+            iterator.close()
+    # Final counters/reasons can grow even after the last result was added.
+    while not fits():
+        reasons.add("response_limit")
+        matches.pop()
+    return response()

@@ -527,7 +527,19 @@ class Orchestrator:
     def integrate(self, task, evidence):
         directory = Path(self.state["integration_path"])
         tip = self.state["integration_head"]
-        merge_evidence = {"task_commit": evidence["commit"], "git_before": git_snapshot(directory)}
+        base_tree = git(directory, "rev-parse", f"{evidence['base']}^{{tree}}")
+        task_tree = git(directory, "rev-parse", f"{evidence['commit']}^{{tree}}")
+        worker_delta = {"base_tree": base_tree, "task_tree": task_tree,
+                        "has_changes": base_tree != task_tree}
+        evidence["worker_delta"] = worker_delta
+        attempt = self.state["tasks"][task["id"]]["attempt"]
+        evidence_path = self.root / "evidence" / f"{task['id']}-{attempt}.json"
+        save_json(evidence_path, evidence)
+        if not worker_delta["has_changes"]:
+            raise ValueError("Task worker produced no changes relative to its base")
+
+        merge_evidence = {"task_commit": evidence["commit"], "worker_delta": worker_delta,
+                          "git_before": git_snapshot(directory)}
         try:
             git(directory, "-c", "core.hooksPath=", "merge", "--no-ff", "--no-commit", evidence["commit"])
             staged_tree = git(directory, "write-tree")

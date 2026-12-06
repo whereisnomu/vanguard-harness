@@ -7,6 +7,21 @@ from .contracts import safe_relative
 from .storage import save_json, write_bytes
 
 
+REDACTED_REFRAME_ARGUMENTS = '{"_vanguard_redacted":true}'
+
+
+def redact_reframe_calls(value):
+    if isinstance(value, dict):
+        clean = {key: redact_reframe_calls(item) for key, item in value.items()}
+        function = value.get("function")
+        if isinstance(function, dict) and function.get("name") == "reframe":
+            clean["function"]["arguments"] = REDACTED_REFRAME_ARGUMENTS
+        return clean
+    if isinstance(value, list):
+        return [redact_reframe_calls(item) for item in value]
+    return value
+
+
 class WorkPaused(RuntimeError):
     """Progress is durable and the same attempt can be continued with resume."""
 
@@ -22,6 +37,10 @@ def checkpoint_path(root, task_id, attempt):
 def digest(path):
     path = Path(path)
     return hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else None
+
+
+def fingerprint(value):
+    return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
 
 
 class Session:
@@ -46,7 +65,7 @@ class Session:
             self.save()
 
     def save(self):
-        save_json(self.path, self.data)
+        self.save_state(self.data)
         text = (f"# Task {self.data['task_id']}\n\nPhase: {self.data['phase']}\n"
                 f"Context session: {self.data['session']}\nWorktree: {self.directory}\n\n"
                 "## Progress notes (agent observations, verify against files)\n\n"
@@ -54,6 +73,34 @@ class Session:
                 + "\n\n## Observed files\n\n" + "\n".join(self.data["files"])
                 + "\n\nFull actions: journal.jsonl. Previous windows: windows/.\n")
         write_bytes(self.root / "CHECKPOINT.md", text.encode())
+
+    def save_state(self, data):
+        save_json(self.path, redact_reframe_calls(data))
+
+    @property
+    def reframe_required(self):
+        return self.data.get("check_loop", {}).get("required", False)
+
+    def record_check(self, before, after, result):
+        if self.reframe_required:
+            return
+        previous = self.data.pop("check_loop", None)
+        if result is None or result["code"] == 0 or before is None or before != after:
+            return
+        failure = fingerprint([result["argv"], result["code"], result["timeout"], result["output"], after])
+        self.data["check_loop"] = {"required": True} if previous == {"failure": failure} else {"failure": failure}
+
+    def save_reframe(self, args):
+        accepted = {"accepted_sha256": fingerprint(args)}
+        if not self.reframe_required:
+            if self.data.get("check_loop") == accepted:
+                # Recovery can replay the intent if the process stopped after commit.
+                return
+            raise ValueError("No repeated check failure requires reframe")
+        # state.json is the authoritative atomic checkpoint. CHECKPOINT.md is a
+        # derived view of notes/files and does not change in this transition.
+        self.save_state({**self.data, "check_loop": accepted})
+        self.data["check_loop"] = accepted
 
     def track(self, relative):
         safe_relative(relative)
@@ -70,7 +117,7 @@ class Session:
 
     def journal(self, value):
         with (self.root / "journal.jsonl").open("a", encoding="utf-8") as out:
-            out.write(json.dumps(value, ensure_ascii=False) + "\n")
+            out.write(json.dumps(redact_reframe_calls(value), ensure_ascii=False) + "\n")
 
     def start_tool(self, call, before=None, after=None):
         self.data["inflight"] = {"call": call, "before": before, "after": after}
@@ -165,6 +212,7 @@ class Session:
                 failures.append({"tool": e["tool"], "args": args,
                                  "error": str(e["result"])[:500]})
         return {"context_session": self.data["session"], "notes": self.data["notes"],
+                **({"reframe_required": True} if self.reframe_required else {}),
                 "assigned_task": {"id": self.task["id"], "title": self.task["title"],
                                   "writable_paths": self.task["paths"]},
                 "recent_failures": failures[-6:],
@@ -190,7 +238,8 @@ class Session:
         self.data["stagnant_sessions"] = (self.data["stagnant_sessions"] + 1
                                           if signature == self.data["progress_signature"] else 0)
         self.data["progress_signature"] = signature
-        save_json(self.root / "windows" / f"{self.data['session']:06}.json", self.data["messages"])
+        save_json(self.root / "windows" / f"{self.data['session']:06}.json",
+                  redact_reframe_calls(self.data["messages"]))
         self.data["session"] += 1
         self.data["window_turns"] = 0
         self.data["messages"] = seed + [{"role": "user", "content":
