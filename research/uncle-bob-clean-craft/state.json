@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "id": "uncle-bob-clean-craft",
+  "repo": "C:\\Users\\admin\\Desktop\\projects\\vanguard-harness",
+  "question": "What practices in the official unclebob/ub-mode repository can be adapted into a Vanguard-specific model-invoked skill?",
+  "phase": "review",
+  "created_at": "2026-12-09T22:03:26Z",
+  "updated_at": "2026-12-09T22:24:10Z",
+  "next_action": "Use this evidence handoff to build the Vanguard-specific model-invoked ub-mode skill and provenance/license records, pinned to commit 3da62bf3fcfd2034de41f30d920d2739e566171f; defer tool-specific actions and Git operations to current project instructions.",
+  "done": [
+    "Read README.md and relevant project research catalog guidance.",
+    "Created the durable research scaffold and bounded protocol within the declared workspace.",
+    "Verified the official repository identity, master branch, branch-tip commit SHA, pinned SKILL.md, and MIT LICENSE.",
+    "Recorded atomic claims with source IDs and precise locators, synthesis, evidence limits, and next action."
+  ],
+  "open_questions": [
+    "The adaptation task must check whether each exact companion tool is already available before including its tool-specific step."
+  ],
+  "budget": {
+    "max_sessions": null,
+    "max_minutes": null,
+    "max_model_calls": null
+  },
+  "tool_limits": [
+    "The worker process exceeded its 900-second timeout after saving research evidence; the controller is validating the saved handoff.",
+    "No save_progress tool was exposed in this worker runtime; the workspace state and events journal hold the durable handoff.",
+    "The available collaboration tool could not load thread context, so source review proceeded sequentially.",
+    "Shell git ls-remote could not resolve github.com; official web evidence was available and used instead."
+  ]
+}
