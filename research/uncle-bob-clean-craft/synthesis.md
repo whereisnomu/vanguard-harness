@@ -18,4 +18,4 @@ The evidence base is one official repository, one skill file, its license, and G
 
 ## Next action
 
-Use this handoff to build the Vanguard-specific model-invoked `ub-mode` skill and its provenance/license records, preserving the exact repository and commit in `upstream.lock.json`.
+Revisit this evidence and the local skill if the upstream commit changes or an exact companion tool becomes available; preserve the current project permission gates.
