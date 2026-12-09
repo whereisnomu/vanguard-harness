@@ -5,13 +5,14 @@
   "question": "What practices in the official unclebob/ub-mode repository can be adapted into a Vanguard-specific model-invoked skill?",
   "phase": "review",
   "created_at": "2026-12-09T22:03:26Z",
-  "updated_at": "2026-12-09T22:24:10Z",
-  "next_action": "Use this evidence handoff to build the Vanguard-specific model-invoked ub-mode skill and provenance/license records, pinned to commit 3da62bf3fcfd2034de41f30d920d2739e566171f; defer tool-specific actions and Git operations to current project instructions.",
+  "updated_at": "2026-12-09T22:31:21Z",
+  "next_action": "Add the Vanguard-specific model-invoked ub-mode skill, LICENSE, provenance, notices, and concise documentation using this validated evidence.",
   "done": [
     "Read README.md and relevant project research catalog guidance.",
     "Created the durable research scaffold and bounded protocol within the declared workspace.",
     "Verified the official repository identity, master branch, branch-tip commit SHA, pinned SKILL.md, and MIT LICENSE.",
-    "Recorded atomic claims with source IDs and precise locators, synthesis, evidence limits, and next action."
+    "Recorded atomic claims with source IDs and precise locators, synthesis, evidence limits, and next action.",
+    "Reviewed all pinned SKILL.md sections and recorded the remaining atomic practices in claims C-024 through C-030."
   ],
   "open_questions": [
     "The adaptation task must check whether each exact companion tool is already available before including its tool-specific step."

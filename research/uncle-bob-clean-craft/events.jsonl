@@ -2,3 +2,4 @@
 {"at": "2026-12-09T22:05:54Z", "event": "checkpoint", "phase": "searching", "done": ["Bounded the study to official unclebob/ub-mode pages and files; identified three subquestions and JSONL record rules."]}
 {"at": "2026-12-09T22:10:29Z", "event": "checkpoint", "phase": "review", "done": ["Recorded official repository metadata, current master-tip SHA, pinned SKILL.md, and MIT LICENSE; reconciled atomic claims and synthesis."]}
 {"at": "2026-12-09T22:10:29Z", "event": "checkpoint", "phase": "review", "done": ["Independent delegation was unavailable; evidence work was completed sequentially."]}
+{"at": "2026-12-09T22:31:21Z", "event": "checkpoint", "phase": "review", "done": ["Reviewed the full pinned SKILL.md; added atomic claims C-024 through C-030 covering Foundational Thinking, Attack the Premise, Outcome-Oriented Execution, Build the Lever, Type System Discipline, and context management."]}
