@@ -441,12 +441,15 @@ def messages_for(task, directory, context, *, backend="local"):
         shared["task"] = task
         shared["full_spec"] = "Use read_context(document='spec') for the complete specification"
     else:
-        shared["spec"] = context["spec"]
+        if not isinstance(context.get("spec"), str) or not context["spec"].strip():
+            raise ValueError("External workers require a nonblank controller spec string")
         shared["spec_sha256"] = hashlib.sha256(context["spec"].encode()).hexdigest()
         shared["verified_project_memory"] = context.get("memory", [])
         shared["task"] = task
-        shared["full_spec"] = "Included in the spec field"
+        shared["full_spec"] = "Included verbatim after the task"
     content = json.dumps(shared, ensure_ascii=False)
+    if backend != "local":
+        content += "\n\nFull controller specification:\n" + context["spec"] + "\nEnd of controller specification."
     if rules:
         content += "\n\nProject instructions (AGENTS.md):\n" + "\n".join(rules)
     skills = skill_context(task, context.get("skills_root"))
@@ -454,6 +457,17 @@ def messages_for(task, directory, context, *, backend="local"):
         content += "\n\nSelected skill instructions:\n" + skills
     return [{"role": "system", "content": system},
             {"role": "user", "content": content}]
+
+
+def external_worker_prompt(task, directory, context, backend):
+    prompt = "\n\n".join(m["content"] for m in messages_for(task, directory, context, backend=backend))
+    checks = [[python_executable() if arg == "{python}" else arg for arg in argv] for argv in task["checks"]]
+    return (prompt + "\nDo not commit changes: the outer orchestrator owns Git commits and integration."
+            + "\nYour exact current worktree is: " + str(directory)
+            + "\nRun only the supplied existing checks, with these resolved argv arrays: " + json.dumps(checks)
+            + "\nDo not create scratch scripts or alternative test wrappers. The outer controller already "
+            + "runs the expected RED for tasks with a red field. Modify only declared paths. "
+            + "Use the actual worktree path above, including its attempt suffix; do not guess paths.")
 
 
 def observation_current(directory, relative, observed):
@@ -980,20 +994,11 @@ class HermesWorker:
         self.model, self.timeout, self.provider = model, timeout, provider
 
     def __call__(self, task, directory, context):
+        prompt = external_worker_prompt(task, directory, context, "hermes")
         preflight = hermes_config_preflight(self.executable, self.home, directory,
                                             self.provider, self.model)
         if not preflight["ready"]:
             raise RuntimeError("Hermes preflight failed: " + "; ".join(preflight["issues"]))
-        prompt = "\n\n".join(m["content"] for m in messages_for(task, directory, context, backend="hermes"))
-        prompt += "\nDo not commit changes: the outer orchestrator owns Git commits and integration."
-        resolved_checks = [[python_executable() if a == "{python}" else a for a in argv]
-                           for argv in task["checks"]]
-        prompt += ("\nYour exact current worktree is: " + str(directory)
-                   + "\nRun only the supplied existing checks, with these resolved argv arrays: "
-                   + json.dumps(resolved_checks)
-                   + "\nDo not create scratch scripts or alternative test wrappers. The outer controller already "
-                   "runs the expected RED for tasks with a red field. Modify only declared paths. "
-                   "Use the actual worktree path above, including its attempt suffix; do not guess paths.")
         argv = [self.executable, "chat", "--query-file", "-", "--oneshot", "--source", "tool",
                 "--cli", "--quiet", "--in", str(directory), "--toolsets", "file,terminal",
                 "--max-turns", "24"]
@@ -1046,10 +1051,9 @@ class CodexWorker:
         self.reasoning_effort = reasoning_effort
 
     def __call__(self, task, directory, context):
+        prompt = external_worker_prompt(task, directory, context, "codex")
         browser = (fast_browser_overrides(context.get("skills_root"))
                    if "vanguard-fast-browser" in task.get("skills", []) else [])
-        prompt = "\n\n".join(m["content"] for m in messages_for(task, directory, context, backend="codex"))
-        prompt += "\nDo not commit changes: the outer orchestrator owns Git commits and integration."
         prompt += "\nBefore finishing, run `git diff --check` and fix any whitespace errors in your declared scope."
         if context.get("verification_feedback"):
             prompt += ("\nThe outer Vanguard controller ran the acceptance checks and found concrete failures. "
