@@ -1,9 +1,8 @@
 ---
 name: ub-mode
 description: >-
-  Apply Uncle Bob's reduced engineering practices, adapted to Vanguard permissions and workflows.
-  Use for code changes, debugging, refactoring, and reviews when the user asks for ub-mode
-  or when these principles help complete a task safely and clearly.
+  Use when the user invokes /ub-mode or requests Uncle Bob practices, or when a Vanguard task
+  specifically needs test-first behavior work, root-cause debugging, or behavior-preserving refactoring.
 ---
 
 # ub-mode for Vanguard
