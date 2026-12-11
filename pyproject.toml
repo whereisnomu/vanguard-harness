@@ -14,6 +14,7 @@ honcho = ["honcho-ai>=2,<3"]
 dev = ["pytest>=8,<10", "ruff>=0.14,<1"]
 voice = ["sounddevice>=0.5,<1", "transcribe-cpp>=0.5.1,<0.6"]
 clients = ["mcp>=1.28,<2"]
+web-search = ["websockets==15.0.1"]
 
 [project.scripts]
 vanguard = "vanguard.cli:main"

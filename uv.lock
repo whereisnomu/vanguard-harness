@@ -854,6 +854,9 @@ voice = [
     { name = "sounddevice" },
     { name = "transcribe-cpp" },
 ]
+web-search = [
+    { name = "websockets" },
+]
 
 [package.metadata]
 requires-dist = [
@@ -863,5 +866,14 @@ requires-dist = [
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.14,<1" },
     { name = "sounddevice", marker = "extra == 'voice'", specifier = ">=0.5,<1" },
     { name = "transcribe-cpp", marker = "extra == 'voice'", specifier = ">=0.5.1,<0.6" },
+    { name = "websockets", marker = "extra == 'web-search'", specifier = "==15.0.1" },
 ]
-provides-extras = ["honcho", "dev", "voice", "clients"]
+provides-extras = ["honcho", "dev", "voice", "clients", "web-search"]
+
+[[package]]
+name = "websockets"
+version = "15.0.1"
+source = { registry = "https://pypi.org/simple" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/fa/a8/5b41e0da817d64113292ab1f8247140aac61cbf6cfd085d6a0fa77f4984f/websockets-15.0.1-py3-none-any.whl", hash = "sha256:551e4ae9e806fcfa49dbe190e21c9df8293581e22544c2d0a6f841e6a7e71254", size = 175423, upload-time = "2025-03-05T20:01:35.363Z" },
+]

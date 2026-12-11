@@ -1,0 +1,207 @@
+import base64
+import json
+from threading import Thread
+
+import pytest
+
+from vanguard.cli import worker_for
+
+
+GOOGLE = "https://www.google.com/search?q=fixture"
+DUCKDUCKGO = "https://html.duckduckgo.com/html/?q=fixture"
+DUCKDUCKGO_REDIRECT = "https://html.duckduckgo.com/html?q=fixture"
+PROBE = "http://127.0.0.1:1/"
+TASK = {"id": "test", "role": "researcher", "web_search": True}
+
+
+class Peer:
+    def __init__(self, unsupported=None, redirect=None, redirect_from=GOOGLE, detach=False, unpaused=False,
+                 html=None, paused_url=None, wrong_context=False):
+        self.unsupported = unsupported
+        self.redirect = redirect
+        self.redirect_from = redirect_from
+        self.detach = detach
+        self.unpaused = unpaused
+        self.html = html
+        self.paused_url = paused_url
+        self.wrong_context = wrong_context
+        self.contexts = []
+        self.disposed = []
+        self.transport = []
+        self.commands = []
+
+    def __call__(self, conn):
+        context = len(self.contexts)
+        navigate = None
+        offline = {}
+
+        def emit(method, **params):
+            conn.send(json.dumps({"method": method, "sessionId": command["sessionId"], "params": params}))
+
+        def pause(**extra):
+            reported = self.paused_url if self.paused_url and url != PROBE else url
+            emit("Fetch.requestPaused", requestId="request", frameId="root", resourceType="Document",
+                 request={"url": reported, "method": "GET"}, **extra)
+
+        for raw in conn:
+            command = json.loads(raw)
+            method = command["method"]
+            params = command.get("params", {})
+            self.commands.append(method)
+            result = {}
+            if method == self.unsupported:
+                conn.send(json.dumps({"id": command["id"], "error": {"message": "PRIVATE-SERVICE-DATA"}}))
+                continue
+            if method == "Target.createBrowserContext":
+                context += 1
+                self.contexts.append(params)
+                result = {"browserContextId": str(context)}
+            elif method == "Target.disposeBrowserContext":
+                self.disposed.append(params["browserContextId"])
+            elif method == "Target.createTarget":
+                assert params == {"url": "about:blank", "browserContextId": str(context)}
+                result = {"targetId": f"target-{context}"}
+            elif method == "Target.attachToTarget":
+                result = {"sessionId": params["targetId"]}
+            elif method == "Target.getTargetInfo":
+                result = {"targetInfo": {"targetId": params["targetId"],
+                                         "browserContextId": "unexpected" if self.wrong_context else str(context),
+                                         "type": "page", "url": "about:blank"}}
+            elif method == "Page.getFrameTree":
+                result = {"frameTree": {"frame": {"id": "root", "url": "about:blank"}}}
+            elif method == "Network.emulateNetworkConditions":
+                offline[command["sessionId"]] = params["offline"]
+            elif method == "Page.navigate":
+                navigate = command["id"]
+                url = params["url"]
+                if url == PROBE:
+                    assert offline[command["sessionId"]]
+                else:
+                    assert not offline[command["sessionId"]]
+                if not (self.unpaused and url == PROBE):
+                    pause()
+                    continue
+                result = {"frameId": "root", "errorText": "net::ERR_INTERNET_DISCONNECTED"}
+            elif method == "Fetch.continueRequest":
+                assert params == {"requestId": "request", "interceptResponse": True}
+                self.transport.append(url)
+                if self.detach:
+                    emit("Inspector.detached", reason="PRIVATE-SERVICE-DATA")
+                elif self.redirect and url == self.redirect_from:
+                    pause(responseStatusCode=302, responseHeaders=[{"name": "Location", "value": self.redirect}])
+                else:
+                    pause(responseStatusCode=200, responseHeaders=[{"name": "Content-Type", "value": "text/html"}])
+            elif method == "Fetch.getResponseBody":
+                html = ('<div><a href="https://result.invalid/page"><h3>Google result</h3></a>'
+                        '<div class="VwiC3b">Google snippet</div></div>' if url == GOOGLE else
+                        '<div class="result"><a class="result__a" href="https://result.invalid/page">'
+                        'DuckDuckGo result</a><a class="result__snippet">DuckDuckGo snippet</a></div>')
+                result = {"body": base64.b64encode((self.html or html).encode()).decode(), "base64Encoded": True}
+            elif method == "Fetch.failRequest":
+                conn.send(json.dumps({"id": navigate, "sessionId": command["sessionId"],
+                                      "result": {"frameId": "root", "errorText": "net::ERR_BLOCKED_BY_CLIENT"}}))
+            reply = {"id": command["id"], "result": result}
+            if "sessionId" in command:
+                reply["sessionId"] = command["sessionId"]
+            conn.send(json.dumps(reply))
+
+
+@pytest.fixture
+def run_peer(tmp_path, monkeypatch):
+    pytest.importorskip("websockets", minversion="15.0.1")
+    from websockets.sync.server import serve
+
+    def run(peer, args=None):
+        with serve(peer, "127.0.0.1", 0) as listener:
+            thread = Thread(target=listener.serve_forever)
+            thread.start()
+            try:
+                monkeypatch.setenv("OBSCURA_CDP_ENDPOINT",
+                                   f"ws://127.0.0.1:{listener.socket.getsockname()[1]}/synthetic")
+                worker = worker_for({"backend": "local"}, {"web_search": {"enabled": True}}, tmp_path)
+                try:
+                    return worker.dispatch("web_search", args if args is not None else {"query": "fixture"},
+                                           TASK, tmp_path, {})
+                except ValueError as error:
+                    return {"error": str(error)}
+            finally:
+                listener.shutdown()
+                thread.join()
+
+    return run
+
+
+def test_cli_worker_searches_both_engines_and_disposes_context(run_peer):
+    peer = Peer()
+
+    result = run_peer(peer)
+
+    assert result == {"untrusted": True, "results": [
+        {"engine": "google", "title": "Google result", "url": "https://result.invalid/page",
+         "snippet": "Google snippet"},
+        {"engine": "duckduckgo", "title": "DuckDuckGo result", "url": "https://result.invalid/page",
+         "snippet": "DuckDuckGo snippet"},
+    ]}
+    assert peer.transport == [GOOGLE, DUCKDUCKGO]
+    assert peer.contexts == [{"disposeOnDetach": True}, {"disposeOnDetach": True}]
+    assert peer.disposed == ["2", "1"]
+    assert peer.commands.count("Page.navigate") == peer.commands.count("Fetch.failRequest") == 4
+
+
+@pytest.mark.parametrize("peer", [Peer(unsupported="Fetch.enable"), Peer(unpaused=True)])
+def test_missing_interception_coverage_blocks_both_engines(run_peer, peer):
+    assert run_peer(peer) == {"error": "web_search_failed"}
+    assert not peer.transport
+    assert peer.disposed == ["1"]
+
+
+def test_target_outside_disposable_context_blocks_transport(run_peer):
+    peer = Peer(wrong_context=True)
+    assert run_peer(peer) == {"error": "web_search_failed"}
+    assert not peer.transport
+    assert peer.disposed == ["1"]
+
+
+def test_redirect_is_blocked_then_independently_intercepted(run_peer):
+    peer = Peer(redirect="/html?q=fixture", redirect_from=DUCKDUCKGO)
+    assert len(run_peer(peer)["results"]) == 2
+    assert peer.transport == [GOOGLE, DUCKDUCKGO, DUCKDUCKGO_REDIRECT]
+    assert peer.commands.count("Fetch.failRequest") == 5
+
+
+@pytest.mark.parametrize("destination", ["https://unapproved.invalid/path", "http://www.google.com/search?q=fixture",
+                                         "https://www.google.com/search?q=a", "/search?q=fixture&next=other"])
+def test_misdirected_redirect_cannot_reach_transport(run_peer, destination):
+    peer = Peer(redirect=destination)
+    assert run_peer(peer) == {"error": "web_search_failed"}
+    assert peer.transport == [GOOGLE]
+    assert peer.disposed == ["2", "1"]
+
+
+def test_unexpected_paused_destination_is_denied_before_transport(run_peer):
+    peer = Peer(paused_url="https://result.invalid/page")
+    assert run_peer(peer) == {"error": "web_search_failed"}
+    assert not peer.transport
+
+
+def test_detach_while_intercepting_aborts_and_sanitizes_error(run_peer):
+    peer = Peer(detach=True)
+    assert run_peer(peer) == {"error": "web_search_failed"}
+    assert peer.transport == [GOOGLE]
+    assert peer.disposed == ["2", "1"]
+
+
+def test_oversized_snapshot_aborts_and_disposes_contexts(run_peer):
+    peer = Peer(html="X" * (512 * 1024 + 1))
+    assert run_peer(peer) == {"error": "web_search_failed"}
+    assert peer.transport == [GOOGLE]
+    assert peer.disposed == ["2", "1"]
+
+
+def test_result_count_and_fields_are_bounded(run_peer):
+    html = ('<div><a href="https://result.invalid/page"><h3>' + "T" * 1024 + '</h3></a>'
+            '<div class="VwiC3b">' + "S" * 1024 + '</div></div>')
+    result = run_peer(Peer(html=html), {"query": "fixture", "num_results": 1})
+    assert result == {"untrusted": True, "results": [
+        {"engine": "google", "title": "T" * 256, "url": "https://result.invalid/page", "snippet": "S" * 512}
+    ]}
