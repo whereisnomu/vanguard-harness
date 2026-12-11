@@ -14,6 +14,8 @@ coordination_lease_seconds = 300
 # Context is discovered from the loaded LM Studio instance; fallback: 16384.
 # Set context_tokens to impose a smaller cap. Generation/tool reserves are separate.
 max_sessions = 8
+# Exact per-request turn/window status for LocalWorker; stays off until matched local-model evaluation.
+show_budget_signal = false
 
 [web_search]
 # Trusted operator setting for a locally verified Obscura CDP deployment.

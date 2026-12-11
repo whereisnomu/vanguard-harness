@@ -191,6 +191,9 @@ def worker_for(selected, cfg, root, max_turns=None, max_sessions=None, context_t
                            selected.get("worker_timeout", 900), selected.get("windows_sandbox"),
                            selected.get("reasoning_effort"))
     continuation = cfg.get("continuation", {})
+    show_budget_signal = continuation.get("show_budget_signal", False)
+    if not isinstance(show_budget_signal, bool):
+        raise ValueError("[continuation].show_budget_signal must be a boolean")
     search = web_search_settings(cfg)
     endpoint = search.get("endpoint")
     if search.get("enabled") and "endpoint" not in search:
@@ -203,7 +206,7 @@ def worker_for(selected, cfg, root, max_turns=None, max_sessions=None, context_t
                        web_search_enabled=search.get("enabled", False),
                        web_search_endpoint=endpoint,
                        fallback_client=client_for(fallback, cfg, local_only=True) if fallback else None,
-                       handoff_policy=continuation.get("handoff"))
+                       handoff_policy=continuation.get("handoff"), show_budget_signal=show_budget_signal)
 
 
 def usage_report(directory):

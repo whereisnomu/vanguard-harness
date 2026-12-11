@@ -507,13 +507,17 @@ class LocalSession(Session):
 
 class LocalWorker:
     def __init__(self, client, max_turns=24, max_context_chars=None, max_sessions=8, context_tokens=None,
-                 web_search_enabled=False, web_search_endpoint=None, fallback_client=None, handoff_policy=None):
+                 web_search_enabled=False, web_search_endpoint=None, fallback_client=None, handoff_policy=None,
+                 show_budget_signal=False):
         self.client, self.max_turns, self.max_context_chars = client, max_turns, max_context_chars
         self.fallback_client = fallback_client
         self.handoff_policy = handoff_policy
         if max_turns < 1 or max_sessions < 1 or (context_tokens is not None and context_tokens < 2048):
             raise ValueError("Positive turn/session budgets and context_tokens >= 2048 are required")
+        if not isinstance(show_budget_signal, bool):
+            raise ValueError("show_budget_signal must be a boolean")
         self.max_sessions, self.context_tokens = max_sessions, context_tokens
+        self.show_budget_signal = show_budget_signal
         self.web_search_enabled = web_search_enabled
         self.web_search_endpoint = web_search_endpoint
         self.web_search_calls = 0
@@ -548,9 +552,31 @@ class LocalWorker:
         cap = window - getattr(client, "max_tokens", 3072) - 2048
         if self.max_context_chars is not None:
             cap = min(cap, self.max_context_chars)
-        def size(messages):
-            return len(json.dumps({"messages": messages, "tools": task_tools}, ensure_ascii=False).encode()) + 256
-        if size(seed) >= cap:
+        def request_messages(messages, window_turns, windows_started):
+            if not self.show_budget_signal:
+                return messages
+            copied = [dict(message) for message in messages]
+            turns_available = max(0, self.max_turns - window_turns)
+            windows_available = max(0, self.max_sessions - windows_started)
+            status = (
+                "Vanguard resource status\n"
+                f"- calls used before this request: {window_turns}/{self.max_turns}; "
+                f"available including this request: {turns_available}/{self.max_turns}.\n"
+                f"- windows started in this invocation: {windows_started}/{self.max_sessions}; "
+                f"additional windows available: {windows_available}.\n"
+                "- The task objective and acceptance checks remain authoritative. Continue until the assigned "
+                "work is complete; do not finish early because of this status. Vanguard controls rollover and pause."
+            )
+            system = next((message for message in copied if message.get("role") == "system"), None)
+            if system is None or not isinstance(system.get("content"), str):
+                raise ValueError("LocalWorker budget signal requires a text system message")
+            system["content"] += "\n\n" + status
+            return copied
+
+        def size(messages, window_turns=0, windows_started=1):
+            current = request_messages(messages, window_turns, windows_started)
+            return len(json.dumps({"messages": current, "tools": task_tools}, ensure_ascii=False).encode()) + 256
+        if size(seed, data["window_turns"], windows_used) >= cap:
             session.pause("Initial task/instructions exceed the conservative context budget; increase context or split the task")
         trace = Path(context["run_dir"]) / "evidence" / f"agent-{task['id']}-{context.get('attempt', 1)}.json"
         def save_trace():
@@ -578,14 +604,14 @@ class LocalWorker:
             reason = None
             if data["window_turns"] >= self.max_turns:
                 reason = "turn budget for one context"
-            elif size(messages) >= cap:
+            elif size(messages, data["window_turns"], windows_used) >= cap:
                 reason = "conservative context budget"
             if reason:
                 session.rollover(seed, reason)
                 if context.get("report"):
                     context["report"]("context_rollover", session=data["session"], reason=reason)
                 windows_used += 1
-                if size(data["messages"]) >= cap:
+                if size(data["messages"], data["window_turns"], windows_used) >= cap:
                     session.pause("Checkpoint and task do not fit this context; increase context or split task")
                 if windows_used > self.max_sessions:
                     session.pause("Session budget reached; use resume to continue the saved task")
@@ -593,14 +619,15 @@ class LocalWorker:
             if context.get("budget_step"):
                 context["budget_step"]("model")
             try:
+                request = request_messages(messages, data["window_turns"], windows_used)
                 if policy:
                     if isinstance(client, ChatClient) and not client.model:
                         policy.invoke("model_discovery", client.resolve_model)
                     message, usage = policy.invoke(
-                        "model", lambda: client.complete(messages, task_tools),
+                        "model", lambda: client.complete(request, task_tools),
                         billable=True, model_usage=True)
                 else:
-                    message, usage = client.complete(messages, task_tools)
+                    message, usage = client.complete(request, task_tools)
             except ProviderUnavailable as error:
                 if self.fallback_client is None or data.get("fallback_used"):
                     session.pause(f"Model call stopped: {error}; state saved")
@@ -613,7 +640,7 @@ class LocalWorker:
                                    client.loaded_context() if hasattr(client, "loaded_context") else None)
                 cap = min(cap, (fallback_window or self.context_tokens or 16384)
                           - getattr(client, "max_tokens", 3072) - 2048)
-                if size(messages) >= cap:
+                if size(messages, data["window_turns"], windows_used) >= cap:
                     session.pause("Fallback context is too small; split the task")
                 continue
             except ContextLimitError:
@@ -621,7 +648,7 @@ class LocalWorker:
                     session.pause("Fresh context rejected by model; check the loaded model context and generation limits")
                 session.rollover(seed, "API context rejection")
                 windows_used += 1
-                cap = max(size(data["messages"]) + 256, cap // 2)
+                cap = max(size(data["messages"], data["window_turns"], windows_used) + 256, cap // 2)
                 if windows_used > self.max_sessions:
                     session.pause("Session budget reached after API context rejection")
                 continue
