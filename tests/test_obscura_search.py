@@ -5,6 +5,7 @@ from threading import Thread
 
 import pytest
 
+from vanguard import obscura_search
 from vanguard.cli import worker_for
 
 
@@ -173,7 +174,38 @@ def test_cli_worker_searches_both_engines_and_disposes_context(run_peer):
     assert peer.commands.count("Page.navigate") == peer.commands.count("Fetch.failRequest") == 4
 
 
-def test_localworker_model_turn_uses_search_tool_and_returns_fixture_results(run_peer):
+@pytest.mark.parametrize("endpoint", [
+    "ws://203.0.113.9/devtools/browser",
+    "ws://cdp.public.invalid/devtools/browser",
+])
+def test_plaintext_websocket_endpoint_must_be_private(monkeypatch, endpoint):
+    pytest.importorskip("websockets", minversion="15.0.1")
+    from websockets.asyncio.client import connect as WebSocketConnect
+
+    attempted = []
+
+    class NoConnection(WebSocketConnect):
+        def __init__(self, *args, **kwargs):
+            attempted.append(True)
+            raise RuntimeError("unexpected connection attempt")
+
+    monkeypatch.setattr("websockets.asyncio.client.connect", NoConnection)
+    with pytest.raises(obscura_search.ProtocolError):
+        import asyncio
+        asyncio.run(obscura_search.search(endpoint, "fixture", 1))
+    assert not attempted
+
+
+@pytest.mark.parametrize("endpoint", [
+    "wss://cdp.example.test/devtools/browser",
+    "ws://10.20.30.40:9222/devtools/browser",
+    "ws://[fd12::5]:9222/devtools/browser",
+])
+def test_websocket_endpoint_accepts_tls_or_private_ip(endpoint):
+    assert obscura_search.validate_endpoint(endpoint).path == "/devtools/browser"
+
+
+def test_localworker_model_turn_uses_search_tool_and_returns_fixture_results(run_peer, tmp_path):
     class Model:
         model = "synthetic"
 
@@ -197,6 +229,15 @@ def test_localworker_model_turn_uses_search_tool_and_returns_fixture_results(run
     assert result["summary"] == "Search complete."
     assert model.calls == 2
     assert all("web_search" in tools for tools in model.schemas)
+    checkpoint = tmp_path / "checkpoints" / "test-1"
+    state = json.loads((checkpoint / "state.json").read_text(encoding="utf-8"))
+    tool_call = next(call for message in state["messages"] for call in message.get("tool_calls", []))
+    assert json.loads(tool_call["function"]["arguments"]) == {"query": "fixture"}
+    entries = [json.loads(line) for line in (checkpoint / "journal.jsonl").read_text(encoding="utf-8").splitlines()]
+    intent, = [entry for entry in entries if entry.get("phase") == "intent"]
+    arguments = intent["call"]["function"]["arguments"]
+    assert json.loads(arguments) == {"_vanguard_redacted": True}
+    assert "fixture" not in arguments
 
 
 @pytest.mark.parametrize("peer", [Peer(unsupported="Fetch.enable"), Peer(unpaused=True)])

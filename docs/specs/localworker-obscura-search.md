@@ -9,7 +9,8 @@ all use the same permission predicate.
 Use the optional `web-search` extra, pinned to websockets 15.0.1. In a verified
 deployment, the trusted config can supply `[web_search].endpoint`. If omitted,
 the client reads `OBSCURA_CDP_ENDPOINT`. Use a direct browser WebSocket endpoint
-with a path, served as `wss://` or over a trusted private `ws://` transport.
+with a path, served as `wss://` or over a trusted private `ws://` transport. Plain `ws://` endpoints
+must use a loopback, RFC1918 IPv4, or IPv6 unique-local IP literal; hostnames and public addresses are rejected.
 The client rejects URL credentials, query strings, and fragments, and disables
 WebSocket redirects and proxy discovery. The tool accepts only `query` and
 `num_results`.
@@ -57,8 +58,9 @@ Invalid arguments, denied consent and exhausted budgets produce fixed tool
 errors before connecting. Transport and protocol errors, overflow, detach,
 challenge responses and empty results produce `web_search_failed`. Contexts
 are disposed on return or error, with dispose-on-detach as the service fallback.
-Generated tool events omit argument contents. Query and result content may appear
-in the worker's conversation checkpoint and should be treated as untrusted.
+Generated tool events and action-journal records omit argument contents. Query
+and result content may appear in the worker's conversation checkpoint and should
+be treated as untrusted.
 
 ## Deployment prerequisites and validation
 

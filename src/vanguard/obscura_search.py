@@ -2,6 +2,7 @@
 
 import asyncio
 import base64
+import ipaddress
 import json
 import logging
 import unicodedata
@@ -25,6 +26,9 @@ MAX_REDIRECTS = 2
 MAX_CALLS = 3
 FAILED = "web_search_failed"
 INVALID = "web_search_invalid_arguments"
+PRIVATE_CDP_NETWORKS = tuple(ipaddress.ip_network(value) for value in (
+    "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.0/8", "fc00::/7", "::1/128",
+))
 
 
 class ProtocolError(Exception):
@@ -63,6 +67,24 @@ def search_url(engine, query, value=None):
             or url.query != encoded or "#" in value):
         raise ProtocolError
     return value
+
+
+def validate_endpoint(endpoint):
+    url = split_url(endpoint)
+    if url.scheme not in {"ws", "wss"} or not url.path.startswith("/") or "?" in endpoint or "#" in endpoint:
+        raise ProtocolError
+    if url.scheme == "ws":
+        try:
+            address = ipaddress.ip_address(url.hostname)
+        except ValueError:
+            raise ProtocolError from None
+        if isinstance(address, ipaddress.IPv6Address) and address.scope_id is not None:
+            raise ProtocolError
+        if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped:
+            address = address.ipv4_mapped
+        if not any(address in network for network in PRIVATE_CDP_NETWORKS):
+            raise ProtocolError
+    return url
 
 
 def reference(engine, href):
@@ -344,9 +366,7 @@ async def search(endpoint, query, count):
         def process_redirect(self, exc):
             return exc
 
-    info = split_url(endpoint)
-    if (info.scheme not in {"ws", "wss"} or not info.path.startswith("/") or "?" in endpoint or "#" in endpoint):
-        raise ProtocolError
+    validate_endpoint(endpoint)
     async with asyncio.timeout(TIME_SECONDS):
         async with DirectConnection(endpoint, proxy=None, compression=None, max_size=MESSAGE_BYTES,
                                     max_queue=8, ping_interval=None, close_timeout=CLEANUP_SECONDS,

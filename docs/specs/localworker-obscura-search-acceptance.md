@@ -140,6 +140,26 @@ supplemental `{python} -m pytest -q tests/test_localworker_code_search.py -k 'no
 exited 0 in 2.590 seconds with 52 passed, 1 skipped and 1 deselected. The full
 module still requires a passing run in a hardlink-capable environment.
 
+## Publication branch follow-up
+
+The final review added two fail-closed checks: plaintext CDP endpoints must be
+loopback, RFC1918 IPv4 or IPv6 unique-local IP literals; and the durable action
+journal redacts `web_search` arguments while the worker conversation checkpoint
+continues to preserve the tool call needed for model context. Synthetic checks
+cover public IP and hostname rejection before connect, accepted WSS/private
+endpoints, and journal redaction.
+
+The follow-up focused check run was:
+
+```text
+python -m pytest -q tests/test_obscura_search.py tests/test_localworker_web_search.py tests/test_agents.py tests/test_contracts.py tests/test_reframe.py tests/test_cli_headless.py
+119 passed
+```
+
+Static lint, offline lock resolution and whitespace checks were repeated before
+publication. This PR publication is authorized separately by the user; the
+deployed CDP service remains unverified and web search stays disabled by default.
+
 ## Pending human gates
 
 The fixture peer does not establish deployed CDP compatibility, true request
@@ -151,4 +171,5 @@ Before any live enablement, the operator must separately approve verification
 of the exact deployed build and its full interception contract, isolation and
 egress restricted to the two authorized HTTPS origins. That verification must
 cover background requests, speculation and early hints, auth, downloads and
-subordinate targets. Remote release requires separate human approval.
+subordinate targets. Publishing this disabled-by-default adapter does not enable
+search against the live service.
