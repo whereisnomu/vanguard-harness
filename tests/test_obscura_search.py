@@ -249,9 +249,10 @@ def test_localworker_rejects_non_private_plaintext_endpoint_before_connect(run_p
 
 @pytest.mark.parametrize("event", [
     ("Page.frameDetached", {"frameId": "root", "reason": "remove"}, "session-1"),
+    ("Fetch.authRequired", {"requestId": "auth"}, "session-1"),
     ("Target.targetDestroyed", {"targetId": "target-1"}, None),
 ])
-def test_unexpected_frame_or_target_event_aborts_search(run_peer, event):
+def test_unexpected_frame_target_or_auth_event_aborts_search(run_peer, event):
     peer = Peer(unexpected_event=event)
 
     assert run_peer(peer) == {"error": "web_search_failed"}

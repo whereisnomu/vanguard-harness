@@ -170,8 +170,9 @@ frame, root-frame loading signals for the exact requested navigation, and
 detach/destroy events for a context already being disposed. Unexpected target,
 frame, authorization or interception events abort the tool call. The synthetic
 peer covers the expected attachment, blank-frame, navigation and cleanup events,
-then injects `Page.frameDetached` and `Target.targetDestroyed` to confirm that
-both fail before any engine request is continued.
+then injects `Page.frameDetached`, `Fetch.authRequired` and
+`Target.targetDestroyed` to confirm that each fails before any engine request is
+continued.
 
 The endpoint rejection checks now exercise LocalWorker's `web_search` dispatch
 contract and assert that neither a public-IP nor hostname plaintext endpoint
@@ -184,7 +185,7 @@ then passed:
 
 ```text
 python -m pytest -q tests/test_obscura_search.py tests/test_localworker_web_search.py tests/test_agents.py tests/test_contracts.py tests/test_reframe.py tests/test_cli_headless.py
-120 passed
+121 passed
 ```
 
 The peer remains synthetic; these results do not establish the behavior of the
