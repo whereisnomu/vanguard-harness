@@ -28,10 +28,16 @@ WebSocket redirects and proxy discovery. The tool accepts only `query` and
 - The event allowlist is scoped to the operation: accept only the `Target.attachedToTarget`
   event that confirms the exact page attachment, one initial `about:blank` root-frame
   navigation, matching root-frame loading signals for a requested URL, and detach or
-  destroy events for a context being disposed. Any other `Target.*`, `Page.*`, `Fetch.*`
-  or `Inspector.*` event aborts the call. The event names and payloads follow the
-  [CDP Target](https://chromedevtools.github.io/devtools-protocol/tot/Target/) and
-  [Page](https://chromedevtools.github.io/devtools-protocol/tot/Page/) domains.
+  destroy events for a context being disposed. `Fetch.requestPaused` is the only
+  other accepted event. The client does not call `Network.enable`, so network
+  tracking stays disabled while Network commands set cache, service-worker and
+  offline controls. Any other CDP event aborts, including unrecognized
+  `Target.*`, `Page.*`, `Fetch.*`, `Inspector.*`, `Network.*` and `Browser.*`
+  events. The event names and payloads follow the
+  [CDP Target](https://chromedevtools.github.io/devtools-protocol/tot/Target/),
+  [Page](https://chromedevtools.github.io/devtools-protocol/tot/Page/),
+  [Fetch](https://chromedevtools.github.io/devtools-protocol/tot/Fetch/) and
+  [Network](https://chromedevtools.github.io/devtools-protocol/tot/Network/) domains.
 - Continue only a request-stage GET for the exact expected document, on its
   original session and root frame, with no request body. Search egress is limited
   to HTTPS `www.google.com/search` and HTTPS `html.duckduckgo.com/html/` or

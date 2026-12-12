@@ -31,6 +31,7 @@ class Peer:
         self.subordinate_target = subordinate_target
         self.html_by_url = html_by_url or {}
         self.unexpected_event = unexpected_event
+        self.unexpected_event_sent = False
         self.contexts = []
         self.disposed = []
         self.transport = []
@@ -93,12 +94,13 @@ class Peer:
                                          "type": "page", "url": "about:blank"}}
             elif method == "Page.enable":
                 emit("Page.frameNavigated", frame={"id": "root", "url": "about:blank"})
-                if self.unexpected_event:
+                if self.unexpected_event and not self.unexpected_event_sent:
                     method, params, session = self.unexpected_event
                     event = {"method": method, "params": params}
                     if session:
                         event["sessionId"] = session
                     conn.send(json.dumps(event))
+                    self.unexpected_event_sent = True
             elif method == "Page.getFrameTree":
                 result = {"frameTree": {"frame": {"id": "root", "url": "about:blank"}}}
             elif method == "Network.emulateNetworkConditions":
@@ -200,6 +202,10 @@ def test_cli_worker_searches_both_engines_and_disposes_context(run_peer):
     assert peer.contexts == [{"disposeOnDetach": True}, {"disposeOnDetach": True}]
     assert peer.disposed == ["2", "1"]
     assert peer.commands.count("Page.navigate") == peer.commands.count("Fetch.failRequest") == 4
+    assert "Network.enable" not in peer.commands
+    assert {
+        "Network.setBypassServiceWorker", "Network.setCacheDisabled", "Network.emulateNetworkConditions",
+    } <= set(peer.commands)
 
 
 def test_challenge_on_one_engine_fails_instead_of_returning_partial_results(run_peer):
@@ -251,8 +257,11 @@ def test_localworker_rejects_non_private_plaintext_endpoint_before_connect(run_p
     ("Page.frameDetached", {"frameId": "root", "reason": "remove"}, "session-1"),
     ("Fetch.authRequired", {"requestId": "auth"}, "session-1"),
     ("Target.targetDestroyed", {"targetId": "target-1"}, None),
+    ("Network.unexpectedEvent", {}, "session-1"),
+    ("Browser.downloadProgress", {}, None),
+    ("Page.frameNavigated", {"frame": {"url": "about:blank"}}, None),
 ])
-def test_unexpected_frame_target_or_auth_event_aborts_search(run_peer, event):
+def test_unexpected_protocol_event_aborts_search(run_peer, event):
     peer = Peer(unexpected_event=event)
 
     assert run_peer(peer) == {"error": "web_search_failed"}

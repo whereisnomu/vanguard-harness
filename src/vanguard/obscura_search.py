@@ -240,6 +240,8 @@ class CDP:
                 self.frame_loading(method, session, params)
             elif method.startswith(("Page.", "Fetch.", "Inspector.")) or method == "Browser.downloadWillBegin":
                 raise ProtocolError
+            else:
+                raise ProtocolError
 
     def attached(self, params, session):
         expected = self.expected_attachment
@@ -256,10 +258,12 @@ class CDP:
 
     def frame_navigated(self, session, params):
         frame = params.get("frame")
-        if not isinstance(frame, dict) or frame.get("url") != "about:blank" or frame.get("parentId"):
+        if (session not in self.sessions.values() or not isinstance(frame, dict)
+                or not isinstance(frame.get("id"), str) or not frame["id"]
+                or frame.get("url") != "about:blank" or frame.get("parentId")):
             raise ProtocolError
         if session in self.initializing_pages:
-            if session in self.initial_frames or not isinstance(frame.get("id"), str) or not frame["id"]:
+            if session in self.initial_frames:
                 raise ProtocolError
             self.initial_frames[session] = frame
             return
@@ -350,12 +354,12 @@ async def setup(cdp, context):
         raise ProtocolError
     session = await cdp.attach_target(target, context)
     cdp.sessions[context] = session
+    # Fetch is the request-event surface; Network.enable would also emit unhandled Network events.
     for method, params in (
         ("Target.setAutoAttach", {"autoAttach": True, "waitForDebuggerOnStart": True, "flatten": True}),
         ("Page.enable", {}),
         ("Inspector.enable", {}),
         ("Emulation.setScriptExecutionDisabled", {"value": True}),
-        ("Network.enable", {}),
         ("Network.setBypassServiceWorker", {"bypass": True}),
         ("Network.setCacheDisabled", {"cacheDisabled": True}),
     ):
