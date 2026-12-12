@@ -18,7 +18,8 @@ TASK = {"id": "test", "role": "researcher", "web_search": True}
 
 class Peer:
     def __init__(self, unsupported=None, redirect=None, redirect_from=GOOGLE, detach=False, unpaused=False,
-                 html=None, paused_url=None, wrong_context=False, extra_request=None, subordinate_target=False):
+                 html=None, paused_url=None, wrong_context=False, extra_request=None, subordinate_target=False,
+                 html_by_url=None):
         self.unsupported = unsupported
         self.redirect = redirect
         self.redirect_from = redirect_from
@@ -29,6 +30,7 @@ class Peer:
         self.wrong_context = wrong_context
         self.extra_request = extra_request
         self.subordinate_target = subordinate_target
+        self.html_by_url = html_by_url or {}
         self.contexts = []
         self.disposed = []
         self.transport = []
@@ -113,7 +115,8 @@ class Peer:
                         '<div class="VwiC3b">Google snippet</div></div>' if url == GOOGLE else
                         '<div class="result"><a class="result__a" href="https://result.invalid/page">'
                         'DuckDuckGo result</a><a class="result__snippet">DuckDuckGo snippet</a></div>')
-                result = {"body": base64.b64encode((self.html or html).encode()).decode(), "base64Encoded": True}
+                html = self.html_by_url.get(url, self.html or html)
+                result = {"body": base64.b64encode(html.encode()).decode(), "base64Encoded": True}
             elif method == "Fetch.failRequest":
                 conn.send(json.dumps({"id": navigate, "sessionId": command["sessionId"],
                                       "result": {"frameId": "root", "errorText": "net::ERR_BLOCKED_BY_CLIENT"}}))
@@ -174,10 +177,25 @@ def test_cli_worker_searches_both_engines_and_disposes_context(run_peer):
     assert peer.commands.count("Page.navigate") == peer.commands.count("Fetch.failRequest") == 4
 
 
+def test_challenge_on_one_engine_fails_instead_of_returning_partial_results(run_peer):
+    peer = Peer(html_by_url={
+        GOOGLE: "<html><body>Verify you are human</body></html>",
+        DUCKDUCKGO: ('<div><a class="result__a" href="https://result.invalid/page">'
+                     'DuckDuckGo result</a><a class="result__snippet">DuckDuckGo snippet</a></div>'),
+    })
+
+    result = run_peer(peer, args={"query": "fixture", "num_results": 2})
+
+    assert result == {"error": "web_search_failed"}
+
+
 def test_result_output_overflow_fails_closed(run_peer):
-    row = ('<div><a href="https://result.invalid/page"><h3>' + "😀" * 256 + '</h3></a>'
-           '<div class="VwiC3b">' + "🚀" * 512 + "</div></div>")
-    result = run_peer(Peer(html=row * 10), args={"query": "fixture", "num_results": 10})
+    google_row = ('<div><a href="https://result.invalid/page"><h3>' + "😀" * 256 + '</h3></a>'
+                  '<div class="VwiC3b">' + "🚀" * 512 + "</div></div>")
+    duckduckgo_row = ('<div><a class="result__a" href="https://result.invalid/page">' + "😀" * 256 + '</a>'
+                      '<a class="result__snippet">' + "🚀" * 512 + "</a></div>")
+    peer = Peer(html_by_url={GOOGLE: google_row * 10, DUCKDUCKGO: duckduckgo_row * 10})
+    result = run_peer(peer, args={"query": "fixture", "num_results": 10})
 
     assert result == {"error": "web_search_failed"}
 
@@ -318,9 +336,12 @@ def test_oversized_snapshot_aborts_and_disposes_contexts(run_peer):
 
 
 def test_result_count_and_fields_are_bounded(run_peer):
-    html = ('<div><a href="https://result.invalid/page"><h3>' + "T" * 1024 + '</h3></a>'
-            '<div class="VwiC3b">' + "S" * 1024 + '</div></div>')
-    result = run_peer(Peer(html=html), {"query": "fixture", "num_results": 1})
+    google_html = ('<div><a href="https://result.invalid/page"><h3>' + "T" * 1024 + '</h3></a>'
+                   '<div class="VwiC3b">' + "S" * 1024 + '</div></div>')
+    duckduckgo_html = ('<div><a class="result__a" href="https://result.invalid/page">' + "T" * 1024 + '</a>'
+                       '<a class="result__snippet">' + "S" * 1024 + '</a></div>')
+    peer = Peer(html_by_url={GOOGLE: google_html, DUCKDUCKGO: duckduckgo_html})
+    result = run_peer(peer, {"query": "fixture", "num_results": 1})
     assert result == {"untrusted": True, "results": [
         {"engine": "google", "title": "T" * 256, "url": "https://result.invalid/page", "snippet": "S" * 512}
     ]}

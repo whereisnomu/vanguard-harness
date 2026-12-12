@@ -56,8 +56,11 @@ WebSocket redirects and proxy discovery. The tool accepts only `query` and
 
 Invalid arguments, denied consent and exhausted budgets produce fixed tool
 errors before connecting. Transport and protocol errors, overflow, detach,
-challenge responses and empty results produce `web_search_failed`. Contexts
+challenge pages without recognized result cards and empty results produce `web_search_failed`. Contexts
 are disposed on return or error, with dispose-on-detach as the service fallback.
+Each engine must yield at least one recognized result. A page without recognized
+cards, including a challenge page, fails the whole search rather than returning
+partial results from the other engine.
 Generated tool events and action-journal records omit argument contents. Query
 and result content may appear in the worker's conversation checkpoint and should
 be treated as untrusted.

@@ -147,13 +147,14 @@ loopback, RFC1918 IPv4 or IPv6 unique-local IP literals; and the durable action
 journal redacts `web_search` arguments while the worker conversation checkpoint
 continues to preserve the tool call needed for model context. Synthetic checks
 cover public IP and hostname rejection before connect, accepted WSS/private
-endpoints, and journal redaction.
+endpoints, journal redaction, serialized-output overflow and a challenge page on
+either engine without recognized result cards.
 
 The follow-up focused check run was:
 
 ```text
 python -m pytest -q tests/test_obscura_search.py tests/test_localworker_web_search.py tests/test_agents.py tests/test_contracts.py tests/test_reframe.py tests/test_cli_headless.py
-120 passed
+121 passed
 ```
 
 Static lint, offline lock resolution and whitespace checks were repeated before

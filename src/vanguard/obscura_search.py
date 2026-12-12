@@ -384,6 +384,8 @@ async def search(endpoint, query, count):
                     parser.feed(html)
                     parser.close()
                     rows.append(parser.records)
+            if any(not engine_rows for engine_rows in rows):
+                raise ProtocolError
             results = {"untrusted": True, "results": []}
             for rank in range(count):
                 for engine_rows in rows:
