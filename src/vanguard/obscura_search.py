@@ -15,7 +15,7 @@ ENGINES = {
     "google": ("www.google.com", "/search", ("/search",)),
     "duckduckgo": ("html.duckduckgo.com", "/html/", ("/html/", "/html")),
 }
-PROBE = "http://127.0.0.1:1/"
+INTERCEPTION_PROBE_URL = "http://127.0.0.1:1/"
 MESSAGE_BYTES = 1024 * 1024
 BODY_BYTES = 512 * 1024
 OUTPUT_BYTES = 32 * 1024
@@ -283,8 +283,8 @@ async def setup(cdp, context):
         raise ProtocolError
     conditions = {"latency": 0, "downloadThroughput": -1, "uploadThroughput": -1}
     await cdp.call("Network.emulateNetworkConditions", {**conditions, "offline": True}, session)
-    navigation = await cdp.send("Page.navigate", {"url": PROBE, "frameId": frame}, session)
-    request_id = await request_pause(cdp, navigation, session, frame, PROBE)
+    navigation = await cdp.send("Page.navigate", {"url": INTERCEPTION_PROBE_URL, "frameId": frame}, session)
+    request_id = await request_pause(cdp, navigation, session, frame, INTERCEPTION_PROBE_URL)
     await reject_document(cdp, navigation, session, frame, request_id)
     await cdp.call("Network.emulateNetworkConditions", {**conditions, "offline": False}, session)
     return session, frame
