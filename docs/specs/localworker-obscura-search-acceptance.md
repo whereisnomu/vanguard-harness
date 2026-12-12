@@ -161,6 +161,35 @@ Static lint, offline lock resolution and whitespace checks were repeated before
 publication. This PR publication is authorized separately by the user; the
 deployed CDP service remains unverified and web search stays disabled by default.
 
+## Event fail-closed review follow-up (2026-12-12)
+
+The final spec review found that unlisted `Target.*` and `Page.*` events could
+pass through `CDP.receive()`. The client now accepts only the attachment event
+that matches its explicit target and browser context, one initial blank root
+frame, root-frame loading signals for the exact requested navigation, and
+detach/destroy events for a context already being disposed. Unexpected target,
+frame, authorization or interception events abort the tool call. The synthetic
+peer covers the expected attachment, blank-frame, navigation and cleanup events,
+then injects `Page.frameDetached` and `Target.targetDestroyed` to confirm that
+both fail before any engine request is continued.
+
+The endpoint rejection checks now exercise LocalWorker's `web_search` dispatch
+contract and assert that neither a public-IP nor hostname plaintext endpoint
+attempts a connection. Direct tests of the internal `search()` and
+`validate_endpoint()` helpers were removed.
+
+The RED check failed on both injected event cases before the implementation
+change. The focused verification on the updated contract and integration suite
+then passed:
+
+```text
+python -m pytest -q tests/test_obscura_search.py tests/test_localworker_web_search.py tests/test_agents.py tests/test_contracts.py tests/test_reframe.py tests/test_cli_headless.py
+120 passed
+```
+
+The peer remains synthetic; these results do not establish the behavior of the
+deployed Obscura service. The feature remains disabled by default.
+
 ## Pending human gates
 
 The fixture peer does not establish deployed CDP compatibility, true request

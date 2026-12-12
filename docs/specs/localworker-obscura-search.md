@@ -25,6 +25,13 @@ WebSocket redirects and proxy discovery. The tool accepts only `query` and
   loopback probe at request stage. The client aborts the probe and verifies the
   blocked navigation. Missing capabilities, missing pauses and unexpected target,
   frame, authorization or interception events abort the call.
+- The event allowlist is scoped to the operation: accept only the `Target.attachedToTarget`
+  event that confirms the exact page attachment, one initial `about:blank` root-frame
+  navigation, matching root-frame loading signals for a requested URL, and detach or
+  destroy events for a context being disposed. Any other `Target.*`, `Page.*`, `Fetch.*`
+  or `Inspector.*` event aborts the call. The event names and payloads follow the
+  [CDP Target](https://chromedevtools.github.io/devtools-protocol/tot/Target/) and
+  [Page](https://chromedevtools.github.io/devtools-protocol/tot/Page/) domains.
 - Continue only a request-stage GET for the exact expected document, on its
   original session and root frame, with no request body. Search egress is limited
   to HTTPS `www.google.com/search` and HTTPS `html.duckduckgo.com/html/` or

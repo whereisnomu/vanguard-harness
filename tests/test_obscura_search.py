@@ -5,7 +5,6 @@ from threading import Thread
 
 import pytest
 
-from vanguard import obscura_search
 from vanguard.cli import worker_for
 
 
@@ -19,7 +18,7 @@ TASK = {"id": "test", "role": "researcher", "web_search": True}
 class Peer:
     def __init__(self, unsupported=None, redirect=None, redirect_from=GOOGLE, detach=False, unpaused=False,
                  html=None, paused_url=None, wrong_context=False, extra_request=None, subordinate_target=False,
-                 html_by_url=None):
+                 html_by_url=None, unexpected_event=None):
         self.unsupported = unsupported
         self.redirect = redirect
         self.redirect_from = redirect_from
@@ -31,6 +30,7 @@ class Peer:
         self.extra_request = extra_request
         self.subordinate_target = subordinate_target
         self.html_by_url = html_by_url or {}
+        self.unexpected_event = unexpected_event
         self.contexts = []
         self.disposed = []
         self.transport = []
@@ -44,6 +44,9 @@ class Peer:
 
         def emit(method, **params):
             conn.send(json.dumps({"method": method, "sessionId": command["sessionId"], "params": params}))
+
+        def emit_root(method, **params):
+            conn.send(json.dumps({"method": method, "params": params}))
 
         def extra_pause():
             emit("Fetch.requestPaused", requestId="background", frameId="root", resourceType="Image",
@@ -69,11 +72,18 @@ class Peer:
                 result = {"browserContextId": str(context)}
             elif method == "Target.disposeBrowserContext":
                 self.disposed.append(params["browserContextId"])
+                emit_root("Target.detachedFromTarget", sessionId=f"session-{context}")
+                emit_root("Target.targetDestroyed", targetId=f"target-{context}")
             elif method == "Target.createTarget":
                 assert params == {"url": "about:blank", "browserContextId": str(context)}
                 result = {"targetId": f"target-{context}"}
             elif method == "Target.attachToTarget":
-                result = {"sessionId": params["targetId"]}
+                session = f"session-{context}"
+                emit_root("Target.attachedToTarget", sessionId=session,
+                          targetInfo={"targetId": params["targetId"], "browserContextId": str(context),
+                                      "type": "page", "url": "about:blank"},
+                          waitingForDebugger=False)
+                result = {"sessionId": session}
             elif method == "Target.setAutoAttach" and self.subordinate_target:
                 emit("Target.attachedToTarget", sessionId="subordinate", waitingForDebugger=True,
                      targetInfo={"targetId": "subordinate-target", "type": "page", "url": "about:blank"})
@@ -81,6 +91,14 @@ class Peer:
                 result = {"targetInfo": {"targetId": params["targetId"],
                                          "browserContextId": "unexpected" if self.wrong_context else str(context),
                                          "type": "page", "url": "about:blank"}}
+            elif method == "Page.enable":
+                emit("Page.frameNavigated", frame={"id": "root", "url": "about:blank"})
+                if self.unexpected_event:
+                    method, params, session = self.unexpected_event
+                    event = {"method": method, "params": params}
+                    if session:
+                        event["sessionId"] = session
+                    conn.send(json.dumps(event))
             elif method == "Page.getFrameTree":
                 result = {"frameTree": {"frame": {"id": "root", "url": "about:blank"}}}
             elif method == "Network.emulateNetworkConditions":
@@ -93,6 +111,9 @@ class Peer:
                 else:
                     assert not offline[command["sessionId"]]
                 if not (self.unpaused and url == PROBE):
+                    emit("Page.frameStartedNavigating", frameId="root", loaderId="loader",
+                         navigationType="differentDocument", url=url)
+                    emit("Page.frameStartedLoading", frameId="root")
                     if url == PROBE and self.extra_request == "before":
                         extra_pause()
                     pause()
@@ -118,6 +139,7 @@ class Peer:
                 html = self.html_by_url.get(url, self.html or html)
                 result = {"body": base64.b64encode(html.encode()).decode(), "base64Encoded": True}
             elif method == "Fetch.failRequest":
+                emit("Page.frameStoppedLoading", frameId="root")
                 conn.send(json.dumps({"id": navigate, "sessionId": command["sessionId"],
                                       "result": {"frameId": "root", "errorText": "net::ERR_BLOCKED_BY_CLIENT"}}))
             reply = {"id": command["id"], "result": result}
@@ -131,14 +153,17 @@ def run_peer(tmp_path, monkeypatch):
     pytest.importorskip("websockets", minversion="15.0.1")
     from websockets.sync.server import serve
 
-    def run(peer, args=None, *, model=None):
+    def run(peer, args=None, *, model=None, endpoint=None):
         with serve(peer, "127.0.0.1", 0) as listener:
             thread = Thread(target=listener.serve_forever)
             thread.start()
             try:
                 monkeypatch.setenv("OBSCURA_CDP_ENDPOINT",
                                    f"ws://127.0.0.1:{listener.socket.getsockname()[1]}/synthetic")
-                worker = worker_for({"backend": "local"}, {"web_search": {"enabled": True}}, tmp_path,
+                search_config = {"enabled": True}
+                if endpoint is not None:
+                    search_config["endpoint"] = endpoint
+                worker = worker_for({"backend": "local"}, {"web_search": search_config}, tmp_path,
                                     context_tokens=65536)
                 if model is not None:
                     worker.client = model
@@ -204,7 +229,7 @@ def test_result_output_overflow_fails_closed(run_peer):
     "ws://203.0.113.9/devtools/browser",
     "ws://cdp.public.invalid/devtools/browser",
 ])
-def test_plaintext_websocket_endpoint_must_be_private(monkeypatch, endpoint):
+def test_localworker_rejects_non_private_plaintext_endpoint_before_connect(run_peer, monkeypatch, endpoint):
     pytest.importorskip("websockets", minversion="15.0.1")
     from websockets.asyncio.client import connect as WebSocketConnect
 
@@ -216,19 +241,23 @@ def test_plaintext_websocket_endpoint_must_be_private(monkeypatch, endpoint):
             raise RuntimeError("unexpected connection attempt")
 
     monkeypatch.setattr("websockets.asyncio.client.connect", NoConnection)
-    with pytest.raises(obscura_search.ProtocolError):
-        import asyncio
-        asyncio.run(obscura_search.search(endpoint, "fixture", 1))
+    result = run_peer(Peer(), endpoint=endpoint)
+
+    assert result == {"error": "web_search_failed"}
     assert not attempted
 
 
-@pytest.mark.parametrize("endpoint", [
-    "wss://cdp.example.test/devtools/browser",
-    "ws://10.20.30.40:9222/devtools/browser",
-    "ws://[fd12::5]:9222/devtools/browser",
+@pytest.mark.parametrize("event", [
+    ("Page.frameDetached", {"frameId": "root", "reason": "remove"}, "session-1"),
+    ("Target.targetDestroyed", {"targetId": "target-1"}, None),
 ])
-def test_websocket_endpoint_accepts_tls_or_private_ip(endpoint):
-    assert obscura_search.validate_endpoint(endpoint).path == "/devtools/browser"
+def test_unexpected_frame_or_target_event_aborts_search(run_peer, event):
+    peer = Peer(unexpected_event=event)
+
+    assert run_peer(peer) == {"error": "web_search_failed"}
+    assert peer.continuations == []
+    assert peer.transport == []
+    assert peer.disposed == ["1"]
 
 
 def test_localworker_model_turn_uses_search_tool_and_returns_fixture_results(run_peer, tmp_path):

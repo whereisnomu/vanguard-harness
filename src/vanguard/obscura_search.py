@@ -177,7 +177,15 @@ class CDP:
         self.replies = {}
         self.pauses = deque()
         self.sessions = {}
+        self.targets = {}
+        self.frames = {}
+        self.navigation_urls = {}
         self.closing = set()
+        self.closing_targets = set()
+        self.expected_attachment = None
+        self.initializing_pages = set()
+        self.initial_frames = {}
+        self.initial_blank_seen = set()
 
     async def send(self, method, params, session=None):
         self.commands += 1
@@ -198,6 +206,8 @@ class CDP:
         if not isinstance(raw, str):
             raise ProtocolError
         message = json.loads(raw)
+        if not isinstance(message, dict):
+            raise ProtocolError
         if "id" in message:
             key = message["id"]
             if (type(key) is not int or key not in self.pending or key in self.replies
@@ -205,17 +215,92 @@ class CDP:
                     or not isinstance(message.get("result"), dict)):
                 raise ProtocolError
             self.replies[key] = message["result"]
-        elif message["method"] == "Fetch.requestPaused":
-            self.pauses.append((message["sessionId"], message["params"]))
-        elif (message["method"] == "Target.detachedFromTarget"
-              and message["params"]["sessionId"] in self.closing):
-            return
-        elif message["method"] in {
-            "Fetch.authRequired", "Inspector.detached", "Inspector.targetCrashed",
-            "Target.detachedFromTarget", "Target.targetCrashed", "Target.attachedToTarget",
-            "Page.frameAttached", "Page.windowOpen", "Browser.downloadWillBegin",
-        }:
+        else:
+            method, params = message.get("method"), message.get("params")
+            if not isinstance(method, str) or not isinstance(params, dict):
+                raise ProtocolError
+            session = message.get("sessionId")
+            if method == "Fetch.requestPaused":
+                if session not in self.sessions.values():
+                    raise ProtocolError
+                self.pauses.append((session, params))
+            elif method == "Target.attachedToTarget":
+                self.attached(params, session)
+            elif method == "Target.detachedFromTarget":
+                if params.get("sessionId") not in self.closing:
+                    raise ProtocolError
+            elif method == "Target.targetDestroyed":
+                if params.get("targetId") not in self.closing_targets:
+                    raise ProtocolError
+            elif method.startswith("Target."):
+                raise ProtocolError
+            elif method == "Page.frameNavigated":
+                self.frame_navigated(session, params)
+            elif method in {"Page.frameStartedNavigating", "Page.frameStartedLoading", "Page.frameStoppedLoading"}:
+                self.frame_loading(method, session, params)
+            elif method.startswith(("Page.", "Fetch.", "Inspector.")) or method == "Browser.downloadWillBegin":
+                raise ProtocolError
+
+    def attached(self, params, session):
+        expected = self.expected_attachment
+        info = params.get("targetInfo")
+        attached_session = params.get("sessionId")
+        if (expected is None or session is not None or not isinstance(info, dict)
+                or not isinstance(attached_session, str) or not attached_session
+                or expected["event_session"] is not None
+                or info.get("targetId") != expected["target"] or info.get("browserContextId") != expected["context"]
+                or info.get("type") != "page" or info.get("url") != "about:blank"
+                or params.get("waitingForDebugger") is not False):
             raise ProtocolError
+        expected["event_session"] = attached_session
+
+    def frame_navigated(self, session, params):
+        frame = params.get("frame")
+        if not isinstance(frame, dict) or frame.get("url") != "about:blank" or frame.get("parentId"):
+            raise ProtocolError
+        if session in self.initializing_pages:
+            if session in self.initial_frames or not isinstance(frame.get("id"), str) or not frame["id"]:
+                raise ProtocolError
+            self.initial_frames[session] = frame
+            return
+        if (self.frames.get(session) != frame.get("id") or session in self.initial_blank_seen):
+            raise ProtocolError
+        self.initial_blank_seen.add(session)
+
+    def frame_loading(self, method, session, params):
+        frame = self.frames.get(session)
+        if frame is None or params.get("frameId") != frame or session not in self.navigation_urls:
+            raise ProtocolError
+        if method == "Page.frameStartedNavigating":
+            if (params.get("url") != self.navigation_urls[session]
+                    or params.get("navigationType") not in {"differentDocument", "reload", "reloadBypassingCache"}):
+                raise ProtocolError
+
+    async def attach_target(self, target, context):
+        if self.expected_attachment is not None:
+            raise ProtocolError
+        expected = {"target": target, "context": context, "session": None, "event_session": None}
+        self.expected_attachment = expected
+        try:
+            result = await self.call("Target.attachToTarget", {"targetId": target, "flatten": True})
+            session = result.get("sessionId")
+            if not isinstance(session, str) or not session or session in self.sessions.values():
+                raise ProtocolError
+            expected["session"] = session
+            while expected["event_session"] is None:
+                await self.receive()
+            if expected["event_session"] != session:
+                raise ProtocolError
+            return session
+        finally:
+            if self.expected_attachment is expected:
+                self.expected_attachment = None
+
+    async def navigate(self, session, frame, url):
+        if self.frames.get(session) != frame:
+            raise ProtocolError
+        self.navigation_urls[session] = url
+        return await self.send("Page.navigate", {"url": url, "frameId": frame}, session)
 
     async def result(self, command):
         while command not in self.replies:
@@ -247,6 +332,8 @@ class CDP:
             # A stalled peer must not extend cancellation indefinitely during cleanup.
             if context in self.sessions:
                 self.closing.add(self.sessions.pop(context))
+            if context in self.targets:
+                self.closing_targets.add(self.targets.pop(context))
             async with asyncio.timeout(CLEANUP_SECONDS):
                 await self.call("Target.disposeBrowserContext", {"browserContextId": context})
 
@@ -254,13 +341,14 @@ class CDP:
 async def setup(cdp, context):
     await cdp.call("Browser.setDownloadBehavior", {"behavior": "deny", "browserContextId": context})
     target = (await cdp.call("Target.createTarget", {"url": "about:blank", "browserContextId": context}))["targetId"]
+    if not isinstance(target, str) or not target:
+        raise ProtocolError
+    cdp.targets[context] = target
     info = (await cdp.call("Target.getTargetInfo", {"targetId": target}))["targetInfo"]
     if (info["targetId"] != target or info.get("browserContextId") != context
             or info["type"] != "page" or info["url"] != "about:blank"):
         raise ProtocolError
-    session = (await cdp.call("Target.attachToTarget", {"targetId": target, "flatten": True}))["sessionId"]
-    if not isinstance(session, str) or not session or session in cdp.sessions.values():
-        raise ProtocolError
+    session = await cdp.attach_target(target, context)
     cdp.sessions[context] = session
     for method, params in (
         ("Target.setAutoAttach", {"autoAttach": True, "waitForDebuggerOnStart": True, "flatten": True}),
@@ -271,11 +359,21 @@ async def setup(cdp, context):
         ("Network.setBypassServiceWorker", {"bypass": True}),
         ("Network.setCacheDisabled", {"cacheDisabled": True}),
     ):
+        if method == "Page.enable":
+            cdp.initializing_pages.add(session)
         await cdp.call(method, params, session)
     tree = (await cdp.call("Page.getFrameTree", session=session))["frameTree"]
     if tree.get("childFrames") or tree["frame"]["url"] != "about:blank":
         raise ProtocolError
     frame = tree["frame"]["id"]
+    if (not isinstance(frame, str) or not frame
+            or session in cdp.initial_frames and cdp.initial_frames[session].get("id") != frame):
+        raise ProtocolError
+    cdp.frames[session] = frame
+    cdp.initializing_pages.discard(session)
+    if session in cdp.initial_frames:
+        cdp.initial_blank_seen.add(session)
+        del cdp.initial_frames[session]
     await cdp.call("Fetch.enable", {
         "patterns": [{"urlPattern": "*", "requestStage": "Request"}], "handleAuthRequests": True,
     }, session)
@@ -283,7 +381,7 @@ async def setup(cdp, context):
         raise ProtocolError
     conditions = {"latency": 0, "downloadThroughput": -1, "uploadThroughput": -1}
     await cdp.call("Network.emulateNetworkConditions", {**conditions, "offline": True}, session)
-    navigation = await cdp.send("Page.navigate", {"url": INTERCEPTION_PROBE_URL, "frameId": frame}, session)
+    navigation = await cdp.navigate(session, frame, INTERCEPTION_PROBE_URL)
     request_id = await request_pause(cdp, navigation, session, frame, INTERCEPTION_PROBE_URL)
     await reject_document(cdp, navigation, session, frame, request_id)
     await cdp.call("Network.emulateNetworkConditions", {**conditions, "offline": False}, session)
@@ -321,7 +419,7 @@ async def snapshot(cdp, session, frame, engine, query):
         if url in visited or cdp.pauses:
             raise ProtocolError
         visited.add(url)
-        navigation = await cdp.send("Page.navigate", {"url": url, "frameId": frame}, session)
+        navigation = await cdp.navigate(session, frame, url)
         request_id = await request_pause(cdp, navigation, session, frame, url)
         await cdp.call("Fetch.continueRequest", {"requestId": request_id, "interceptResponse": True}, session)
         response = await cdp.pause(navigation, session)
