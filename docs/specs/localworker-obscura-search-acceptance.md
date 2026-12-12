@@ -1,8 +1,12 @@
 # LocalWorker Obscura search acceptance
 
-**Disposition: blocked.** The protocol and permission fixtures passed. The full
-code-search check failed during hardlink fixture setup, and the synthetic peer
-does not exercise subordinate-target or browser-originated request denial.
+**Current disposition: offline feature checks pass; live enablement remains
+blocked.** The independent review below assessed implementation commit
+`686304d02c9f1cb84f320247bd2bf2a88e71ae0d` and found missing synthetic cases for
+subordinate targets and browser-originated requests. Controller follow-up added
+those cases and model-turn/run-envelope coverage in
+`fb8e6e5053e62428300f88753972d5d482e92c4e`; see the supplemental checks below.
+The existing full code-search module still has a Windows hardlink setup failure.
 Keep live search disabled. This record supplies no authorization for live contact,
 installation, enablement, push or publication.
 
@@ -53,15 +57,16 @@ evidence. [Pinned research synthesis](../../research/obscura-web-search/synthesi
   DuckDuckGo redirect shows a fresh navigation and continuation. Result URLs
   never appear in the ledger. Separate LocalWorker fixtures exercise all eight
   gate combinations and malformed or exhausted calls before adapter entry.
-- **Coverage blocker.** The unexpected-URL case substitutes the main document
-  pause. The peer does not emit a subordinate-frame or new-target event, or a
-  browser-originated subresource pause. The test evidence therefore establishes
-  zero downstream continuations for the tested document and setup cases.
-  Additional synthetic coverage is needed to demonstrate this for those
-  browser-originated cases. The CLI constructor and production adapter are
-  exercised together at direct dispatch, while schema exposure is tested via
-  the worker loop. The headless CLI regression tests do not drive a full
-  search-enabled model turn through the run envelope and into the peer.
+- **Resolved fixture coverage gaps from `686304d0`.** The supplemental peer
+  injects a browser-originated image request both before and after the probe
+  document pause and emits `Target.attachedToTarget` while auto-attach is being
+  configured. Each case asserts there are zero `Fetch.continueRequest` commands,
+  zero engine requests and context disposal. Another fixture drives a synthetic
+  model turn through the LocalWorker schema and `worker_for` into the production
+  adapter. A separate run-envelope matrix checks all eight combinations of the
+  operator boolean, researcher role and task boolean. These checks cover the
+  client and policy paths; they still do not prove the deployed service's CDP
+  behavior or egress policy.
 
 ## Independent commands
 
@@ -95,6 +100,37 @@ and the exact check arguments were rerun as follows.
 | `git diff --check` | 0.381 | 0 | No whitespace errors reported |
 | `git merge-base --is-ancestor c156445 HEAD` | 0.230 | 0 | Confirmed |
 | `git merge-base --is-ancestor a4bf80c95c7e63fa7426e9a6c1399c1ee3c8b499 HEAD` | 0.237 | 0 | Confirmed |
+
+## Post-review controller verification
+
+The supplemental test commit is `fb8e6e5053e62428300f88753972d5d482e92c4e`.
+Checks used the portable CPython 3.12.10 already present in the project toolchain,
+the existing project test packages and a cached websockets 15.0.1 package on
+`PYTHONPATH`. No package was installed and no real CDP endpoint or search engine
+was contacted.
+
+| Exact argv | Seconds | Exit | Observed result |
+| --- | ---: | ---: | --- |
+| `{python} -m pytest -q tests/test_obscura_search.py` | 0.59 | 0 | 17 passed |
+| `{python} -m pytest -q tests/test_localworker_web_search.py` | 0.71 | 0 | 33 passed |
+| `{python} -m pytest -q tests/test_agents.py` | 2.22 | 0 | 15 passed |
+| `{python} -m pytest -q tests/test_contracts.py` | 0.04 | 0 | 16 passed |
+| `{python} -m pytest -q tests/test_cli_headless.py` | 0.49 | 0 | 3 passed |
+| `{python} -m pytest -q tests/test_runner.py` | 128.81 | 0 | 22 passed |
+| `{python} -m pytest -q tests/test_control_plane_policy_evidence.py` | 46.29 | 0 | 10 passed |
+| `{python} -m pytest -q tests/test_control_plane_envelope.py` | 48.22 | 1 | 14 passed; one existing test could not find `.tools/codex/.../codex.exe` |
+| `{python} -m pytest -q tests/test_localworker_code_search.py -k 'not test_hardlinked_file_is_not_read'` | 1.17 | 0 | 53 passed, 1 deselected |
+| `{python} -m ruff check src tests tools` | 0.36 | 0 | All checks passed |
+| `uv lock --check --offline` | 0.44 | 0 | Resolved 43 packages |
+| `git diff --cached --check` | 0.31 | 0 | No whitespace errors reported |
+
+The `{python}` commands above used the portable interpreter declared in the
+independent command table. The unfiltered code-search module remains blocked by
+`test_hardlinked_file_is_not_read`: this Windows environment denies `os.link`
+with error 5 before its behavior assertion. The run-envelope module's one
+failure is likewise environment setup: the bundled Codex executable is absent.
+The new eight-case envelope permission matrix passed in the LocalWorker web
+search suite.
 
 `test_hardlinked_file_is_not_read` failed at `os.link` with Windows error 5,
 before reaching the behavior assertion. An independent `os.link` probe on an
