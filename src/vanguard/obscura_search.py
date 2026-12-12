@@ -223,6 +223,8 @@ class CDP:
                 raise ProtocolError
             self.replies[key] = message["result"]
         else:
+            if message.keys() - {"method", "params", "sessionId"}:
+                raise ProtocolError
             method, params = message.get("method"), message.get("params")
             if not isinstance(method, str) or not isinstance(params, dict):
                 raise ProtocolError

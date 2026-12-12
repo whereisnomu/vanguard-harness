@@ -178,6 +178,9 @@ command reply with event fields; the adapter rejects it before attaching a page
 target or starting search traffic. The peer confirms that the created browser
 context requested `disposeOnDetach`; it does not simulate the service's
 disconnect cleanup behavior.
+A valid `Target.attachedToTarget` event with an additional top-level field was
+then rejected too. This test returned search results against `c9fb9b8` before
+the event-envelope allowlist was added.
 
 The endpoint rejection checks now exercise LocalWorker's `web_search` dispatch
 contract and assert that neither a public-IP nor hostname plaintext endpoint
@@ -186,12 +189,13 @@ attempts a connection. Direct tests of the internal `search()` and
 
 The two unrecognized Network/Browser event cases failed against pre-fix commit
 `b51f1cd`, and the mixed reply/event case failed against `46f165b`, reproducing
-both fallthroughs. After the protocol envelope checks, the focused verification
-on the updated contract and integration suite passed:
+both fallthroughs. The added event-envelope case returned results against
+`c9fb9b8`, before the allowlist. After the protocol envelope checks, focused
+verification on the updated contract and integration suite passed:
 
 ```text
 python -m pytest -q tests/test_obscura_search.py tests/test_localworker_web_search.py tests/test_agents.py tests/test_contracts.py tests/test_reframe.py tests/test_cli_headless.py
-125 passed
+126 passed
 ```
 
 The peer remains synthetic; these results do not establish the behavior of the

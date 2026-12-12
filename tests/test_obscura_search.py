@@ -19,7 +19,8 @@ class Peer:
     def __init__(self, unsupported=None, redirect=None, redirect_from=GOOGLE, detach=False, unpaused=False,
                  html=None, paused_url=None, wrong_context=False, extra_request=None,
                  subordinate_target=False,
-                 html_by_url=None, unexpected_event=None, mixed_reply_event=False):
+                 html_by_url=None, unexpected_event=None, mixed_reply_event=False,
+                 extra_event_field=False):
         self.unsupported = unsupported
         self.redirect = redirect
         self.redirect_from = redirect_from
@@ -34,6 +35,7 @@ class Peer:
         self.unexpected_event = unexpected_event
         self.unexpected_event_sent = False
         self.mixed_reply_event = mixed_reply_event
+        self.extra_event_field = extra_event_field
         self.contexts = []
         self.disposed = []
         self.transport = []
@@ -49,7 +51,11 @@ class Peer:
             conn.send(json.dumps({"method": method, "sessionId": command["sessionId"], "params": params}))
 
         def emit_root(method, **params):
-            conn.send(json.dumps({"method": method, "params": params}))
+            event = {"method": method, "params": params}
+            if self.extra_event_field and method == "Target.attachedToTarget":
+                event["futureField"] = "unexpected"
+                self.extra_event_field = False
+            conn.send(json.dumps(event))
 
         def extra_pause():
             emit("Fetch.requestPaused", requestId="background", frameId="root", resourceType="Image",
@@ -298,6 +304,14 @@ def test_command_reply_cannot_smuggle_an_event(run_peer):
     assert peer.transport == []
     assert peer.contexts == [{"disposeOnDetach": True}]
     assert peer.disposed == []
+
+
+def test_event_cannot_include_unrecognized_envelope_fields(run_peer):
+    peer = Peer(extra_event_field=True)
+
+    assert run_peer(peer) == {"error": "web_search_failed"}
+    assert peer.continuations == []
+    assert peer.transport == []
 
 
 def test_localworker_model_turn_uses_search_tool_and_returns_fixture_results(run_peer, tmp_path):

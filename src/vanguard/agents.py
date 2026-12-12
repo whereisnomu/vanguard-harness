@@ -19,7 +19,7 @@ from .dispatch_evidence import DispatchStopped
 from .evaluation import revision
 from .process import python_executable, run
 from .storage import save_json, write_bytes
-from .sessions import REDACTED_REFRAME_ARGUMENTS, Session, digest
+from .sessions import REDACTED_TOOL_ARGUMENTS, Session, digest
 
 
 HERMES_MIN_CONTEXT_LENGTH = 64_000
@@ -717,7 +717,7 @@ class LocalWorker:
             session.record_check(before, session.check_revision() if result["code"] else None, result)
             return {**result, "reframe_required": True} if session.reframe_required else result
         if name == REFRAME_TOOL:
-            if args == json.loads(REDACTED_REFRAME_ARGUMENTS):
+            if args == json.loads(REDACTED_TOOL_ARGUMENTS):
                 check_loop = session.data.get("check_loop", {}) if session else {}
                 if (session is not None and not session.reframe_required
                         and check_loop.get("accepted_sha256")):

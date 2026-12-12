@@ -7,7 +7,7 @@ from .contracts import safe_relative
 from .storage import save_json, write_bytes
 
 
-REDACTED_REFRAME_ARGUMENTS = '{"_vanguard_redacted":true}'
+REDACTED_TOOL_ARGUMENTS = '{"_vanguard_redacted":true}'
 
 
 def redact_tool_calls(value, names):
@@ -16,7 +16,7 @@ def redact_tool_calls(value, names):
         function = value.get("function")
         if (isinstance(function, dict)
                 and any(function.get("name") == name for name in names)):
-            clean["function"]["arguments"] = REDACTED_REFRAME_ARGUMENTS
+            clean["function"]["arguments"] = REDACTED_TOOL_ARGUMENTS
         return clean
     if isinstance(value, list):
         return [redact_tool_calls(item, names) for item in value]
