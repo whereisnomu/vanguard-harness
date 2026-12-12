@@ -261,6 +261,26 @@ def parser():
     connect_sub = connect.add_subparsers(dest="client", required=True)
     connect_sub.add_parser("codex", help="Connect Codex CLI/Desktop and install the Vanguard skill")
     connect_sub.add_parser("opencode", help="Connect OpenCode and install the Vanguard skill")
+    connect_sub.add_parser("pi", help="Configure Pi and the shared Vanguard skill")
+    connect_check = connect_sub.add_parser("check", help="Check client registration and local MCP handshake")
+    connect_check.add_argument("check_client", choices=("codex", "opencode", "pi"))
+    sessions = sub.add_parser("sessions", help="Browse local agent history and prepare a reviewed handoff")
+    sessions_sub = sessions.add_subparsers(dest="sessions_command", required=True)
+    session_list = sessions_sub.add_parser("list", help="List session metadata for one client")
+    session_list.add_argument("--client", choices=("harness", "codex", "opencode", "pi"), required=True)
+    session_list.add_argument("--repo", default=".")
+    session_list.add_argument("--limit", type=int, default=20)
+    session_list.add_argument("--all-projects", action="store_true",
+                              help="List metadata from other projects; contents still require an exact ID")
+    session_show = sessions_sub.add_parser("show", help="Show a bounded excerpt from one exact session ID")
+    session_show.add_argument("--client", choices=("harness", "codex", "opencode", "pi"), required=True)
+    session_show.add_argument("--id", required=True)
+    session_show.add_argument("--repo", default=".")
+    session_handoff = sessions_sub.add_parser("handoff", help="Preview a local handoff from one selected session")
+    session_handoff.add_argument("--client", choices=("harness", "codex", "opencode", "pi"), required=True)
+    session_handoff.add_argument("--id", required=True)
+    session_handoff.add_argument("--repo", default=".")
+    session_handoff.add_argument("--task", required=True, help="The current task this historical context may inform")
     worker = sub.add_parser("worker-run", help=argparse.SUPPRESS)
     worker.add_argument("job_dir")
     v = sub.add_parser("validate", help="Validate a task plan without executing commands")
@@ -375,8 +395,21 @@ def main(argv=None):
             from .launcher import menu
             return menu(cfg, root, config_file=args.config)
         elif command == "connect":
-            from .client_setup import connect_codex, connect_opencode
-            result = (connect_codex(root) if args.client == "codex" else connect_opencode(root))
+            from .client_setup import check_connection, connect_codex, connect_opencode, connect_pi
+            if args.client == "check":
+                result = check_connection(args.check_client, root)
+            else:
+                result = {"codex": connect_codex, "opencode": connect_opencode, "pi": connect_pi}[args.client](root)
+        elif command == "sessions":
+            from .client_sessions import handoff_preview, list_sessions, show_session
+            repo = Path(args.repo).expanduser().resolve()
+            if args.sessions_command == "list":
+                result = list_sessions(args.client, repo, all_projects=args.all_projects,
+                                       limit=args.limit, harness_root=root)
+            elif args.sessions_command == "show":
+                result = show_session(args.client, args.id, repo, harness_root=root)
+            else:
+                result = handoff_preview(args.client, args.id, repo, args.task, harness_root=root)
         elif command == "worker-run":
             from .launcher import execute_prepared_plan
             job_dir = Path(args.job_dir).expanduser().resolve()

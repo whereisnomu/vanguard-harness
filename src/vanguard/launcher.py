@@ -292,7 +292,8 @@ def menu(cfg, root, config_file=None):
               "3. Проверить / загрузить LM Studio\n4. Проверочный пример с реальным локальным агентом\n"
               "5. Проверить вход Codex / ChatGPT\n6. Создать исследовательское пространство\n"
               "7. Инициализировать общую базу знаний\n"
-              "8. Посмотреть самообучение Harness и проверить предложения\n0. Выход")
+              "8. Посмотреть самообучение Harness и проверить предложения\n"
+              "9. Найти и просмотреть прошлую сессию\n0. Выход")
         try:
             option = input("Выбор [1]: ").strip() or "1"
             if option == "0":
@@ -353,6 +354,24 @@ def menu(cfg, root, config_file=None):
                                                         "--decision", "approve" if decision == "a" else "reject"])
                                 print("Review завершён с кодом", review_code)
                 continue
+            if option == "9":
+                repo_text = input("Путь к Git-проекту: ").strip().strip('"')
+                client = input("Источник [harness/codex/opencode/pi, Enter — harness]: ").strip().lower() or "harness"
+                code = cli_main(["--config", str(config_file), "sessions", "list", "--client", client,
+                                 "--repo", repo_text or "."])
+                if code != 0:
+                    continue
+                session_id = input("Точный ID сессии для просмотра (Enter — закончить): ").strip()
+                if not session_id:
+                    continue
+                code = cli_main(["--config", str(config_file), "sessions", "show", "--client", client,
+                                 "--id", session_id, "--repo", repo_text or "."])
+                if code == 0:
+                    target_task = input("Задача для локального handoff preview (Enter — пропустить): ").strip()
+                    if target_task:
+                        cli_main(["--config", str(config_file), "sessions", "handoff", "--client", client,
+                                  "--id", session_id, "--repo", repo_text or ".", "--task", target_task])
+                continue
             if option == "2":
                 saved = resumable_runs(root)
                 if not saved:
@@ -379,7 +398,7 @@ def menu(cfg, root, config_file=None):
                 print("Продолжение завершилось с кодом", code)
                 continue
             if option != "1":
-                print("Выберите пункт 0–8.")
+                print("Выберите пункт 0–9.")
                 continue
             raw_path = input("Папка проекта (существующий Git-проект или новая пустая папка): ").strip().strip('"')
             if not raw_path:

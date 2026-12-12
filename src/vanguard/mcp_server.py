@@ -77,6 +77,21 @@ class VanguardMCPService:
                 break
         return {"repo": str(repo), "tasks": rows}
 
+    def sessions_list(self, repo_path, client, all_projects=False, limit=20):
+        from .client_sessions import list_sessions
+        repo = _git_root(repo_path)
+        return list_sessions(client, repo, all_projects=all_projects, limit=limit, harness_root=self.root)
+
+    def sessions_show(self, repo_path, client, session_id):
+        from .client_sessions import show_session
+        repo = _git_root(repo_path)
+        return show_session(client, session_id, repo, harness_root=self.root)
+
+    def sessions_handoff(self, repo_path, client, session_id, target_task):
+        from .client_sessions import handoff_preview
+        repo = _git_root(repo_path)
+        return handoff_preview(client, session_id, repo, target_task, harness_root=self.root)
+
     def prepare_task(self, repo_path, request, profile=None):
         repo = _git_root(repo_path)
         if not isinstance(request, str) or not request.strip() or len(request) > 12_000:
@@ -287,6 +302,24 @@ def create_server(service=None):
         """Read active path leases and owners for one Git project."""
         return await _async_json_result(service.coordination_status, repo_path)
 
+    @server.tool(annotations=READ_ONLY)
+    async def vanguard_sessions_list(repo_path: str, client: str, all_projects: bool = False,
+                                    limit: int = 20) -> str:
+        """List local session metadata; all_projects broadens metadata only."""
+        return await _async_history_json_result(service.sessions_list, repo_path, client, all_projects, limit)
+
+    @server.tool(annotations=READ_ONLY)
+    async def vanguard_sessions_show(repo_path: str, client: str, session_id: str) -> str:
+        """Show a bounded, redacted excerpt from one explicitly selected prior session."""
+        return await _async_history_json_result(service.sessions_show, repo_path, client, session_id)
+
+    @server.tool(annotations=READ_ONLY)
+    async def vanguard_sessions_handoff(repo_path: str, client: str, session_id: str,
+                                       target_task: str) -> str:
+        """Preview a local handoff for an exact prior session; no prompt or source is changed."""
+        return await _async_history_json_result(service.sessions_handoff, repo_path, client,
+                                                session_id, target_task)
+
     @server.tool(annotations=WRITES)
     async def vanguard_prepare_task(repo_path: str, request: str, profile: str | None = None) -> str:
         """Inspect a Git project and persist a validated spec, task DAG, risk review and lifecycle."""
@@ -342,6 +375,16 @@ def _json_result(function, *args):
 async def _async_json_result(function, *args):
     """Run filesystem, Git, CLI and planning work off the MCP event loop."""
     return await asyncio.to_thread(_json_result, function, *args)
+
+
+async def _async_history_json_result(function, *args):
+    """Run history access off-loop and fail explicitly if a response exceeds the MCP cap."""
+    encoded = await asyncio.to_thread(_json_result, function, *args)
+    if len(encoded.encode("utf-8")) <= 32_000:
+        return encoded
+    return json.dumps({"status": "truncated", "read_only": True,
+                       "message": "History preview exceeds the MCP output cap; use the local CLI to inspect it."},
+                      ensure_ascii=False)
 
 
 def _git_root(repo_path):
