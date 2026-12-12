@@ -68,6 +68,13 @@ def planner_for(selected, cfg, root, cwd):
                        selected.get("windows_sandbox"), selected.get("reasoning_effort"))
 
 
+def web_search_settings(cfg):
+    settings = cfg.get("web_search", {})
+    if not isinstance(settings, dict) or type(settings.get("enabled", False)) is not bool:
+        raise ValueError("[web_search].enabled must be a boolean")
+    return settings
+
+
 def worker_for(selected, cfg, root, max_turns=None, max_sessions=None, context_tokens=None):
     backend = selected["backend"]
     if backend == "hermes":
@@ -84,10 +91,17 @@ def worker_for(selected, cfg, root, max_turns=None, max_sessions=None, context_t
                            selected.get("worker_timeout", 900), selected.get("windows_sandbox"),
                            selected.get("reasoning_effort"))
     continuation = cfg.get("continuation", {})
+    search = web_search_settings(cfg)
+    endpoint = search.get("endpoint")
+    if search.get("enabled") and "endpoint" not in search:
+        endpoint = os.environ.get("OBSCURA_CDP_ENDPOINT")
     return LocalWorker(client_for(selected, cfg),
                        max_turns=max_turns if max_turns is not None else cfg.get("max_turns", 24),
                        max_sessions=max_sessions if max_sessions is not None else continuation.get("max_sessions", 8),
-                       context_tokens=context_tokens if context_tokens is not None else continuation.get("context_tokens"))
+                       context_tokens=(context_tokens if context_tokens is not None
+                                       else continuation.get("context_tokens")),
+                       web_search_enabled=search.get("enabled", False),
+                       web_search_endpoint=endpoint)
 
 
 def usage_report(directory):
@@ -472,6 +486,7 @@ def main(argv=None):
                                   coordination_poll_seconds=cfg.get("coordination_poll_seconds", 2),
                                   coordination_lease_seconds=cfg.get("coordination_lease_seconds", 300),
                                   worker_routes=effective_routes, memory_settings=cfg.get("memory"),
+                                  web_search_enabled=web_search_settings(cfg).get("enabled", False),
                                   memory_path=(root / ".vanguard/memory.sqlite3"
                                                if cfg.get("memory", {}).get("backend") == "honcho" else None))
             result = runner.execute()

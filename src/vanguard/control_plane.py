@@ -509,10 +509,11 @@ def _envelope_identifier(value, field):
 class RunEnvelopes:
     """Task-scoped enforcement metadata layered on the P0 run envelope."""
 
-    def __init__(self, root, plan, routes, timeout):
+    def __init__(self, root, plan, routes, timeout, *, web_search_enabled=False):
         self.path = root / "envelope.json"
         self.plan, self.routes, self.timeout = plan, routes, timeout
         self.tasks = {}
+        self.web_search_enabled = web_search_enabled
 
     def build(self, state):
         run_id, base = state["run_id"], state["base"]
@@ -548,7 +549,8 @@ class RunEnvelopes:
                 "goal_sha256": goal_hash, "spec_sha256": spec_hash,
                 "risk_tier": (self.plan.get("risk_review") or {}).get("risk", "unassessed"),
                 "data_class": data_class, "allowed_paths": _envelope_paths(task["paths"]),
-                "allowed_tools": (sorted(schema["function"]["name"] for schema in tools_for(task))
+                "allowed_tools": (sorted(schema["function"]["name"] for schema in tools_for(
+                    task, web_search_enabled=self.web_search_enabled))
                                   if backend == "local" else []),
                 "backend": backend, "provider": _envelope_identifier(route.get("provider"), "provider"),
                 "model": _envelope_identifier(route.get("model"), "model"),

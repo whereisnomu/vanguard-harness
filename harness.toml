@@ -15,6 +15,11 @@ coordination_lease_seconds = 300
 # Set context_tokens to impose a smaller cap. Generation/tool reserves are separate.
 max_sessions = 8
 
+[web_search]
+# Trusted operator setting for a locally verified Obscura CDP deployment.
+enabled = false
+# endpoint = "ws://127.0.0.1:9222/devtools/browser/example"
+
 # Optional [roles] worker routes override the default when no profile is selected.
 
 [profiles.lmstudio]

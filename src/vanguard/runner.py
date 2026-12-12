@@ -72,7 +72,8 @@ class Orchestrator:
     def __init__(self, repo, plan, run_dir, worker, max_workers=1, timeout=120,
                  resume=False, retry_failed=False, skills_root=None, runtime=None, on_event=None,
                  coordination_wait_seconds=0, coordination_poll_seconds=2,
-                 coordination_lease_seconds=300, worker_routes=None, memory_settings=None, memory_path=None):
+                 coordination_lease_seconds=300, worker_routes=None, memory_settings=None, memory_path=None,
+                 web_search_enabled=False):
         self.repo = Path(repo).resolve()
         self.plan = validate(plan)
         self.root = Path(run_dir).resolve()
@@ -86,7 +87,8 @@ class Orchestrator:
         self.worker_routes = worker_routes or {}
         self.memory_settings = memory_settings
         self.memory_path = memory_path if memory_path is not None else self.root.parent.parent / "memory.sqlite3"
-        self.envelopes = RunEnvelopes(self.root, self.plan, self.worker_routes, timeout)
+        self.envelopes = RunEnvelopes(self.root, self.plan, self.worker_routes, timeout,
+                                      web_search_enabled=web_search_enabled)
         if coordination_wait_seconds is not None and (type(coordination_wait_seconds) is not int
                                                        or coordination_wait_seconds < 0):
             raise ValueError("coordination_wait_seconds must be a non-negative integer or null")

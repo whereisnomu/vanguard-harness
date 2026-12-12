@@ -90,6 +90,8 @@ def validate(plan):
         ids.add(tid)
         if t.get("role", "implementer") not in ("implementer", "reviewer", "researcher"):
             raise ContractError(f"{tid}: unknown worker role")
+        if type(t.get("web_search", False)) is not bool:
+            raise ContractError(f"{tid}: web_search must be a boolean")
         for key in ("title", "prompt"):
             if not isinstance(t.get(key), str) or not t[key].strip():
                 raise ContractError(f"{tid}: missing {key}")
