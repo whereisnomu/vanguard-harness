@@ -174,6 +174,14 @@ def test_cli_worker_searches_both_engines_and_disposes_context(run_peer):
     assert peer.commands.count("Page.navigate") == peer.commands.count("Fetch.failRequest") == 4
 
 
+def test_result_output_overflow_fails_closed(run_peer):
+    row = ('<div><a href="https://result.invalid/page"><h3>' + "😀" * 256 + '</h3></a>'
+           '<div class="VwiC3b">' + "🚀" * 512 + "</div></div>")
+    result = run_peer(Peer(html=row * 10), args={"query": "fixture", "num_results": 10})
+
+    assert result == {"error": "web_search_failed"}
+
+
 @pytest.mark.parametrize("endpoint", [
     "ws://203.0.113.9/devtools/browser",
     "ws://cdp.public.invalid/devtools/browser",

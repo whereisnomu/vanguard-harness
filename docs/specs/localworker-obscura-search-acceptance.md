@@ -153,7 +153,7 @@ The follow-up focused check run was:
 
 ```text
 python -m pytest -q tests/test_obscura_search.py tests/test_localworker_web_search.py tests/test_agents.py tests/test_contracts.py tests/test_reframe.py tests/test_cli_headless.py
-119 passed
+120 passed
 ```
 
 Static lint, offline lock resolution and whitespace checks were repeated before

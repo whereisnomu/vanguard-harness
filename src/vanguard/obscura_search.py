@@ -390,8 +390,7 @@ async def search(endpoint, query, count):
                     if rank < len(engine_rows):
                         results["results"].append(engine_rows[rank])
                         if len(json.dumps(results).encode("ascii")) > OUTPUT_BYTES:
-                            results["results"].pop()
-                            return results
+                            raise ProtocolError
                         if len(results["results"]) == count:
                             return results
             if not results["results"]:
