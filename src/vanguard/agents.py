@@ -600,7 +600,10 @@ class LocalWorker:
                 value, error = {"error": str(exc)}, True
             if policy and correlation is not None:
                 policy.finish(correlation, "error" if error else "returned")
-            safe_args = {} if name in {REFRAME_TOOL, "web_search"} or session.reframe_required or reframe_saved else args
+            safe_args = (
+                {} if name in {REFRAME_TOOL, "web_search"} or session.reframe_required or reframe_saved
+                else args
+            )
             session.finish_tool(call, value, error, safe_args)
             if name == REFRAME_TOOL and not error:
                 reframe_saved = True

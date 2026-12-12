@@ -161,7 +161,12 @@ class Results(HTMLParser):
                 self.snippet_target = None
                 url = reference(self.engine, link) if link and len(self.records) < self.limit else None
                 if url and text:
-                    self.records.append({"engine": self.engine, "title": text[:256], "url": url, "snippet": ""})
+                    self.records.append({
+                        "engine": self.engine,
+                        "title": text[:256],
+                        "url": url,
+                        "snippet": "",
+                    })
                     self.snippet_target = self.records[-1]
             elif field == "snippet" and self.snippet_target is not None and text:
                 self.snippet_target["snippet"] = text[:512]
@@ -238,9 +243,14 @@ class CDP:
                 raise ProtocolError
             elif method == "Page.frameNavigated":
                 self.frame_navigated(session, params)
-            elif method in {"Page.frameStartedNavigating", "Page.frameStartedLoading", "Page.frameStoppedLoading"}:
+            elif method in {
+                "Page.frameStartedNavigating",
+                "Page.frameStartedLoading",
+                "Page.frameStoppedLoading",
+            }:
                 self.frame_loading(method, session, params)
-            elif method.startswith(("Page.", "Fetch.", "Inspector.")) or method == "Browser.downloadWillBegin":
+            elif (method.startswith(("Page.", "Fetch.", "Inspector."))
+                  or method == "Browser.downloadWillBegin"):
                 raise ProtocolError
             else:
                 raise ProtocolError
@@ -252,7 +262,8 @@ class CDP:
         if (expected is None or session is not None or not isinstance(info, dict)
                 or not isinstance(attached_session, str) or not attached_session
                 or expected["event_session"] is not None
-                or info.get("targetId") != expected["target"] or info.get("browserContextId") != expected["context"]
+                or info.get("targetId") != expected["target"]
+                or info.get("browserContextId") != expected["context"]
                 or info.get("type") != "page" or info.get("url") != "about:blank"
                 or params.get("waitingForDebugger") is not False):
             raise ProtocolError
@@ -278,8 +289,9 @@ class CDP:
         if frame is None or params.get("frameId") != frame or session not in self.navigation_urls:
             raise ProtocolError
         if method == "Page.frameStartedNavigating":
+            navigation_types = {"differentDocument", "reload", "reloadBypassingCache"}
             if (params.get("url") != self.navigation_urls[session]
-                    or params.get("navigationType") not in {"differentDocument", "reload", "reloadBypassingCache"}):
+                    or params.get("navigationType") not in navigation_types):
                 raise ProtocolError
 
     async def attach_target(self, target, context):
@@ -329,7 +341,10 @@ class CDP:
 
     @asynccontextmanager
     async def context(self):
-        context = (await self.call("Target.createBrowserContext", {"disposeOnDetach": True}))["browserContextId"]
+        context_reply = await self.call(
+            "Target.createBrowserContext", {"disposeOnDetach": True}
+        )
+        context = context_reply["browserContextId"]
         if not isinstance(context, str) or not context or context in self.sessions:
             raise ProtocolError
         try:
@@ -346,7 +361,10 @@ class CDP:
 
 async def setup(cdp, context):
     await cdp.call("Browser.setDownloadBehavior", {"behavior": "deny", "browserContextId": context})
-    target = (await cdp.call("Target.createTarget", {"url": "about:blank", "browserContextId": context}))["targetId"]
+    target_reply = await cdp.call(
+        "Target.createTarget", {"url": "about:blank", "browserContextId": context}
+    )
+    target = target_reply["targetId"]
     if not isinstance(target, str) or not target:
         raise ProtocolError
     cdp.targets[context] = target
@@ -414,7 +432,8 @@ async def request_pause(cdp, navigation, session, frame, url):
 async def reject_document(cdp, navigation, session, frame, request_id):
     await cdp.call("Fetch.failRequest", {"requestId": request_id, "errorReason": "BlockedByClient"}, session)
     completed = await cdp.result(navigation)
-    if completed.get("errorText") != "net::ERR_BLOCKED_BY_CLIENT" or completed.get("frameId") != frame or cdp.pauses:
+    if (completed.get("errorText") != "net::ERR_BLOCKED_BY_CLIENT"
+            or completed.get("frameId") != frame or cdp.pauses):
         raise ProtocolError
 
 

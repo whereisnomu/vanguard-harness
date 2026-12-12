@@ -174,8 +174,10 @@ expected attachment, blank-frame, navigation and cleanup events, then injects
 unrecognized `Network.*` event, `Browser.downloadProgress`, and a malformed
 `Page.frameNavigated` event without a session or frame id to confirm each fails
 before any engine request is continued. A separate fixture combines a valid
-command reply with event fields; the adapter rejects it before opening a
-browser context.
+command reply with event fields; the adapter rejects it before attaching a page
+target or starting search traffic. The peer confirms that the created browser
+context requested `disposeOnDetach`; it does not simulate the service's
+disconnect cleanup behavior.
 
 The endpoint rejection checks now exercise LocalWorker's `web_search` dispatch
 contract and assert that neither a public-IP nor hostname plaintext endpoint

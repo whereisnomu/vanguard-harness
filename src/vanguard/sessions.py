@@ -122,7 +122,8 @@ class Session:
 
     def journal(self, value):
         with (self.root / "journal.jsonl").open("a", encoding="utf-8") as out:
-            out.write(json.dumps(redact_tool_calls(value, {"reframe", "web_search"}), ensure_ascii=False) + "\n")
+            entry = redact_tool_calls(value, {"reframe", "web_search"})
+            out.write(json.dumps(entry, ensure_ascii=False) + "\n")
 
     def start_tool(self, call, before=None, after=None):
         self.data["inflight"] = {"call": call, "before": before, "after": after}

@@ -98,7 +98,8 @@ def worker_for(selected, cfg, root, max_turns=None, max_sessions=None, context_t
     return LocalWorker(client_for(selected, cfg),
                        max_turns=max_turns if max_turns is not None else cfg.get("max_turns", 24),
                        max_sessions=max_sessions if max_sessions is not None else continuation.get("max_sessions", 8),
-                       context_tokens=context_tokens if context_tokens is not None else continuation.get("context_tokens"),
+                       context_tokens=(context_tokens if context_tokens is not None
+                                       else continuation.get("context_tokens")),
                        web_search_enabled=search.get("enabled", False),
                        web_search_endpoint=endpoint)
 

@@ -17,7 +17,8 @@ TASK = {"id": "test", "role": "researcher", "web_search": True}
 
 class Peer:
     def __init__(self, unsupported=None, redirect=None, redirect_from=GOOGLE, detach=False, unpaused=False,
-                 html=None, paused_url=None, wrong_context=False, extra_request=None, subordinate_target=False,
+                 html=None, paused_url=None, wrong_context=False, extra_request=None,
+                 subordinate_target=False,
                  html_by_url=None, unexpected_event=None, mixed_reply_event=False):
         self.unsupported = unsupported
         self.redirect = redirect
@@ -91,7 +92,9 @@ class Peer:
                      targetInfo={"targetId": "subordinate-target", "type": "page", "url": "about:blank"})
             elif method == "Target.getTargetInfo":
                 result = {"targetInfo": {"targetId": params["targetId"],
-                                         "browserContextId": "unexpected" if self.wrong_context else str(context),
+                                         "browserContextId": (
+                                             "unexpected" if self.wrong_context else str(context)
+                                         ),
                                          "type": "page", "url": "about:blank"}}
             elif method == "Page.enable":
                 emit("Page.frameNavigated", frame={"id": "root", "url": "about:blank"})
@@ -131,9 +134,15 @@ class Peer:
                 if self.detach:
                     emit("Inspector.detached", reason="PRIVATE-SERVICE-DATA")
                 elif self.redirect and url == self.redirect_from:
-                    pause(responseStatusCode=302, responseHeaders=[{"name": "Location", "value": self.redirect}])
+                    pause(
+                        responseStatusCode=302,
+                        responseHeaders=[{"name": "Location", "value": self.redirect}],
+                    )
                 else:
-                    pause(responseStatusCode=200, responseHeaders=[{"name": "Content-Type", "value": "text/html"}])
+                    pause(
+                        responseStatusCode=200,
+                        responseHeaders=[{"name": "Content-Type", "value": "text/html"}],
+                    )
             elif method == "Fetch.getResponseBody":
                 html = ('<div><a href="https://result.invalid/page"><h3>Google result</h3></a>'
                         '<div class="VwiC3b">Google snippet</div></div>' if url == GOOGLE else
@@ -143,8 +152,14 @@ class Peer:
                 result = {"body": base64.b64encode(html.encode()).decode(), "base64Encoded": True}
             elif method == "Fetch.failRequest":
                 emit("Page.frameStoppedLoading", frameId="root")
-                conn.send(json.dumps({"id": navigate, "sessionId": command["sessionId"],
-                                      "result": {"frameId": "root", "errorText": "net::ERR_BLOCKED_BY_CLIENT"}}))
+                conn.send(json.dumps({
+                    "id": navigate,
+                    "sessionId": command["sessionId"],
+                    "result": {
+                        "frameId": "root",
+                        "errorText": "net::ERR_BLOCKED_BY_CLIENT",
+                    },
+                }))
             reply = {"id": command["id"], "result": result}
             if "sessionId" in command:
                 reply["sessionId"] = command["sessionId"]
@@ -281,6 +296,7 @@ def test_command_reply_cannot_smuggle_an_event(run_peer):
     assert run_peer(peer) == {"error": "web_search_failed"}
     assert peer.continuations == []
     assert peer.transport == []
+    assert peer.contexts == [{"disposeOnDetach": True}]
     assert peer.disposed == []
 
 
@@ -312,7 +328,8 @@ def test_localworker_model_turn_uses_search_tool_and_returns_fixture_results(run
     state = json.loads((checkpoint / "state.json").read_text(encoding="utf-8"))
     tool_call = next(call for message in state["messages"] for call in message.get("tool_calls", []))
     assert json.loads(tool_call["function"]["arguments"]) == {"query": "fixture"}
-    entries = [json.loads(line) for line in (checkpoint / "journal.jsonl").read_text(encoding="utf-8").splitlines()]
+    journal = (checkpoint / "journal.jsonl").read_text(encoding="utf-8").splitlines()
+    entries = [json.loads(line) for line in journal]
     intent, = [entry for entry in entries if entry.get("phase") == "intent"]
     arguments = intent["call"]["function"]["arguments"]
     assert json.loads(arguments) == {"_vanguard_redacted": True}
@@ -359,8 +376,12 @@ def test_redirect_is_blocked_then_independently_intercepted(run_peer):
     assert peer.commands.count("Fetch.failRequest") == 5
 
 
-@pytest.mark.parametrize("destination", ["https://unapproved.invalid/path", "http://www.google.com/search?q=fixture",
-                                         "https://www.google.com/search?q=a", "/search?q=fixture&next=other"])
+@pytest.mark.parametrize("destination", [
+    "https://unapproved.invalid/path",
+    "http://www.google.com/search?q=fixture",
+    "https://www.google.com/search?q=a",
+    "/search?q=fixture&next=other",
+])
 def test_misdirected_redirect_cannot_reach_transport(run_peer, destination):
     peer = Peer(redirect=destination)
     assert run_peer(peer) == {"error": "web_search_failed"}

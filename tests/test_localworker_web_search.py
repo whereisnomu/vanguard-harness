@@ -19,12 +19,19 @@ def test_cli_worker_advertises_search_only_with_all_three_gates(tmp_path, enable
             raise StopIteration
 
     advertised = []
-    worker = worker_for({"backend": "local"}, {"web_search": {"enabled": enabled}}, tmp_path, context_tokens=65536)
+    worker = worker_for(
+        {"backend": "local"}, {"web_search": {"enabled": enabled}},
+        tmp_path, context_tokens=65536,
+    )
     worker.client = Model()
     task = {"id": "test", "title": "Test", "prompt": "Test", "role": role, "paths": ["test.txt"],
             "checks": [["test"]], "web_search": consent}
     with pytest.raises(StopIteration):
-        worker(task, tmp_path, {"spec": "Test", "run_dir": str(tmp_path), "skills_root": Path(".agents/skills")})
+        worker(task, tmp_path, {
+            "spec": "Test",
+            "run_dir": str(tmp_path),
+            "skills_root": Path(".agents/skills"),
+        })
     assert ("web_search" in advertised) is (enabled and role == "researcher" and consent)
 
 
