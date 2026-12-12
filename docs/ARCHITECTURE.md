@@ -218,8 +218,11 @@ worktree. В ней хранятся спецификация, явные зам
 Соседняя общая база содержит только предложения до ручного review; автоматического продвижения
 в `topics/` нет. Навык `vanguard-research` автоматически применяет CLI checkpoint во внешнем агенте
 и `save_progress` в ограниченном Harness worker; пользователь не должен вызывать эти команды сам.
-У локального LM Studio агента сетевого поиска пока нет. Полный вывод и оставшиеся границы приведены в
-[LONG-RUNNING-RESEARCH.md](LONG-RUNNING-RESEARCH.md).
+Встроенный LocalWorker поддерживает опциональный поиск Google и DuckDuckGo через Obscura CDP только
+при включённом оператором `[web_search].enabled` и явном согласии researcher-задачи. Результаты
+недоверенные; произвольного `web_fetch` нет. Реальный CDP endpoint и его изоляция/egress требуют
+отдельной эксплуатационной проверки ([спецификация](specs/localworker-obscura-search.md)). Полный вывод
+и остальные границы приведены в [LONG-RUNNING-RESEARCH.md](LONG-RUNNING-RESEARCH.md).
 
 ## Реальные ограничения
 
