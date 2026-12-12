@@ -38,6 +38,8 @@ WebSocket redirects and proxy discovery. The tool accepts only `query` and
   [Page](https://chromedevtools.github.io/devtools-protocol/tot/Page/),
   [Fetch](https://chromedevtools.github.io/devtools-protocol/tot/Fetch/) and
   [Network](https://chromedevtools.github.io/devtools-protocol/tot/Network/) domains.
+  Command replies with event fields or any other unrecognized envelope keys also
+  abort the call.
 - Continue only a request-stage GET for the exact expected document, on its
   original session and root frame, with no request body. Search egress is limited
   to HTTPS `www.google.com/search` and HTTPS `html.duckduckgo.com/html/` or

@@ -209,6 +209,8 @@ class CDP:
         if not isinstance(message, dict):
             raise ProtocolError
         if "id" in message:
+            if message.keys() - {"id", "sessionId", "result", "error"}:
+                raise ProtocolError
             key = message["id"]
             if (type(key) is not int or key not in self.pending or key in self.replies
                     or message.get("sessionId") != self.pending[key] or "error" in message

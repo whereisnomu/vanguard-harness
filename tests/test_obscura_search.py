@@ -18,7 +18,7 @@ TASK = {"id": "test", "role": "researcher", "web_search": True}
 class Peer:
     def __init__(self, unsupported=None, redirect=None, redirect_from=GOOGLE, detach=False, unpaused=False,
                  html=None, paused_url=None, wrong_context=False, extra_request=None, subordinate_target=False,
-                 html_by_url=None, unexpected_event=None):
+                 html_by_url=None, unexpected_event=None, mixed_reply_event=False):
         self.unsupported = unsupported
         self.redirect = redirect
         self.redirect_from = redirect_from
@@ -32,6 +32,7 @@ class Peer:
         self.html_by_url = html_by_url or {}
         self.unexpected_event = unexpected_event
         self.unexpected_event_sent = False
+        self.mixed_reply_event = mixed_reply_event
         self.contexts = []
         self.disposed = []
         self.transport = []
@@ -147,6 +148,10 @@ class Peer:
             reply = {"id": command["id"], "result": result}
             if "sessionId" in command:
                 reply["sessionId"] = command["sessionId"]
+            if self.mixed_reply_event and method == "Target.createBrowserContext":
+                reply["method"] = "Page.frameDetached"
+                reply["params"] = {"frameId": "root", "reason": "remove"}
+                self.mixed_reply_event = False
             conn.send(json.dumps(reply))
 
 
@@ -268,6 +273,15 @@ def test_unexpected_protocol_event_aborts_search(run_peer, event):
     assert peer.continuations == []
     assert peer.transport == []
     assert peer.disposed == ["1"]
+
+
+def test_command_reply_cannot_smuggle_an_event(run_peer):
+    peer = Peer(mixed_reply_event=True)
+
+    assert run_peer(peer) == {"error": "web_search_failed"}
+    assert peer.continuations == []
+    assert peer.transport == []
+    assert peer.disposed == []
 
 
 def test_localworker_model_turn_uses_search_tool_and_returns_fixture_results(run_peer, tmp_path):

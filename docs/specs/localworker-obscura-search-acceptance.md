@@ -173,7 +173,9 @@ expected attachment, blank-frame, navigation and cleanup events, then injects
 `Page.frameDetached`, `Fetch.authRequired`, `Target.targetDestroyed`, an
 unrecognized `Network.*` event, `Browser.downloadProgress`, and a malformed
 `Page.frameNavigated` event without a session or frame id to confirm each fails
-before any engine request is continued.
+before any engine request is continued. A separate fixture combines a valid
+command reply with event fields; the adapter rejects it before opening a
+browser context.
 
 The endpoint rejection checks now exercise LocalWorker's `web_search` dispatch
 contract and assert that neither a public-IP nor hostname plaintext endpoint
@@ -181,12 +183,13 @@ attempts a connection. Direct tests of the internal `search()` and
 `validate_endpoint()` helpers were removed.
 
 The two unrecognized Network/Browser event cases failed against pre-fix commit
-`b51f1cd`, reproducing the fallthrough. After the allowlist change, the focused
-verification on the updated contract and integration suite passed:
+`b51f1cd`, and the mixed reply/event case failed against `46f165b`, reproducing
+both fallthroughs. After the protocol envelope checks, the focused verification
+on the updated contract and integration suite passed:
 
 ```text
 python -m pytest -q tests/test_obscura_search.py tests/test_localworker_web_search.py tests/test_agents.py tests/test_contracts.py tests/test_reframe.py tests/test_cli_headless.py
-124 passed
+125 passed
 ```
 
 The peer remains synthetic; these results do not establish the behavior of the
