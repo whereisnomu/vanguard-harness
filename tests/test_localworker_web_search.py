@@ -6,6 +6,7 @@ import pytest
 from vanguard import obscura_search
 from vanguard.cli import worker_for
 from vanguard.contracts import ContractError, validate
+from vanguard.control_plane import RunEnvelopes
 
 
 @pytest.mark.parametrize("enabled,role,consent", list(itertools.product(
@@ -25,6 +26,20 @@ def test_cli_worker_advertises_search_only_with_all_three_gates(tmp_path, enable
     with pytest.raises(StopIteration):
         worker(task, tmp_path, {"spec": "Test", "run_dir": str(tmp_path), "skills_root": Path(".agents/skills")})
     assert ("web_search" in advertised) is (enabled and role == "researcher" and consent)
+
+
+@pytest.mark.parametrize("enabled,role,consent", list(itertools.product(
+    (False, True), ("implementer", "researcher"), (False, True)
+)))
+def test_run_envelope_tool_allowlist_uses_the_same_three_gates(tmp_path, enabled, role, consent):
+    task = {"id": "search", "title": "Search", "prompt": "Search", "role": role,
+            "paths": ["result.txt"], "checks": [["test"]], "web_search": consent}
+    plan = {"goal": {"objective": "Search"}, "spec": "Search", "tasks": [task]}
+    state = {"run_id": "0123456789ab", "base": "a" * 40, "tasks": {"search": {}}}
+    envelope = RunEnvelopes(tmp_path, plan, {role: {"backend": "local"}}, 120,
+                            web_search_enabled=enabled).build(state)["tasks"]["search"]
+
+    assert ("web_search" in envelope["allowed_tools"]) is (enabled and role == "researcher" and consent)
 
 
 @pytest.mark.parametrize("consent", ["true", 1, None, {}])

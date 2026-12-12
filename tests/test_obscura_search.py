@@ -1,5 +1,6 @@
 import base64
 import json
+from pathlib import Path
 from threading import Thread
 
 import pytest
@@ -16,7 +17,7 @@ TASK = {"id": "test", "role": "researcher", "web_search": True}
 
 class Peer:
     def __init__(self, unsupported=None, redirect=None, redirect_from=GOOGLE, detach=False, unpaused=False,
-                 html=None, paused_url=None, wrong_context=False):
+                 html=None, paused_url=None, wrong_context=False, extra_request=None, subordinate_target=False):
         self.unsupported = unsupported
         self.redirect = redirect
         self.redirect_from = redirect_from
@@ -25,9 +26,12 @@ class Peer:
         self.html = html
         self.paused_url = paused_url
         self.wrong_context = wrong_context
+        self.extra_request = extra_request
+        self.subordinate_target = subordinate_target
         self.contexts = []
         self.disposed = []
         self.transport = []
+        self.continuations = []
         self.commands = []
 
     def __call__(self, conn):
@@ -37,6 +41,10 @@ class Peer:
 
         def emit(method, **params):
             conn.send(json.dumps({"method": method, "sessionId": command["sessionId"], "params": params}))
+
+        def extra_pause():
+            emit("Fetch.requestPaused", requestId="background", frameId="root", resourceType="Image",
+                 request={"url": "https://unexpected.invalid/pixel", "method": "GET"})
 
         def pause(**extra):
             reported = self.paused_url if self.paused_url and url != PROBE else url
@@ -63,6 +71,9 @@ class Peer:
                 result = {"targetId": f"target-{context}"}
             elif method == "Target.attachToTarget":
                 result = {"sessionId": params["targetId"]}
+            elif method == "Target.setAutoAttach" and self.subordinate_target:
+                emit("Target.attachedToTarget", sessionId="subordinate", waitingForDebugger=True,
+                     targetInfo={"targetId": "subordinate-target", "type": "page", "url": "about:blank"})
             elif method == "Target.getTargetInfo":
                 result = {"targetInfo": {"targetId": params["targetId"],
                                          "browserContextId": "unexpected" if self.wrong_context else str(context),
@@ -79,10 +90,15 @@ class Peer:
                 else:
                     assert not offline[command["sessionId"]]
                 if not (self.unpaused and url == PROBE):
+                    if url == PROBE and self.extra_request == "before":
+                        extra_pause()
                     pause()
+                    if url == PROBE and self.extra_request == "after":
+                        extra_pause()
                     continue
                 result = {"frameId": "root", "errorText": "net::ERR_INTERNET_DISCONNECTED"}
             elif method == "Fetch.continueRequest":
+                self.continuations.append(params.get("requestId"))
                 assert params == {"requestId": "request", "interceptResponse": True}
                 self.transport.append(url)
                 if self.detach:
@@ -111,14 +127,23 @@ def run_peer(tmp_path, monkeypatch):
     pytest.importorskip("websockets", minversion="15.0.1")
     from websockets.sync.server import serve
 
-    def run(peer, args=None):
+    def run(peer, args=None, *, model=None):
         with serve(peer, "127.0.0.1", 0) as listener:
             thread = Thread(target=listener.serve_forever)
             thread.start()
             try:
                 monkeypatch.setenv("OBSCURA_CDP_ENDPOINT",
                                    f"ws://127.0.0.1:{listener.socket.getsockname()[1]}/synthetic")
-                worker = worker_for({"backend": "local"}, {"web_search": {"enabled": True}}, tmp_path)
+                worker = worker_for({"backend": "local"}, {"web_search": {"enabled": True}}, tmp_path,
+                                    context_tokens=65536)
+                if model is not None:
+                    worker.client = model
+                    task = {**TASK, "title": "Search", "prompt": "Search", "paths": ["README.md"],
+                            "checks": [["test"]]}
+                    return worker(task, tmp_path, {
+                        "spec": "Search", "run_dir": str(tmp_path),
+                        "skills_root": Path(__file__).resolve().parents[1] / ".agents" / "skills",
+                    })
                 try:
                     return worker.dispatch("web_search", args if args is not None else {"query": "fixture"},
                                            TASK, tmp_path, {})
@@ -148,6 +173,32 @@ def test_cli_worker_searches_both_engines_and_disposes_context(run_peer):
     assert peer.commands.count("Page.navigate") == peer.commands.count("Fetch.failRequest") == 4
 
 
+def test_localworker_model_turn_uses_search_tool_and_returns_fixture_results(run_peer):
+    class Model:
+        model = "synthetic"
+
+        def __init__(self):
+            self.calls = 0
+            self.schemas = []
+
+        def complete(self, messages, tools=None):
+            self.calls += 1
+            self.schemas.append({tool["function"]["name"] for tool in tools})
+            if self.calls == 1:
+                return {"role": "assistant", "content": None, "tool_calls": [{
+                    "id": "search", "function": {"name": "web_search", "arguments": '{"query":"fixture"}'},
+                }]}, {}
+            assert any(message.get("role") == "tool" for message in messages)
+            return {"role": "assistant", "content": "Search complete."}, {}
+
+    model = Model()
+    result = run_peer(Peer(), model=model)
+
+    assert result["summary"] == "Search complete."
+    assert model.calls == 2
+    assert all("web_search" in tools for tools in model.schemas)
+
+
 @pytest.mark.parametrize("peer", [Peer(unsupported="Fetch.enable"), Peer(unpaused=True)])
 def test_missing_interception_coverage_blocks_both_engines(run_peer, peer):
     assert run_peer(peer) == {"error": "web_search_failed"}
@@ -159,6 +210,25 @@ def test_target_outside_disposable_context_blocks_transport(run_peer):
     peer = Peer(wrong_context=True)
     assert run_peer(peer) == {"error": "web_search_failed"}
     assert not peer.transport
+    assert peer.disposed == ["1"]
+
+
+@pytest.mark.parametrize("order", ["before", "after"])
+def test_browser_originated_subresource_stays_paused_during_interception_probe(run_peer, order):
+    peer = Peer(extra_request=order)
+
+    assert run_peer(peer) == {"error": "web_search_failed"}
+    assert peer.continuations == []
+    assert peer.transport == []
+    assert peer.disposed == ["1"]
+
+
+def test_subordinate_target_event_aborts_before_any_request_is_continued(run_peer):
+    peer = Peer(subordinate_target=True)
+
+    assert run_peer(peer) == {"error": "web_search_failed"}
+    assert peer.continuations == []
+    assert peer.transport == []
     assert peer.disposed == ["1"]
 
 
