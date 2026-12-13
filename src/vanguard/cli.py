@@ -262,7 +262,12 @@ def parser():
     connect_sub.add_parser("codex", help="Connect Codex CLI/Desktop and install the Vanguard skill")
     connect_sub.add_parser("opencode", help="Connect OpenCode and install the Vanguard skill")
     connect_sub.add_parser("pi", help="Configure Pi and the shared Vanguard skill")
-    connect_check = connect_sub.add_parser("check", help="Check client registration and local MCP handshake")
+    connect_check = connect_sub.add_parser(
+        "check", help="Check client registration and local MCP handshake",
+        epilog="OpenCode lookup order: PATH, VANGUARD_OPENCODE_EXE (absolute path, no quotes or arguments), "
+               "then %LOCALAPPDATA%/Programs/ai.opencode.desktop/resources/opencode-cli.exe. "
+               "An invalid override stops lookup when OpenCode is not on PATH.",
+    )
     connect_check.add_argument("check_client", choices=("codex", "opencode", "pi"))
     sessions = sub.add_parser("sessions", help="Browse local agent history and prepare a reviewed handoff")
     sessions_sub = sessions.add_subparsers(dest="sessions_command", required=True)
@@ -276,11 +281,24 @@ def parser():
     session_show.add_argument("--client", choices=("harness", "codex", "opencode", "pi"), required=True)
     session_show.add_argument("--id", required=True)
     session_show.add_argument("--repo", default=".")
+    session_search = sessions_sub.add_parser("search", help="Search bounded session metadata or selected-project content")
+    session_search.add_argument("--query", required=True)
+    session_search.add_argument("--client", choices=("all", "harness", "codex", "opencode", "pi"), default="all")
+    session_search.add_argument("--repo", help="Git project; required with --content")
+    session_search.add_argument("--limit", type=int, default=20)
+    session_search.add_argument("--all-projects", action="store_true", help="Search metadata across projects")
+    session_search.add_argument("--content", action="store_true", help="Search redacted content in this project only")
     session_handoff = sessions_sub.add_parser("handoff", help="Preview a local handoff from one selected session")
     session_handoff.add_argument("--client", choices=("harness", "codex", "opencode", "pi"), required=True)
     session_handoff.add_argument("--id", required=True)
     session_handoff.add_argument("--repo", default=".")
     session_handoff.add_argument("--task", required=True, help="The current task this historical context may inform")
+    session_import = sessions_sub.add_parser("import", help="Review and prepare one plan from a selected session")
+    session_import.add_argument("--client", choices=("harness", "codex", "opencode", "pi"), required=True)
+    session_import.add_argument("--id", required=True)
+    session_import.add_argument("--repo", required=True, help="Explicit current Git project")
+    session_import.add_argument("--task", required=True, help="The current task this historical context may inform")
+    session_import.add_argument("--profile", help="Vanguard planner profile")
     worker = sub.add_parser("worker-run", help=argparse.SUPPRESS)
     worker.add_argument("job_dir")
     v = sub.add_parser("validate", help="Validate a task plan without executing commands")
@@ -401,13 +419,34 @@ def main(argv=None):
             else:
                 result = {"codex": connect_codex, "opencode": connect_opencode, "pi": connect_pi}[args.client](root)
         elif command == "sessions":
-            from .client_sessions import handoff_preview, list_sessions, show_session
-            repo = Path(args.repo).expanduser().resolve()
+            from .client_sessions import (confirmed_handoff_import, handoff_preview, list_sessions,
+                                          search_sessions, show_session)
+            repo = Path(getattr(args, "repo", None) or ".").expanduser().resolve()
             if args.sessions_command == "list":
                 result = list_sessions(args.client, repo, all_projects=args.all_projects,
                                        limit=args.limit, harness_root=root)
+                if args.client == "opencode" and result["status"] != "ok":
+                    print(json.dumps(result, ensure_ascii=False, indent=2))
+                    return 1
             elif args.sessions_command == "show":
                 result = show_session(args.client, args.id, repo, harness_root=root)
+            elif args.sessions_command == "search":
+                if args.content and not args.repo:
+                    raise ValueError("Pass --repo explicitly when searching session content")
+                result = search_sessions(args.query, repo, client=args.client, content=args.content,
+                                         all_projects=args.all_projects, limit=args.limit, harness_root=root)
+            elif args.sessions_command == "import":
+                from .mcp_server import VanguardMCPService
+
+                service = VanguardMCPService(root, config_file=args.config)
+                result = confirmed_handoff_import(
+                    args.client, args.id, repo, args.task,
+                    lambda request: service.prepare_task(str(repo), request, profile=args.profile),
+                    harness_root=root,
+                )
+                if result["status"] != "planned":
+                    print(json.dumps(result, ensure_ascii=False, indent=2))
+                    return 1 if result["status"] == "interactive-required" else 0
             else:
                 result = handoff_preview(args.client, args.id, repo, args.task, harness_root=root)
         elif command == "worker-run":

@@ -47,6 +47,7 @@ def test_mcp_catalog_exposes_client_agnostic_task_and_research_tools():
         "vanguard_list_tasks",
         "vanguard_sessions_list",
         "vanguard_sessions_show",
+        "vanguard_sessions_search",
         "vanguard_sessions_handoff",
         "vanguard_prepare_task",
         "vanguard_run_task",

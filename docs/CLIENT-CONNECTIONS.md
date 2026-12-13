@@ -101,6 +101,13 @@ vanguard connect opencode
 `~/.config/opencode/opencode.json`, добавляет подтверждение инструментов запуска/продолжения и
 устанавливает тот же skill в `~/.agents/skills/`. Другие настройки и MCP-серверы сохраняются.
 
+OpenCode CLI определяется в порядке: `PATH`, абсолютный путь из `VANGUARD_OPENCODE_EXE`, затем
+Windows Desktop `%LOCALAPPDATA%/Programs/ai.opencode.desktop/resources/opencode-cli.exe`.
+Переменная окружения должна содержать один путь к существующему `.exe`, без кавычек, аргументов и
+командной строки. Неверный override не переключается молча на другой бинарник. Проверка
+`vanguard connect check opencode` показывает источник выбора; она не меняет конфиг и не меняет
+регистрацию клиента.
+
 Текущий JSONC-конфиг не перезаписывается: команда остановится и сохранит комментарии. Для него
 добавьте блок вручную:
 
@@ -142,23 +149,40 @@ vanguard connect opencode
 
 ## История сессий
 
-Из папки нужного Git-проекта выполните `vanguard sessions list --client harness|codex|opencode|pi`.
-По умолчанию выдаются только метаданные сессий этого проекта. `--all-projects` расширяет только
-список метаданных; чтение содержимого всё равно проверяет точный ID и путь выбранного проекта.
-Список не создаёт индекс истории и не читает тела чужих сессий.
+Из папки нужного Git-проекта выполните:
+
+```text
+vanguard sessions list --client codex
+vanguard sessions search --client all --query migration
+vanguard sessions search --client all --query endpoint --all-projects
+vanguard sessions search --client opencode --query retry --content --repo .
+```
+
+Список и поиск без `--content` читают только ограниченные метаданные. `--all-projects` расширяет
+только metadata mode и не загружает историю других проектов. Content search требует явного `--repo`
+и открывает только текущий выбранный Git-проект; его нельзя объединить с `--all-projects`. Лимит —
+40 сессий на источник и 160 на вызов. `status: partial` вместе с `sources.*.incomplete_reasons`
+показывает недоступный/неподдерживаемый адаптер, ошибку и достигнутый лимит. Поиск работает в
+памяти и не создаёт индекс.
 
 Выберите ID из списка и явно запросите короткий просмотр или локальный handoff-предпросмотр:
 
 ```powershell
 vanguard sessions show --client codex --id codex:THREAD_ID --repo .
 vanguard sessions handoff --client codex --id codex:THREAD_ID --repo . --task "Продолжить задачу"
+vanguard sessions import --client opencode --id opencode:SESSION_ID --repo . --task Продолжить
 ```
 
 Проверяемые источники: локальные задания Harness, Codex App Server JSON-RPC, OpenCode ACP
 `session/list` плюс экспорт строго выбранного ID и Pi session JSONL версий 1–3. История не
 возобновляется, источники не меняются, фонового сканирования, сетевых запросов и вызова модели нет.
 Выдержки ограничены по размеру и помечены как недоверенный текст; удаление секретов — best-effort.
-Сначала проверяйте содержимое, прежде чем копировать предпросмотр в другой клиент.
+Перед переносом сначала проверьте содержимое. `sessions import` — CLI-only: команда показывает точный
+ограниченный JSON-payload, затем требует одноразовый challenge, включающий короткий хеш payload и
+случайный nonce. Только совпавший ввод вызывает `prepare_task` один раз; источник не меняется,
+созданный план остаётся в статусе planned и не запускается. Прямой вызов MCP `vanguard_prepare_task`
+остаётся отдельным инструментом с его обычным review; MCP-сессии не имеют инструмента handoff-import.
+MCP handoff только показывает preview.
 
 ## Что агент использует
 

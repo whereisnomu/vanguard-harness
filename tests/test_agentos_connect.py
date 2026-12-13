@@ -68,6 +68,9 @@ def cli(layout, capsys, *args):
 @pytest.mark.parametrize("client", ["codex", "opencode", "pi"])
 def test_check_missing_client_has_separate_states(layout, monkeypatch, capsys, client):
     root, home, _ = layout
+    if client == "opencode":
+        monkeypatch.setenv("LOCALAPPDATA", str(root / "no-installed-opencode"))
+        monkeypatch.delenv("VANGUARD_OPENCODE_EXE", raising=False)
     monkeypatch.setattr(Path, "home", lambda: home)
     monkeypatch.chdir(root)
     monkeypatch.setattr("shutil.which", lambda name: None)

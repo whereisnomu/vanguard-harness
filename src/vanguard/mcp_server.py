@@ -87,6 +87,12 @@ class VanguardMCPService:
         repo = _git_root(repo_path)
         return show_session(client, session_id, repo, harness_root=self.root)
 
+    def sessions_search(self, repo_path, query, client="all", content=False, all_projects=False, limit=20):
+        from .client_sessions import search_sessions
+        repo = _git_root(repo_path)
+        return search_sessions(query, repo, client=client, content=content, all_projects=all_projects,
+                               limit=limit, harness_root=self.root)
+
     def sessions_handoff(self, repo_path, client, session_id, target_task):
         from .client_sessions import handoff_preview
         repo = _git_root(repo_path)
@@ -312,6 +318,14 @@ def create_server(service=None):
     async def vanguard_sessions_show(repo_path: str, client: str, session_id: str) -> str:
         """Show a bounded, redacted excerpt from one explicitly selected prior session."""
         return await _async_history_json_result(service.sessions_show, repo_path, client, session_id)
+
+    @server.tool(annotations=READ_ONLY)
+    async def vanguard_sessions_search(repo_path: str, query: str, client: str = "all",
+                                       content: bool = False, all_projects: bool = False,
+                                       limit: int = 20) -> str:
+        """Search bounded metadata, or explicitly selected current-project content; never persists an index."""
+        return await _async_history_json_result(service.sessions_search, repo_path, query,
+                                                client, content, all_projects, limit)
 
     @server.tool(annotations=READ_ONLY)
     async def vanguard_sessions_handoff(repo_path: str, client: str, session_id: str,

@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import tomllib
+from dataclasses import dataclass
 from fnmatch import fnmatchcase
 from pathlib import Path
 
@@ -16,6 +17,69 @@ SKILL_NAME = "vanguard-orchestrator"
 MCP_NAME = "vanguard"
 GATED_TOOLS = ("vanguard_run_task", "vanguard_resume_task")
 SERVER_ARGS = ["-m", "vanguard.mcp_server"]
+OPENCODE_EXE_ENV = "VANGUARD_OPENCODE_EXE"
+OPENCODE_DESKTOP_EXE = Path("Programs/ai.opencode.desktop/resources/opencode-cli.exe")
+_WINDOWS = sys.platform == "win32"
+
+
+@dataclass(frozen=True)
+class OpenCodeExecutable:
+    status: str
+    path: str | None = None
+    source: str | None = None
+    message: str | None = None
+
+
+def resolve_opencode():
+    """Use PATH, then an absolute VANGUARD_OPENCODE_EXE, then Windows Desktop.
+
+    An explicitly set but invalid override stops discovery instead of silently
+    running a different binary. The variable takes a path, not a quoted command.
+    """
+    executable = _opencode_on_path()
+    if executable:
+        return OpenCodeExecutable("found", executable, "path")
+    override = os.environ.get(OPENCODE_EXE_ENV)
+    if override is not None:
+        candidate = Path(override)
+        if _is_opencode_executable(candidate):
+            return OpenCodeExecutable("found", str(candidate), "environment")
+        return OpenCodeExecutable(
+            "invalid-override",
+            message=f"Set {OPENCODE_EXE_ENV} to an absolute executable path without quotes or arguments, "
+                    "or unset it to allow Desktop discovery.",
+        )
+    local_appdata = os.environ.get("LOCALAPPDATA") if _WINDOWS else None
+    if local_appdata:
+        candidate = Path(local_appdata) / OPENCODE_DESKTOP_EXE
+        if _is_opencode_executable(candidate):
+            return OpenCodeExecutable("found", str(candidate), "windows-desktop")
+    return OpenCodeExecutable(
+        "not-installed", message=f"OpenCode was not found. Add an existing CLI to PATH or set {OPENCODE_EXE_ENV}."
+    )
+
+
+def _is_opencode_executable(candidate):
+    try:
+        return (candidate.is_absolute() and candidate.is_file()
+                and (candidate.suffix.lower() == ".exe" if _WINDOWS else os.access(candidate, os.X_OK)))
+    except (OSError, ValueError):
+        return False
+
+
+def _opencode_on_path():
+    if not _WINDOWS:
+        candidate = shutil.which("opencode")
+        return os.path.abspath(candidate) if candidate else None
+    # Windows shutil.which may implicitly search the current directory. Probe
+    # each non-empty PATH entry explicitly so a project-local binary cannot win.
+    for directory in os.environ.get("PATH", "").split(os.pathsep):
+        if not directory:
+            continue
+        candidate = Path(directory) / "opencode.exe"
+        if candidate.is_file():
+            return str(candidate.resolve())
+    return None
 
 
 def connect_codex(root=ROOT, *, home=None, config_dir=None, executable=None,
@@ -120,7 +184,11 @@ def check_connection(client, root=ROOT, *, home=None, project=None, python_execu
     project = Path(project or Path.cwd()).resolve()
     path = _client_config(client, home)
     python = str(Path(python_executable or sys.executable).expanduser().resolve())
-    if client == "codex":
+    discovery = None
+    if client == "opencode":
+        discovery = resolve_opencode()
+        executable = discovery.path
+    elif client == "codex":
         try:
             executable = _codex_executable(root, None)
         except FileNotFoundError:
@@ -130,6 +198,8 @@ def check_connection(client, root=ROOT, *, home=None, project=None, python_execu
     result = {"client": client, "executable": "found" if executable else "not-installed",
               "executable_path": executable, "config": str(path), "configuration": "not-configured",
               "handshake": "not-run", "handshake_scope": "direct-stdio", "approval": "not-configured"}
+    if discovery is not None:
+        result.update(executable=discovery.status, executable_source=discovery.source)
     if client == "pi":
         result.update(approval="manual", project_trust="unverified")
     try:
@@ -137,7 +207,8 @@ def check_connection(client, root=ROOT, *, home=None, project=None, python_execu
     except (OSError, ValueError):
         result["configuration"] = "unavailable"
     if not executable:
-        result["next"] = f"Make an existing {client} executable discoverable; nothing was installed."
+        result["next"] = (discovery.message if discovery is not None else
+                          f"Make an existing {client} executable discoverable; nothing was installed.")
     elif client == "pi" and _pi_project_mcp(project):
         result["next"] = "Review Pi project trust and the project MCP overrides in Pi before testing there."
     elif result["configuration"] != "registered":

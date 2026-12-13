@@ -38,7 +38,8 @@ def test_mcp_history_tools_are_read_only_and_output_capped(tmp_path):
     server = create_server(VanguardMCPService(root=tmp_path))
     tools = asyncio.run(server.list_tools())
     by_name = {tool.name: tool for tool in tools}
-    for name in ("vanguard_sessions_list", "vanguard_sessions_show", "vanguard_sessions_handoff"):
+    for name in ("vanguard_sessions_list", "vanguard_sessions_show", "vanguard_sessions_search",
+                 "vanguard_sessions_handoff"):
         assert name in by_name
         assert by_name[name].annotations.read_only_hint is True
         assert by_name[name].annotations.destructive_hint is False

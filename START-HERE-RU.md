@@ -1,25 +1,25 @@
 # Начать работу с Vanguard
 
-## Запуск в Windows
+## Быстрый старт в Windows
 
-Дважды щёлкните `Start Vanguard.cmd`. Если ещё нет локального окружения, откройте PowerShell
-в папке Vanguard, с доступным в `PATH` `uv` выполните `.\tools\bootstrap.ps1`, затем снова
-откройте `Start Vanguard.cmd`. Для подключения клиентов флаг `-WithAgents` не нужен.
-
-## Один раз подключить установленный клиент
-
-Дважды щёлкните `Connect Vanguard to Client.cmd`, выберите Codex, OpenCode или Pi и перезапустите
-выбранный клиент. Либо выполните:
+1. Если папки `.venv` ещё нет, в PowerShell из папки Vanguard выполните `uv`-установку:
+   `.\tools\bootstrap.ps1`.
+2. Дважды щёлкните `Connect Vanguard to Client.cmd` и выберите уже установленный Codex, OpenCode
+   или Pi. Либо выполните одну команду:
 
 ```text
 vanguard connect codex
-vanguard connect opencode
-vanguard connect pi
 ```
 
-Выберите одну строку. Vanguard настраивает локальный MCP и общий skill, но не устанавливает
-и не авторизует клиент. Если `vanguard` не в `PATH`, используйте `.\.venv\Scripts\vanguard.exe`
-из папки Vanguard. В Pi решайте вопрос доверия проекту в самом Pi; Vanguard его не выдаёт.
+3. Полностью перезапустите выбранный клиент, откройте в нём Git-проект и опишите результат обычным
+   сообщением. Для проверки OpenCode выполните `vanguard connect check opencode` (для Codex или Pi
+   замените имя клиента).
+
+Чтобы выбрать OpenCode или Pi, замените `codex` в примере на `opencode` или `pi`. Если `vanguard`
+не в `PATH`, используйте `.\.venv\Scripts\vanguard.exe` из папки Vanguard. Подключение только
+настраивает локальный MCP и общий skill: оно не устанавливает и не авторизует клиент. В Pi доверие
+проекту подтверждается отдельно внутри Pi. Для терминального меню без Codex/OpenCode/Pi запустите
+`Start Vanguard.cmd`.
 
 ## Работать в чате проекта
 
@@ -65,6 +65,9 @@ vanguard sessions list --client harness
 vanguard sessions list --client codex
 vanguard sessions list --client opencode
 vanguard sessions list --client pi
+vanguard sessions search --client all --query "migration"
+vanguard sessions search --client all --query "endpoint" --all-projects
+vanguard sessions search --client opencode --query "retry" --content --repo .
 ```
 
 Список ограничен текущим проектом и содержит метаданные. Чтобы просмотреть сессию, скопируйте её
@@ -81,6 +84,22 @@ vanguard sessions handoff --client codex --id codex:thread-id --task "Продо
 а маскирование секретов ограничено известными шаблонами и не гарантирует удаление всех секретов.
 Флаг `--all-projects` у `sessions list` расширяет только список метаданных; `show` и `handoff` всё
 равно проверяют, что ID принадлежит выбранному проекту.
+
+`sessions search` без `--content` ищет только метаданные. `--all-projects` расширяет только такой
+поиск. Для поиска по тексту требуется явный `--content --repo <путь>`; он открывает только выбранный
+текущий проект. Поиск ограничен 40 сессиями на источник и 160 на весь вызов. Статус `partial` и
+`sources.*.incomplete_reasons` показывают, если источник недоступен, не поддерживает формат или
+достиг лимита. Никакой индекс на диск не создаётся.
+
+Для подготовки новой задачи из одной выбранной сессии используйте интерактивный импорт:
+
+```text
+vanguard sessions import --client opencode --id opencode:SESSION_ID --repo . --task "Продолжить работу"
+```
+
+CLI покажет точный JSON и попросит ввести challenge, привязанный к preview и одноразовому nonce.
+Только совпавший challenge создаёт один план через `prepare_task`; запуск и продолжение плана не
+выполняются. MCP может показать handoff-preview, но не импортирует его.
 
 Адаптеры читают артефакты Harness, историю Codex через App Server, OpenCode через ACP `session/list`
 и экспорт выбранного ID, а Pi — из известных версий локального JSONL. Доступность зависит от уже
