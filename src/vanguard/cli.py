@@ -257,6 +257,9 @@ def parser():
     sub.add_parser("doctor", help="Inspect installed tools and the local API; no inference")
     sub.add_parser("models", help="List models exposed by the selected API")
     sub.add_parser("start", help="Open the interactive local-agent launcher")
+    context = sub.add_parser("context", help="Read the selected project's bounded run context")
+    context.add_argument("--repo", required=True, help="Explicit project root")
+    context.add_argument("--format", choices=("text", "json"), default="text")
     connect = sub.add_parser("connect", help="Connect a chat client to the persistent Vanguard MCP server")
     connect_sub = connect.add_subparsers(dest="client", required=True)
     connect_sub.add_parser("codex", help="Connect Codex CLI/Desktop and install the Vanguard skill")
@@ -400,6 +403,11 @@ def main(argv=None):
     args = parser().parse_args(argv)
     try:
         command = args.command
+        if command == "context":
+            from .prompt_context import render_capsule
+
+            print(render_capsule(args.repo, args.format), end="")
+            return 0
         if command == "reconcile":
             from .reconciliation import reconcile
 
