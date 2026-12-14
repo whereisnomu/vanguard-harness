@@ -262,9 +262,18 @@ def parser():
     context.add_argument("--format", choices=("text", "json"), default="text")
     connect = sub.add_parser("connect", help="Connect a chat client to the persistent Vanguard MCP server")
     connect_sub = connect.add_subparsers(dest="client", required=True)
-    connect_sub.add_parser("codex", help="Connect Codex CLI/Desktop and install the Vanguard skill")
-    connect_sub.add_parser("opencode", help="Connect OpenCode and install the Vanguard skill")
-    connect_sub.add_parser("pi", help="Configure Pi and the shared Vanguard skill")
+    for client, help_text in (
+        ("codex", "Connect Codex CLI/Desktop and install the Vanguard skill"),
+        ("opencode", "Connect OpenCode and install the Vanguard skill"),
+        ("pi", "Configure Pi and the shared Vanguard skill"),
+    ):
+        client_parser = connect_sub.add_parser(client, help=help_text)
+        client_parser.add_argument("--auto-context", action="store_true", help="Manage a project-local hook")
+        client_parser.add_argument("--repo", help="Explicit project root for --auto-context")
+        operations = client_parser.add_mutually_exclusive_group()
+        for operation in ("preview", "install", "status", "remove"):
+            operations.add_argument(f"--{operation}", dest="auto_context_operation", action="store_const",
+                                    const=operation, help=f"{operation.capitalize()} the auto-context adapter")
     connect_check = connect_sub.add_parser(
         "check", help="Check client registration and local MCP handshake",
         epilog="OpenCode lookup order: PATH, VANGUARD_OPENCODE_EXE (absolute path, no quotes or arguments), "
@@ -408,6 +417,17 @@ def main(argv=None):
 
             print(render_capsule(args.repo, args.format), end="")
             return 0
+        if command == "connect" and args.client != "check":
+            if args.auto_context:
+                from .auto_context import configure_adapter
+
+                if args.repo is None:
+                    raise ValueError("Pass --repo explicitly with --auto-context")
+                result = configure_adapter(args.client, args.repo, args.auto_context_operation or "preview")
+                print(json.dumps(result, ensure_ascii=False, indent=2))
+                return int(result["status"] == "unknown")
+            if args.repo is not None or args.auto_context_operation:
+                raise ValueError("--repo and adapter operations require --auto-context")
         if command == "reconcile":
             from .reconciliation import reconcile
 
