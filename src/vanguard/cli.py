@@ -260,6 +260,16 @@ def parser():
     context = sub.add_parser("context", help="Read the selected project's bounded run context")
     context.add_argument("--repo", required=True, help="Explicit project root")
     context.add_argument("--format", choices=("text", "json"), default="text")
+    analyze = sub.add_parser(
+        "analyze", help="Report bounded, local static project evidence",
+        description="Inspect one project: vanguard analyze --repo . (Markdown by default). "
+                    "Observed means a source signal; declared means a docs/config signal. "
+                    "Not_found means absent within the scan; unknown means insufficient or conflicting evidence. "
+                    "Nothing is marked tested. Limits: 1,000 files, 1 MiB per file, 10 MiB total. "
+                    "This does not evaluate model quality or install per-request hooks.",
+    )
+    analyze.add_argument("--repo", required=True, help="Explicit local project root (e.g. .)")
+    analyze.add_argument("--format", choices=("markdown", "json"), default="markdown")
     connect = sub.add_parser("connect", help="Connect a chat client to the persistent Vanguard MCP server")
     connect_sub = connect.add_subparsers(dest="client", required=True)
     for client, help_text in (
@@ -412,6 +422,11 @@ def main(argv=None):
     args = parser().parse_args(argv)
     try:
         command = args.command
+        if command == "analyze":
+            from .analyzer import analyze_project, render_report
+
+            print(render_report(analyze_project(args.repo), args.format), end="")
+            return 0
         if command == "context":
             from .prompt_context import render_capsule
 
