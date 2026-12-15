@@ -1,6 +1,6 @@
 # Vanguard AI Analyzer v1 — specification
 
-Date: 2026-12-13. Status: implementation target for Vanguard 0.11.0.
+Date: 2026-12-15. Status: v1 implementation and release candidate for Vanguard 0.11.0.
 
 ## Goal
 
@@ -50,8 +50,8 @@ A signal in docs/config is a capability declaration, not proof it is active. Sou
 - AC-04: A docs-only fixture yields `declared`; code-only evidence yields `observed`; absent evidence yields `not_found`; a capped/incomplete scan yields `unknown` where interpretation is affected and a visible partial-scan reason.
 - AC-05: Repeated runs on unchanged fixture content produce byte-identical JSON and Markdown independent of absolute root location.
 - AC-06: Scanner is read-only and local: no network, model call, shell/Git command, subprocess, client history/session or credential/config path is read; project bytes and Git state remain unchanged.
-- AC-07: Symlinks/junctions/reparse points are never traversed; path traversal and non-directory roots fail clearly; evidence cannot point outside the selected root.
-- AC-08: Excluded private/build/session dirs and `.env`/credential-like files are not opened or represented; output has no source snippets or sentinel secret strings.
+- AC-07: Symlinks/junctions/reparse points are never traversed; path traversal and non-directory roots fail clearly; evidence cannot point outside the selected root. Windows pins checked ancestry and POSIX uses parent-fd anchored operations with checks before and after reads. A POSIX rename can race an in-flight read; when detected, the finding is omitted, and the report remains incomplete. This is not an atomic filesystem snapshot.
+- AC-08: Excluded private/build/session dirs and `.env`/credential-like files do not receive a successful metadata/content handle or appear in results, including when a cached Windows directory classification becomes stale; output has no source snippets or sentinel secret strings.
 - AC-09: Per-file and whole-scan budgets are enforced and explicit in report metadata.
 - AC-10: `vanguard analyze --help` and README/START-HERE docs explain quick start, status semantics, limits and that the tool does not evaluate model quality or install per-request hooks.
 - AC-11: Research source/claim ledger validates and synthesis supports the rubric decisions; acceptance and full relevant test/lint commands pass.

@@ -153,13 +153,16 @@ def test_changed_directory_target_is_skipped_before_enumeration(tmp_path, monkey
 
         replacement_info = (tmp_path / "decoy").lstat()
         opened = False
+        real_windows_handle = code_search.windows_handle
 
         @contextmanager
-        def fake_windows_handle(path, *, read=False):
+        def fake_windows_handle(path, *, read=False, directory=False, pin_directory=False):
             nonlocal opened
-            if path == tmp_path / "src":
-                opened = True
-            yield None
+            with real_windows_handle(path, read=read, directory=directory,
+                                     pin_directory=pin_directory) as handle:
+                if path == tmp_path / "src":
+                    opened = True
+                yield handle
 
         real_lstat = Path.lstat
 

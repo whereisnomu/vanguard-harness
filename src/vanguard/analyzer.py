@@ -12,9 +12,11 @@ File limits count allowed candidates (including unreadable/link candidates);
 the separate entry budget bounds traversal even when there are no candidates.
 Use no-follow, identity-checked handles (including for root ancestry); Windows
 handles reject all reparse tags and prevent replacement while open. Skip hard
-links, special files, and detectable mount crossings. This is a bounded static
-inventory, not an OS sandbox, filesystem snapshot, or proof of runtime behavior.
-Filesystems presented by the OS as ordinary local paths are trusted as such.
+links, special files, and detectable mount crossings. POSIX ancestry checks reject
+changes observed before or after a read; they cannot atomically prevent a rename during
+an in-flight read, so findings are discarded when the post-read check detects one.
+This is a bounded static inventory, not an OS sandbox, filesystem snapshot, or proof
+of runtime behavior. Filesystems presented by the OS as ordinary local paths are trusted.
 """
 
 import hashlib
@@ -24,12 +26,13 @@ import re
 import stat
 import tomllib
 from collections import Counter
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 from pathlib import Path, PureWindowsPath
 
 from . import __version__
-from .code_search import Skipped, directory_handle, entry_stat, file_handle, fingerprint, windows_handle
+from .code_search import (Skipped, directory_handle, entry_stat, file_handle, fingerprint,
+                          validate_directory, windows_handle)
 from .prompt_context import _root as local_root
 
 SCHEMA_VERSION = 1
@@ -248,6 +251,26 @@ class _Scanner:
         self.documents = []
         self.omissions = Counter()
         self.files = self.entries = self.bytes_read = 0
+        self.directories = []
+
+    def check_directories(self):
+        for path, parent, fd in self.directories:
+            validate_directory(path, parent, fd)
+
+    @staticmethod
+    def directory_device(path, fd):
+        return path.lstat().st_dev if os.name == "nt" else os.fstat(fd).st_dev
+
+    @contextmanager
+    def pin_directory(self, path, parent=None, expected=None):
+        self.check_directories()
+        with directory_handle(path, parent, expected, pin=True) as fd:
+            self.directories.append((path, parent, fd))
+            try:
+                self.check_directories()
+                yield fd
+            finally:
+                self.directories.pop()
 
     def count_file(self):
         if self.files == MAX_FILES:
@@ -264,8 +287,9 @@ class _Scanner:
         if info.st_size > MAX_TOTAL_BYTES - self.bytes_read:
             raise _Cutoff("byte_limit")
         data = bytearray()
+        self.check_directories()
         with file_handle(path, parent, info) as fd:
-            # Windows directory stat may omit the link count.
+            self.check_directories()
             if os.fstat(fd).st_nlink != 1:
                 raise Skipped("hardlinked_file")
             while len(data) < info.st_size:
@@ -274,51 +298,74 @@ class _Scanner:
                 if not block:
                     break
                 data.extend(block)
+            self.check_directories()
             if len(data) != info.st_size or fingerprint(entry_stat(path, parent)) != fingerprint(info):
                 raise Skipped("changed_file")
         text = _validated_text(path, data)
         self.documents.append(Document(relative, kind, hashlib.sha256(data).hexdigest(), text))
 
-    def list_names(self, path, fd):
-        with os.scandir(path if fd is None else fd) as entries:
-            names = []
+    def list_entries(self, path, fd, relative, extensions):
+        self.check_directories()
+        with os.scandir(path if os.name == "nt" else fd) as listing:
+            entries = []
             while self.entries < MAX_ENTRIES:
-                entry = next(entries, None)
+                entry = next(listing, None)
                 if entry is None:
-                    return sorted(names)
+                    return [self.discover(path, fd, relative, extensions, child)
+                            for child in sorted(entries, key=lambda item: item.name)]
                 self.entries += 1
-                names.append(entry.name)
-        # Never use an arbitrary prefix from a filesystem's enumeration order.
+                entries.append(entry)
         raise _Cutoff("entry_limit")
 
+    def discover(self, path, fd, relative, extensions, entry):
+        name = entry.name
+        child, child_relative = path / name, f"{relative}/{name}"
+        if _private(name):
+            return child, child_relative, False, Skipped("private_entry"), None
+        if (not PORTABLE_NAME.fullmatch(name) or name.endswith(".") or PureWindowsPath(name).is_reserved()
+                or len(child_relative) > MAX_PATH_CHARS):
+            return child, child_relative, False, Skipped("unsafe_path"), None
+        eligible = child.suffix.casefold() in extensions
+        try:
+            self.check_directories()
+            if os.name == "nt":
+                attributes = entry.stat(follow_symlinks=False).st_file_attributes
+                if attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+                    raise Skipped("linked_entry")
+                is_directory = bool(attributes & stat.FILE_ATTRIBUTE_DIRECTORY)
+                expected = None
+            else:
+                if entry.is_symlink():
+                    raise Skipped("linked_entry")
+                is_directory = entry.is_dir(follow_symlinks=False)
+                expected = entry_stat(child, fd) if is_directory else None
+                if expected is not None and not stat.S_ISDIR(expected.st_mode):
+                    raise Skipped("changed_directory")
+            return child, child_relative, eligible, is_directory, expected
+        except (Skipped, OSError) as exc:
+            return child, child_relative, eligible, exc, None
+
     def walk(self, path, fd, relative, kind, extensions, device, depth=1):
-        for name in self.list_names(path, fd):
-            child_relative = f"{relative}/{name}"
-            if _private(name):
-                self.omissions["private_entry"] += 1
-                continue
-            if (not PORTABLE_NAME.fullmatch(name) or name.endswith(".") or PureWindowsPath(name).is_reserved()
-                    or len(child_relative) > MAX_PATH_CHARS):
-                self.omissions["unsafe_path"] += 1
-                continue
-            child = path / name
-            eligible = child.suffix.casefold() in extensions
+        for child, child_relative, eligible, directory, expected in self.list_entries(
+                path, fd, relative, extensions):
             try:
-                try:
-                    info = _entry_info(child, fd)
-                except (Skipped, OSError):
+                if isinstance(directory, (Skipped, OSError)):
                     if eligible:
                         self.count_file()
-                    raise
-                if stat.S_ISDIR(info.st_mode):
-                    if info.st_dev != device:
+                    raise directory
+                if directory:
+                    if expected is not None and expected.st_dev != device:
                         raise Skipped("mount_crossing")
                     if depth == MAX_DEPTH:
                         raise Skipped("depth_limit")
-                    with directory_handle(child, fd, expected=info) as child_fd:
+                    with self.pin_directory(child, fd, expected) as child_fd:
+                        if self.directory_device(child, child_fd) != device:
+                            raise Skipped("mount_crossing")
                         self.walk(child, child_fd, child_relative, kind, extensions, device, depth + 1)
                 elif eligible:
                     self.count_file()
+                    self.check_directories()
+                    info = _entry_info(child, fd)
                     if info.st_dev != device:
                         raise Skipped("mount_crossing")
                     self.inspect_file(child, fd, info, child_relative, kind)
@@ -332,6 +379,7 @@ class _Scanner:
             for name, kind in ROOT_FILES:
                 path = root / name
                 try:
+                    self.check_directories()
                     info = _entry_info(path, fd)
                 except FileNotFoundError:
                     continue
@@ -341,6 +389,7 @@ class _Scanner:
                     continue
                 self.count_file()
                 try:
+                    self.check_directories()
                     if info.st_dev != device:
                         raise Skipped("mount_crossing")
                     self.inspect_file(path, fd, info, name, kind)
@@ -354,13 +403,13 @@ class _Scanner:
                         path, current_fd = root, fd
                         for part in parts:
                             path /= part
+                            self.check_directories()
                             try:
-                                info = _entry_info(path, current_fd)
+                                current_fd = stack.enter_context(self.pin_directory(path, current_fd))
                             except FileNotFoundError:
                                 break
-                            if info.st_dev != device:
+                            if self.directory_device(path, current_fd) != device:
                                 raise Skipped("mount_crossing")
-                            current_fd = stack.enter_context(directory_handle(path, current_fd, expected=info))
                         else:
                             self.walk(path, current_fd, "/".join(parts), kind, extensions, device)
                 except Skipped as exc:
@@ -393,14 +442,17 @@ def scan_project(repo):
         if (not root.name or _private(root.name) or any(part.casefold() in PRIVATE_ANCESTRY for part in root.parts)
                 or (home and (root == Path(home) or root in Path(home).parents))):
             raise ValueError("Expected a project directory, not a private or home root")
+        scanner = _Scanner()
         with ExitStack() as stack:
             fd = None
             for path in reversed(root.parents):
-                fd = stack.enter_context(directory_handle(path, fd))
-            info = _entry_info(root, fd)
-            fd = stack.enter_context(directory_handle(root, fd, expected=info))
-            scanner = _Scanner()
-            scanner.collect(root, fd, info.st_dev)
+                fd = stack.enter_context(scanner.pin_directory(path, fd))
+            scanner.check_directories()
+            fd = stack.enter_context(scanner.pin_directory(root, fd))
+            scanner.check_directories()
+            device = root.lstat().st_dev if os.name == "nt" else os.fstat(fd).st_dev
+            scanner.collect(root, fd, device)
+            scanner.check_directories()
     except (OSError, Skipped, ValueError):
         raise ValueError("Expected a real, readable local project directory without links or traversal") from None
     return scanner.result()

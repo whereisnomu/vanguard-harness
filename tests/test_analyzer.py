@@ -397,6 +397,166 @@ def test_windows_opaque_reparse_candidates_consume_file_budget(tmp_path, capsys,
     assert report["scan"]["bytes_read"] == 0
 
 
+@pytest.mark.skipif(os.name != "nt", reason="Windows CreateFileW boundary")
+@pytest.mark.parametrize("stale", [False, True], ids=["stable", "stale-directory-entry"])
+def test_windows_analyzer_only_opens_eligible_files(tmp_path, monkeypatch, stale):
+    from ctypes import c_void_p, get_last_error, set_last_error
+
+    root = tmp_path / "selected"
+    accepted = b"Codex"
+    _write(root, "docs/guide.v1/nested/setup.md", accepted)
+    candidate = root / "docs/key.pem"
+    if stale:
+        candidate.mkdir(parents=True)
+        replacement = _write(tmp_path, "replacement/key.pem", b"PRIVATE_FIXTURE_CANARY")
+    else:
+        _write(root, "docs/key.pem", b"PRIVATE_FIXTURE_CANARY")
+    _write(root, "docs/output.bin", b"PRIVATE_FIXTURE_CANARY")
+    _write(root, "docs/credentials.md", b"PRIVATE_FIXTURE_CANARY")
+    _write(root, "docs/.env", b"PRIVATE_FIXTURE_CANARY")
+    _write(root, "src", b"PRIVATE_FIXTURE_CANARY")
+
+    api = code_search.windows_file_api()
+    create, scandir, read = api.CreateFileW, os.scandir, os.read
+    calls, blocks = [], []
+
+    def watch_create(path, *args):
+        handle = create(path, *args)
+        error = get_last_error()
+        calls.append((Path(str(path).rstrip("\\/")), handle, error, args[0]))
+        set_last_error(error)
+        return handle
+
+    @contextmanager
+    def listing(path):
+        with scandir(path) as entries:
+            captured = list(entries)
+            yield iter(captured)
+        if stale and Path(path) == candidate.parent:
+            candidate.rename(tmp_path / "former-directory")
+            replacement.rename(candidate)
+            assert candidate.is_file()
+
+    def watch_read(fd, size):
+        block = read(fd, size)
+        blocks.append(block)
+        return block
+
+    monkeypatch.setattr(api, "CreateFileW", watch_create)
+    monkeypatch.setattr(os, "scandir", listing)
+    monkeypatch.setattr(os, "read", watch_read)
+    scan = analyzer.scan_project(str(root))
+
+    invalid = c_void_p(-1).value
+    key_calls = [call for call in calls if call[0] == candidate]
+    assert bool(key_calls) is stale
+    assert all(handle == invalid for _, handle, _, _ in key_calls)
+    src_calls = [call for call in calls if call[0] == root / "src"]
+    assert src_calls and all(handle == invalid for _, handle, _, _ in src_calls)
+    assert blocks == [accepted]
+    assert [doc.path for doc in scan.documents] == ["docs/guide.v1/nested/setup.md"]
+    assert scan.metadata["bytes_read"] == len(accepted)
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows directory pin sharing")
+def test_windows_root_and_ancestors_are_pinned_during_read(tmp_path, monkeypatch):
+    root = tmp_path / "selected"
+    _write(root, "docs/nested/guide.md", b"reconcile")
+    control = tmp_path / "rename-control"
+    control.mkdir()
+    control.rename(tmp_path / "rename-control-moved")
+    (tmp_path / "rename-control-moved").rename(control)
+    read, blocks, rename_errors = os.read, [], []
+
+    def attempt_renames(fd, size):
+        for directory in (root, root / "docs", root / "docs/nested"):
+            try:
+                directory.rename(directory.with_name(directory.name + "-moved"))
+            except OSError as exc:
+                rename_errors.append(exc.winerror)
+            else:
+                pytest.fail(f"Pinned directory could be renamed: {directory.name}")
+        block = read(fd, size)
+        blocks.append(block)
+        return block
+
+    monkeypatch.setattr(os, "read", attempt_renames)
+    scan = analyzer.scan_project(str(root))
+    assert len(rename_errors) == 3
+    assert all(error in {5, 32} for error in rename_errors)
+    assert blocks == [b"reconcile"]
+    assert [doc.path for doc in scan.documents] == ["docs/nested/guide.md"]
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows junction replacement boundary")
+def test_windows_analyzer_rejects_junction_added_after_listing(tmp_path, monkeypatch):
+    from _winapi import CreateJunction
+
+    root = tmp_path / "selected"
+    branch = root / "docs/branch"
+    old = _write(branch, "old.md", b"old in-tree data")
+    outside = tmp_path / "outside"
+    _write(outside, "private.md", b"PRIVATE_FIXTURE_CANARY")
+    scandir, read = os.scandir, os.read
+    changed, blocks = False, []
+
+    @contextmanager
+    def listing(path):
+        nonlocal changed
+        with scandir(path) as entries:
+            captured = list(entries)
+            yield iter(captured)
+        if Path(path) == branch.parent and not changed:
+            branch.rename(tmp_path / "former-branch")
+            CreateJunction(str(outside), str(branch))
+            changed = True
+
+    def watch_read(fd, size):
+        block = read(fd, size)
+        blocks.append(block)
+        return block
+
+    monkeypatch.setattr(os, "scandir", listing)
+    monkeypatch.setattr(os, "read", watch_read)
+    scan = analyzer.scan_project(str(root))
+    assert changed
+    assert blocks == []
+    assert scan.documents == ()
+    assert scan.metadata["bytes_read"] == 0
+    assert scan.metadata["omissions"] == {"linked_entry": 1}
+    assert old.exists() is False  # It was moved out of the selected fixture before the scan could read it.
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX in-flight rename boundary")
+def test_analyzer_drops_finding_when_ancestry_changes_during_read(tmp_path, monkeypatch):
+    root = tmp_path / "selected"
+    branch = root / "docs/branch"
+    secret = b"PRIVATE_FIXTURE_CANARY"
+    _write(branch, "old.md", secret)
+    kept = _write(root, "docs/ordinary/guide.md", b"Codex")
+    replacement = tmp_path / "replacement"
+    _write(replacement, "new.md", b"replacement after entry snapshot")
+    read, changed = os.read, False
+
+    def swap_after_read(fd, size):
+        nonlocal changed
+        block = read(fd, size)
+        if not changed:
+            branch.rename(tmp_path / "detached-branch")
+            replacement.rename(branch)
+            changed = True
+        return block
+
+    monkeypatch.setattr(os, "read", swap_after_read)
+    scan = analyzer.scan_project(str(root))
+    assert changed
+    assert [doc.path for doc in scan.documents] == [kept.relative_to(root).as_posix()]
+    assert scan.metadata["omissions"] == {"changed_directory": 1}
+    # The in-flight bytes may enter volatile memory; the detected change suppresses the finding.
+    assert scan.metadata["bytes_read"] == len(secret) + len(b"Codex")
+    assert secret not in repr(scan.documents).encode()
+
+
 def test_hardlink_cannot_expose_another_root(tmp_path, capsys, monkeypatch):
     outside = _write(tmp_path, "outside/reference.py", b"PRIVATE_FIXTURE_CANARY\nreconcile")
     root = tmp_path / "selected"
