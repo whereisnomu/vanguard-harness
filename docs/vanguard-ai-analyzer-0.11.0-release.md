@@ -149,4 +149,4 @@ The SHA-256 fingerprint is computed over the normalized relative path, a NUL sep
 SHA-256: fed7848cc740283a29948cf36db151d9cdf738358e63e25697825add8586f29d
 ```
 
-Release identity: version `0.11.0`, annotated tag `v0.11.0`. The tag target and final commit OID are captured in the run's external release evidence record.\r\n
+Release identity: version `0.11.0`, annotated tag `v0.11.0`. The tag target and final commit OID are captured in the run's external release evidence record.
