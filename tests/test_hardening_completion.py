@@ -184,12 +184,57 @@ def test_malformed_approval_file_is_reported_not_raised(tmp_path):
     assert result["approval_error"] == "malformed"
 
 
-@pytest.mark.skipif(os.name != "nt", reason="creation time is Windows-specific")
 def test_process_identity_detects_a_reused_pid():
     creation = process_identity(os.getpid())
     assert isinstance(creation, int)
     assert process_alive(os.getpid(), creation) is True
     assert process_alive(os.getpid(), creation + 1) is False
+
+
+def test_linux_stat_parser_handles_spaces_and_parentheses_in_comm():
+    from vanguard.process import _linux_start_time
+
+    # Fields after the final ')' start at field 3 (state); field 22 is the 20th item.
+    fields = ["S"] + ["0"] * 18 + ["123456"] + ["0"] * 10
+    stat = f"1234 (my (odd) proc) {' '.join(fields)}\n"
+    assert _linux_start_time(stat) == 123456
+    assert _linux_start_time("not a stat line") is None
+    assert _linux_start_time("1234 (x) S") is None
+
+
+def test_posix_liveness_compares_recorded_creation_time(monkeypatch):
+    import vanguard.process as process
+
+    monkeypatch.setattr(process.os, "name", "posix")
+    monkeypatch.setattr(process.os, "kill", lambda pid, sig: None)
+    monkeypatch.setattr(process, "process_identity", lambda pid: 555)
+    assert process.process_alive(1234, 555) is True
+    assert process.process_alive(1234, 556) is False
+    assert process.process_alive(1234, "bad") is False
+
+
+def test_ps_creation_time_parses_lstart_and_handles_failures(monkeypatch):
+    import vanguard.process as process
+
+    class Result:
+        returncode = 0
+        stdout = "Mon Dec 16 10:32:12 2026\n"
+
+    monkeypatch.setattr(process.subprocess, "run", lambda *a, **k: Result())
+    assert isinstance(process._ps_creation_time(1234), int)
+
+    Result.returncode = 1
+    Result.stdout = ""
+    assert process._ps_creation_time(1234) is None
+
+
+def test_process_identity_dispatches_to_linux_start_time(monkeypatch):
+    import vanguard.process as process
+
+    monkeypatch.setattr(process.os, "name", "posix")
+    monkeypatch.setattr(process.sys, "platform", "linux")
+    monkeypatch.setattr(process, "_linux_creation_time", lambda pid: 777)
+    assert process.process_identity(os.getpid()) == 777
 
 
 def test_packaged_install_detection_uses_the_package_location(monkeypatch):

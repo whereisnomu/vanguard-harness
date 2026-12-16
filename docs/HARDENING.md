@@ -194,9 +194,10 @@ Windows.
 - `run --dry-run` creates no run directory; `resume --dry-run` prints resolved
   commands for an existing run.
 
-Not covered by this verification: a real model call, a restarted chat client
-(so the live MCP session still serves the old tool set until restart), network
-checks, and the non-Windows PID path.
+Not covered by this verification: a real model call and a restarted chat
+client (so the live MCP session still serves the old tool set until restart).
+The non-Windows PID path was added later and is covered by the closure checks
+below.
 
 ## Remaining risks (deliberately not papered over)
 
@@ -208,13 +209,38 @@ checks, and the non-Windows PID path.
 2. **Worktree isolation is not a sandbox.** Workers and checks can write
    anywhere the user account can write. Job Objects, a restricted token or a
    filesystem allowlist are the next step.
-3. **PID reuse on non-Windows.** Creation time is recorded and compared on
-   Windows; other systems still use a PID liveness probe only.
-4. **Checks are arbitrary programs.** The allowlist in `gate.py` is a policy
+3. **Checks are arbitrary programs.** The allowlist in `gate.py` is a policy
    list, not a capability system; it must be reviewed when new tooling appears.
-5. **Evidence is plain text.** Redaction is pattern-based; a secret in an
+4. **Evidence is plain text.** Redaction is pattern-based; a secret in an
    unusual format can still reach `evidence/`. Treat that directory as
    sensitive.
+
+## Release closure (16 December 2026)
+
+- `tools/smoke_install.py` builds a clean virtual environment under a Cyrillic
+  path, installs the selected wheel with `[clients]`, redirects home, config,
+  state, `VANGUARD_HOME` and client config into a temporary directory, and
+  runs `--version`, `init --force`, `paths`, `validate`, `doctor`,
+  `connect opencode` and `connect check opencode`. The check asserts that the
+  CLI comes from the new venv, all bundled skills are present, the MCP stdio
+  handshake passes with the expected version, and read-only commands create no
+  state. A planted dummy `opencode` executable makes the probe deterministic on
+  machines without OpenCode installed.
+- `.github/workflows/verify.yml` runs on `windows-latest` and `ubuntu-latest`:
+  dependency sync, `ruff`, full `pytest`, wheel build, `verify_release.py
+  --wheel` and `smoke_install.py --wheel`. It uses no secrets and has only
+  read permissions. The workflow has not yet run on GitHub from this workspace.
+- POSIX process identity now uses `/proc/<pid>/stat` field 22 on Linux and
+  `ps -o lstart= -p <pid>` as a fallback on macOS/BSD. `process_alive` compares
+  the recorded creation time on every platform, closing the PID-reuse gap on
+  non-Windows systems. Parser, dispatch and liveness comparison are covered by
+  unit tests; the real POSIX path is exercised by the Ubuntu CI job.
+
+Local checks on this Windows machine: `ruff check src tests tools` is clean;
+the full `pytest -q` reports 612 passed, 33 skipped; `verify_release.py
+--wheel` reports `ok: true`; `smoke_install.py --wheel` reports `ok: true`
+with all eight steps (`installed`, `version`, `init`, `paths`, `validate`,
+`doctor`, `connect`, `mcp-handshake`).
 
 ## Suggested next steps
 
@@ -222,5 +248,4 @@ checks, and the non-Windows PID path.
   to the unit tests.
 - Publish plan-quality metrics (checks accepted on the first attempt, repair
   rate, gate reasons) instead of only token counters.
-- CI job that builds the wheel, runs `tools/verify_release.py --wheel` and
-  repeats the clean-install smoke scenario on Windows with a Cyrillic path.
+- Run the new CI workflow on a pushed branch and record its first green run.
