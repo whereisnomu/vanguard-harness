@@ -1,5 +1,10 @@
 # Vanguard Harness
 
+> Research fork: branch `research/0.12-hardening` carries configuration,
+> packaging, Windows and approval-gate fixes on top of 0.11.0.
+> See [docs/HARDENING.md](docs/HARDENING.md) for the change list and the
+> remaining risks.
+
 Vanguard — headless оркестратор для длительной разработки и исследований. Он подключается к Codex,
 OpenCode и другим совместимым клиентам через локальный MCP/CLI. Окно чата принадлежит клиенту;
 спецификация, граф задач, checkpoints, доказательства и project knowledge сохраняются на диске.

@@ -29,6 +29,10 @@ INVALID = "web_search_invalid_arguments"
 PRIVATE_CDP_NETWORKS = tuple(ipaddress.ip_network(value) for value in (
     "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.0/8", "fc00::/7", "::1/128",
 ))
+# The CDP transport logs every frame at debug level; keep it out of the app log.
+CDP_LOG = logging.getLogger(f"{__name__}.cdp")
+CDP_LOG.setLevel(logging.CRITICAL + 1)
+CDP_LOG.propagate = False
 
 
 class ProtocolError(Exception):
@@ -495,7 +499,7 @@ async def search(endpoint, query, count):
     async with asyncio.timeout(TIME_SECONDS):
         async with DirectConnection(endpoint, proxy=None, compression=None, max_size=MESSAGE_BYTES,
                                     max_queue=8, ping_interval=None, close_timeout=CLEANUP_SECONDS,
-                                    logger=logging.Logger(__name__, logging.CRITICAL + 1)) as socket:
+                                    logger=CDP_LOG) as socket:
             cdp = CDP(socket)
             rows = []
             async with AsyncExitStack() as stack:

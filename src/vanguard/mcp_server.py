@@ -14,15 +14,18 @@ from pathlib import Path
 from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations
 
-from .cli import ROOT, planner_for, usage_report as build_usage_report
+from . import __version__, approvals, gate, paths
+from .cli import planner_for, usage_report as build_usage_report
+from .contracts import PLAN_SCHEMA
 from .coordination import ProjectCoordinator
 from .launcher import codex_account_status, prepare_request
-from .process import git
+from .process import git, process_alive, process_identity
 from .profiles import authorize_codex, require_resume_profile, resolve_profile, saved_runtime
 from .research import init_workspace, status as research_status, validate_workspace
 from .runner import save_json
+from .storage import read_text
 
-JOB_ID_RE = re.compile(r"^[a-f0-9]{12}$")
+JOB_ID_RE = approvals.TASK_ID_RE
 READ_ONLY = ToolAnnotations(read_only_hint=True, destructive_hint=False, open_world_hint=False)
 WRITES = ToolAnnotations(read_only_hint=False, destructive_hint=False, idempotent_hint=False,
                          open_world_hint=False)
@@ -31,10 +34,26 @@ WRITES = ToolAnnotations(read_only_hint=False, destructive_hint=False, idempoten
 class VanguardMCPService:
     """Bounded operations over the installed Harness and caller-selected Git projects."""
 
-    def __init__(self, root=ROOT, config_file=None, popen_factory=None):
-        self.root = Path(root).expanduser().resolve()
-        self.config_file = Path(config_file).resolve() if config_file else self.root / "harness.toml"
-        self.cfg = tomllib.loads(self.config_file.read_text(encoding="utf-8"))
+    def __init__(self, root=None, config_file=None, popen_factory=None):
+        root_path = Path(root).expanduser().resolve() if root else None
+        if config_file:
+            resolved, _ = paths.resolve_config(config_file)
+            if resolved is None or not resolved.is_file():
+                raise FileNotFoundError(
+                    f"No harness.toml at {config_file}. Run `vanguard init`, or pass an existing --config path.")
+        elif root_path is not None and (root_path / "harness.toml").is_file():
+            # An explicit root is a deployment boundary; honour its configuration.
+            resolved = root_path / "harness.toml"
+        else:
+            resolved, _ = paths.resolve_config(None)
+            if resolved is not None and not resolved.is_file():
+                resolved = None
+        self.config_file = resolved
+        # Without any configuration the packaged defaults are active, exactly as in
+        # the CLI, and state goes to the user data directory.
+        self.root = root_path or (resolved.parent if resolved else paths.data_root())
+        self.cfg = (tomllib.loads(resolved.read_text(encoding="utf-8")) if resolved
+                    else paths.default_config())
         self.popen_factory = popen_factory or subprocess.Popen
 
     def project_status(self, repo_path):
@@ -44,7 +63,8 @@ class VanguardMCPService:
         changes = git(repo, "status", "--porcelain=v1").splitlines()
         return {"repo": str(repo), "branch": branch or "(detached)", "head": head,
                 "clean": not changes, "uncommitted_entries": len(changes),
-                "coordination": self.coordination_status(str(repo))["claims"]}
+                "coordination": self.coordination_status(str(repo))["claims"],
+                "server_version": __version__, "plan_schema": PLAN_SCHEMA}
 
     def coordination_status(self, repo_path):
         repo = _git_root(repo_path)
@@ -53,7 +73,7 @@ class VanguardMCPService:
             lease_seconds=self.cfg.get("coordination_lease_seconds", 300),
             poll_seconds=self.cfg.get("coordination_poll_seconds", 2),
         )
-        return {"repo": str(repo), "claims": coordinator.active_claims()}
+        return {"repo": str(repo), "claims": coordinator.active_claims(refresh=False)}
 
     def list_tasks(self, repo_path, limit=20):
         repo = _git_root(repo_path)
@@ -123,11 +143,11 @@ class VanguardMCPService:
         if hashlib.sha256(plan_bytes).hexdigest() != lifecycle.get("plan_sha256"):
             raise ValueError("Saved plan changed after review. Prepare a fresh task.")
         plan = json.loads(plan_bytes.decode("utf-8-sig"))
-        risk = plan.get("risk_review") or {"risk": "unassessed", "human_gate_required": True}
-        if requires_user_approval(plan) and not approved:
-            return {"task_id": task_id, "status": "approval_required", "risk_review": risk,
-                    "plan": _plan_summary(plan),
-                    "next": "Show this plan and ask the user before calling vanguard_run_task with approved=true."}
+        approval = gate.evaluate(plan)
+        if approval["required"]:
+            blocked = self._approval_response(task_id, job, plan, lifecycle, approved)
+            if blocked is not None:
+                return blocked
         phase = lifecycle.get("phase")
         if phase not in ("planned",):
             current = self.task_status(task_id)
@@ -190,6 +210,25 @@ class VanguardMCPService:
         report = build_usage_report(run_dir)
         return {"repo": str(repo), "task_id": task_id, **report}
 
+    def _approval_response(self, task_id, job, plan, lifecycle, approved):
+        """Require a CLI-issued token when the derived gate demands a human."""
+        where = {"approval_path": str(job / approvals.APPROVAL_FILE),
+                 "config": str(self.config_file) if self.config_file else None}
+        if not approved:
+            return {"task_id": task_id, "status": "approval_required",
+                    "risk_review": plan.get("risk_review"), "approval": gate.evaluate(plan),
+                    "plan": _plan_summary(plan), **where,
+                    "next": "Show this plan and ask the user before calling vanguard_run_task with approved=true."}
+        ok, reason = approvals.consume(self.root, task_id, lifecycle.get("plan_sha256"))
+        if ok:
+            return None
+        return {"task_id": task_id, "status": "approval_required",
+                "approval_error": reason, "risk_review": plan.get("risk_review"),
+                "approval": gate.evaluate(plan), "plan": _plan_summary(plan), **where,
+                "next": "Run `vanguard approve <task_id>` in a local terminal to confirm this exact "
+                        "plan, then call vanguard_run_task with approved=true. Tokens expire and are single-use. "
+                        "The command must use the same configuration as this server (see `config`)."}
+
     def resume_task(self, task_id, retry_failed=False, approved=False, profile=None):
         job = job_directory(self.root, task_id)
         lifecycle = _read_json(job / "lifecycle.json")
@@ -197,14 +236,14 @@ class VanguardMCPService:
         if hashlib.sha256(plan_bytes).hexdigest() != lifecycle.get("plan_sha256"):
             raise ValueError("Saved plan changed after review. Prepare a fresh task.")
         plan = json.loads(plan_bytes.decode("utf-8-sig"))
-        if requires_user_approval(plan) and not approved:
-            return {"task_id": task_id, "status": "approval_required",
-                    "risk_review": plan.get("risk_review"),
-                    "next": "Ask the user before resuming this high-risk or unassessed plan."}
         run_dir = self.root / ".vanguard" / "runs" / task_id
         state_path = run_dir / "state.json"
         if not state_path.is_file():
             return self.run_task(task_id, approved=approved)
+        if gate.evaluate(plan)["required"]:
+            blocked = self._approval_response(task_id, job, plan, lifecycle, approved)
+            if blocked is not None:
+                return blocked
         state = _read_json(state_path)
         status = state.get("status")
         if status == "running":
@@ -241,7 +280,8 @@ class VanguardMCPService:
     def _launch(self, task_id, command, *, mode):
         job = job_directory(self.root, task_id)
         cli_python = Path(sys.executable).resolve()
-        argv = [str(cli_python), "-m", "vanguard.cli", "--config", str(self.config_file), *command]
+        config_args = ["--config", str(self.config_file)] if self.config_file else []
+        argv = [str(cli_python), "-m", "vanguard.cli", *config_args, *command]
         output_path = job / "worker.log"
         environment = dict(os.environ, PYTHONUTF8="1", PYTHONIOENCODING="utf-8")
         creationflags = 0
@@ -258,6 +298,7 @@ class VanguardMCPService:
             process = self.popen_factory(argv, **options)
         now = datetime.now(timezone.utc).isoformat()
         save_json(job / "worker.json", {"pid": process.pid, "mode": mode, "started_at": now,
+                                         "creation_time": process_identity(process.pid),
                                          "log": str(output_path.resolve())})
         lifecycle_path = job / "lifecycle.json"
         lifecycle = _read_json(lifecycle_path)
@@ -281,17 +322,21 @@ def job_directory(root, task_id):
 
 
 def requires_user_approval(plan):
-    risk = plan.get("risk_review") if isinstance(plan, dict) else None
-    if not isinstance(risk, dict):
-        return True
-    return risk.get("risk") in ("high", "unassessed") or risk.get("human_gate_required") is not False
+    """Ask for a human when either the plan's actions or the review demand it."""
+    return gate.evaluate(plan)["required"]
 
 
 def create_server(service=None):
     service = service or VanguardMCPService()
-    server = FastMCP("Vanguard Harness",
-                     instructions="Use Vanguard for durable, multi-step research and software work. "
-                     "Pass the active Git project root and keep the task ID for status or resume.")
+    server = FastMCP(
+        "Vanguard Harness",
+        instructions=f"Vanguard Harness {__version__}. Use Vanguard for durable, multi-step research "
+                     "and software work. Pass the active Git project root and keep the task ID for "
+                     "status or resume. When a prepare response reports "
+                     f"approval.required=true, ask the user before calling vanguard_run_task. "
+                     f"Plan schema {PLAN_SCHEMA}.")
+    # The MCP handshake must advertise this package, not the mcp SDK version.
+    server._mcp_server.version = __version__
 
     @server.tool(annotations=READ_ONLY)
     async def vanguard_project_status(repo_path: str) -> str:
@@ -425,27 +470,26 @@ def _research_workspace(repo_path, slug):
 
 
 def _read_json(path):
-    return json.loads(Path(path).read_text(encoding="utf-8-sig"))
+    return json.loads(read_text(path, encoding="utf-8-sig"))
 
 
 def _plan_summary(plan):
     return {"name": plan.get("name", ""), "goal": plan.get("goal"),
             "spec": plan.get("spec", "")[:8_000],
             "prototype": plan.get("prototype"), "risk_review": plan.get("risk_review"),
+            "approval": gate.evaluate(plan),
             "tasks": [{"id": task["id"], "title": task["title"], "role": task.get("role", "implementer"),
                        "depends_on": task.get("depends_on", []), "paths": task["paths"],
-                       "checks": len(task["checks"])} for task in plan.get("tasks", [])]}
+                       "checks": task["checks"]} for task in plan.get("tasks", [])],
+            "integration_checks": plan.get("integration_checks", [])}
 
 
 def _pid_is_running(path):
     if not Path(path).is_file():
         return False
     try:
-        pid = _read_json(path).get("pid")
-        if not isinstance(pid, int) or pid <= 0:
-            return False
-        os.kill(pid, 0)
-        return True
+        record = _read_json(path)
+        return process_alive(record.get("pid"), record.get("creation_time"))
     except (OSError, ValueError, TypeError, KeyError):
         return False
 

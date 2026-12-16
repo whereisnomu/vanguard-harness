@@ -11,15 +11,60 @@ from dataclasses import dataclass
 from fnmatch import fnmatchcase
 from pathlib import Path
 
-from .cli import ROOT
+from . import __version__, paths
+from .process import CHECK_ENV_ALLOWLIST
 
+ROOT = paths.install_root()
 SKILL_NAME = "vanguard-orchestrator"
 MCP_NAME = "vanguard"
 GATED_TOOLS = ("vanguard_run_task", "vanguard_resume_task")
 SERVER_ARGS = ["-m", "vanguard.mcp_server"]
+CONFIG_ENV_VAR = "VANGUARD_CONFIG"
 OPENCODE_EXE_ENV = "VANGUARD_OPENCODE_EXE"
 OPENCODE_DESKTOP_EXE = Path("Programs/ai.opencode.desktop/resources/opencode-cli.exe")
+WINSTALL_HINT = 'uv tool install "vanguard-harness[clients]"'
 _WINDOWS = sys.platform == "win32"
+
+
+def require_mcp():
+    """Fail before a client config is modified when the server cannot start."""
+    try:
+        import mcp  # noqa: F401
+    except ImportError:
+        raise ValueError(
+            "The 'mcp' package is missing, so a registered server would fail to start. "
+            f'Install it with: {WINSTALL_HINT}'
+        ) from None
+    return True
+
+
+def require_skills():
+    """Fail before a client config is modified when bundled skills are missing."""
+    directory = paths.skills_dir()
+    names = paths.vanguard_skills()
+    missing = [name for name in names if not (directory / name / "SKILL.md").is_file()]
+    if not names or not (directory / SKILL_NAME / "SKILL.md").is_file() or missing:
+        raise ValueError(
+            f"Vanguard client skills are missing from {directory}; reinstall the package or run "
+            "from a checkout that has .agents/skills.")
+    return names
+
+
+def _server_env(config_file, root):
+    """Pin the server's configuration only when cwd discovery cannot find it.
+
+    The registered server starts in ``root``; a regular ``harness.toml`` there
+    is discovered deterministically, so no environment variable is needed and
+    re-registering stays idempotent. A custom name or location is pinned so the
+    server cannot silently pick a different file.
+    """
+    if not config_file:
+        return {}
+    candidate = Path(config_file).expanduser().resolve()
+    cwd = Path(root).expanduser().resolve()
+    if candidate.name == "harness.toml" and candidate.parent == cwd:
+        return {}
+    return {CONFIG_ENV_VAR: str(candidate)}
 
 
 @dataclass(frozen=True)
@@ -83,14 +128,16 @@ def _opencode_on_path():
 
 
 def connect_codex(root=ROOT, *, home=None, config_dir=None, executable=None,
-                  python_executable=None, runner=None):
-    """Register Vanguard in Codex, require confirmation for run/resume, and install its skill."""
+                  python_executable=None, runner=None, config_file=None):
+    """Register Vanguard in Codex, require confirmation for run/resume, and install its skills."""
+    require_mcp()
+    require_skills()
     root = Path(root).expanduser().resolve()
     user_home = Path(home).expanduser().resolve() if home else Path.home()
     config_path = (Path(config_dir).expanduser().resolve() / "config.toml" if config_dir
                    else _client_config("codex", user_home))
     python = str(Path(python_executable or sys.executable).expanduser().resolve())
-    expected = {"command": python, "args": SERVER_ARGS}
+    expected = {"command": python, "args": SERVER_ARGS, "env": _server_env(config_file, root)}
     cfg = _read_toml(config_path)
     existing = _object(cfg, "mcp_servers").get(MCP_NAME)
     changed = False
@@ -104,7 +151,9 @@ def connect_codex(root=ROOT, *, home=None, config_dir=None, executable=None,
         run = runner or subprocess.run
         process_env = dict(os.environ)
         process_env["CODEX_HOME"] = str(config_path.parent)
-        result = run([codex, "mcp", "add", MCP_NAME, "--", python, *expected["args"]], cwd=root,
+        env_flags = [part for key, value in expected["env"].items()
+                     for part in ("--env", f"{key}={value}")]
+        result = run([codex, "mcp", "add", MCP_NAME, *env_flags, "--", python, *expected["args"]], cwd=root,
                      env=process_env, capture_output=True, text=True, timeout=60, check=False)
         if result.returncode:
             raise RuntimeError(f"Codex could not register Vanguard MCP (exit {result.returncode}).")
@@ -116,14 +165,17 @@ def connect_codex(root=ROOT, *, home=None, config_dir=None, executable=None,
         changed = True
 
     _ensure_codex_approval(config_path, cfg)
-    installed = _install_skill(root, user_home)
+    installed = _install_skills(root, user_home)
     return {"client": "codex", "config": str(config_path), "server": MCP_NAME,
             "registered": changed, "skill": str(user_home / ".agents" / "skills" / SKILL_NAME),
-            "skill_installed": installed, "restart_required": True}
+            "skill_installed": installed.get(SKILL_NAME) == "installed",
+            "skills": installed, "warnings": _skill_warnings(installed), "restart_required": True}
 
 
-def connect_opencode(root=ROOT, *, home=None, python_executable=None):
+def connect_opencode(root=ROOT, *, home=None, python_executable=None, config_file=None):
     """Merge a local stdio MCP server and approval prompts into OpenCode's user config."""
+    require_mcp()
+    require_skills()
     root = Path(root).expanduser().resolve()
     user_home = Path(home).expanduser().resolve() if home else Path.home()
     config_path = _client_config("opencode", user_home)
@@ -136,7 +188,7 @@ def connect_opencode(root=ROOT, *, home=None, python_executable=None):
     document = _read_json(config_path)
 
     python = str(Path(python_executable or sys.executable).expanduser().resolve())
-    server = _opencode_server(python, root)
+    server = _opencode_server(python, root, _server_env(config_file, root))
     servers = _object(_object(document, "mcp"), "servers")
     changed = _register(servers, server, config_path)
 
@@ -154,36 +206,54 @@ def connect_opencode(root=ROOT, *, home=None, python_executable=None):
 
     if changed or not config_path.exists():
         _atomic_json(config_path, document)
-    installed = _install_skill(root, user_home)
+    installed = _install_skills(root, user_home)
     return {"client": "opencode", "config": str(config_path), "server": MCP_NAME,
             "configured": changed, "skill": str(user_home / ".agents" / "skills" / SKILL_NAME),
-            "skill_installed": installed, "restart_required": True}
+            "skill_installed": installed.get(SKILL_NAME) == "installed",
+            "skills": installed, "warnings": _skill_warnings(installed), "restart_required": True}
 
 
-def connect_pi(root=ROOT, *, home=None, python_executable=None):
+def connect_pi(root=ROOT, *, home=None, python_executable=None, config_file=None):
     """Register a user-level stdio server without granting Pi project trust."""
+    require_mcp()
+    require_skills()
     root = Path(root).expanduser().resolve()
     home = Path(home).expanduser().resolve() if home else Path.home()
     path = _client_config("pi", home)
     document = _read_json(path)
     python = str(Path(python_executable or sys.executable).expanduser().resolve())
-    changed = _register(_object(document, "mcpServers"), _pi_server(python), path)
+    changed = _register(_object(document, "mcpServers"), _pi_server(python, _server_env(config_file, root)), path)
     if changed:
         _atomic_json(path, document)
-    installed = _install_skill(root, home)
+    installed = _install_skills(root, home)
     return {"client": "pi", "config": str(path), "server": MCP_NAME, "configured": changed,
-            "skill": str(home / ".agents" / "skills" / SKILL_NAME), "skill_installed": installed,
+            "skill": str(home / ".agents" / "skills" / SKILL_NAME),
+            "skill_installed": installed.get(SKILL_NAME) == "installed", "skills": installed,
+            "warnings": _skill_warnings(installed),
             "restart_required": True, "approval": "manual",
             "next": "Restart Pi. Review any project trust prompt yourself; approve Vanguard run/resume explicitly."}
 
 
-def check_connection(client, root=ROOT, *, home=None, project=None, python_executable=None):
+def _skill_warnings(installed):
+    messages = []
+    for name, status in sorted(installed.items()):
+        if status == "conflict":
+            messages.append(f"A different {name} skill already exists; it was preserved. "
+                            "Remove or update it to receive this version.")
+        elif status == "missing-source":
+            messages.append(f"The {name} skill has no SKILL.md in this installation.")
+    return messages
+
+
+def check_connection(client, root=ROOT, *, home=None, project=None, python_executable=None,
+                     config_file=None):
     """Inspect user registration and probe only the known local Vanguard stdio server."""
     root = Path(root).expanduser().resolve()
     home = Path(home).expanduser().resolve() if home else Path.home()
     project = Path(project or Path.cwd()).resolve()
     path = _client_config(client, home)
     python = str(Path(python_executable or sys.executable).expanduser().resolve())
+    env = _server_env(config_file, root)
     discovery = None
     if client == "opencode":
         discovery = resolve_opencode()
@@ -203,21 +273,44 @@ def check_connection(client, root=ROOT, *, home=None, project=None, python_execu
     if client == "pi":
         result.update(approval="manual", project_trust="unverified")
     try:
-        result["configuration"], result["approval"] = _registration(client, path, python, root)
+        result["configuration"], result["approval"] = _registration(client, path, python, root, env)
     except (OSError, ValueError):
         result["configuration"] = "unavailable"
+    try:
+        require_mcp()
+        result["mcp_available"] = True
+    except ValueError as error:
+        result["mcp_available"] = False
+        result["mcp_hint"] = str(error)
     if not executable:
         result["next"] = (discovery.message if discovery is not None else
                           f"Make an existing {client} executable discoverable; nothing was installed.")
     elif client == "pi" and _pi_project_mcp(project):
         result["next"] = "Review Pi project trust and the project MCP overrides in Pi before testing there."
     elif result["configuration"] != "registered":
-        result["next"] = f"Review the user configuration, then run vanguard connect {client}."
+        result["next"] = (f"Vanguard is registered with a different interpreter, environment or "
+                          f"configuration pin than {python}. Review the user configuration, then run "
+                          f"vanguard connect {client}."
+                          if result["configuration"] == "conflict" else
+                          f"Review the user configuration, then run vanguard connect {client}.")
+    elif not result["mcp_available"]:
+        result["next"] = result["mcp_hint"]
     else:
-        result["handshake"] = _probe_stdio(python, root)
-        result["next"] = ("Restart the client and confirm Vanguard tools and approval there."
-                          if result["handshake"] == "passed" else
-                          "Check the local Vanguard Python environment and its clients extra (tools/bootstrap.ps1).")
+        status, info = _probe_stdio(python, root, env)
+        result["handshake"] = status
+        result["server_version"] = info.get("server_version")
+        result["expected_version"] = __version__
+        result["version_match"] = (info.get("server_version") == __version__
+                                    if info.get("server_version") else None)
+        if status == "passed" and result["version_match"] is False:
+            result["handshake"] = "version-mismatch"
+            result["next"] = (f"The registered server reports {info.get('server_version')}, but this "
+                              f"installation is {__version__}. Restart the client or run "
+                              f"`vanguard connect {client}` with the intended interpreter.")
+        else:
+            result["next"] = ("Restart the client and confirm Vanguard tools and approval there."
+                              if result["handshake"] == "passed" else
+                              f"Run `{python} -m vanguard.mcp_server` directly to see the startup error.")
     return result
 
 
@@ -230,20 +323,26 @@ def _client_config(client, home):
     return Path(os.environ.get(variable) or default).expanduser().resolve() / relative
 
 
-def _opencode_server(python, root):
-    return {"type": "local", "command": [python, *SERVER_ARGS], "cwd": str(root),
-            "protocol": "legacy", "codemode": False}
+def _opencode_server(python, root, env=None):
+    server = {"type": "local", "command": [python, *SERVER_ARGS], "cwd": str(root),
+              "protocol": "legacy", "codemode": False}
+    if env:
+        server["environment"] = dict(env)
+    return server
 
 
-def _pi_server(python):
-    return {"command": python, "args": SERVER_ARGS, "exposure": "direct"}
+def _pi_server(python, env=None):
+    server = {"command": python, "args": SERVER_ARGS, "exposure": "direct"}
+    if env:
+        server["env"] = dict(env)
+    return server
 
 
-def _registration(client, path, python, root):
+def _registration(client, path, python, root, env=None):
     if client == "codex":
         server = _object(_read_toml(path), "mcp_servers").get(MCP_NAME)
         policies = []
-        matches = _codex_matches(server, {"command": python, "args": SERVER_ARGS})
+        matches = _codex_matches(server, {"command": python, "args": SERVER_ARGS, "env": dict(env or {})})
         if isinstance(server, dict):
             tools = _object(server, "tools")
             policies = [_object(tools, tool).get("approval_mode", server.get("default_tools_approval_mode"))
@@ -254,14 +353,14 @@ def _registration(client, path, python, root):
             return "unavailable", "not-configured"
         document = _read_json(path)
         server = _object(_object(document, "mcp"), "servers").get(MCP_NAME)
-        matches = server == _opencode_server(python, root)
+        matches = server == _opencode_server(python, root, env)
         permissions = document.get("permissions", [])
         policies = ([_opencode_policy(permissions, f"{MCP_NAME}_{tool}") for tool in GATED_TOOLS]
                     if isinstance(permissions, list) else ["unknown"])
         approval = _approval_status(policies, "ask")
     else:
         server = _object(_read_json(path), "mcpServers").get(MCP_NAME)
-        matches = server == _pi_server(python)
+        matches = server == _pi_server(python, env)
         approval = "manual"
     status = "registered" if matches else ("not-configured" if server is None else "conflict")
     return status, approval
@@ -279,7 +378,7 @@ def _pi_project_mcp(project):
     return any((path / ".pi" / "mcp.json").exists() for path in ancestors[:ancestors.index(git_root) + 1])
 
 
-def _probe_stdio(python, root):
+def _probe_stdio(python, root, env=None):
     try:
         import anyio
         from mcp import ClientSession, StdioServerParameters
@@ -288,19 +387,26 @@ def _probe_stdio(python, root):
         return "unavailable"
 
     async def probe():
+        # StdioServerParameters replaces the child environment, so keep the
+        # variables a local server needs to start a Python process and reach git.
+        inherited = {key: value for key, value in os.environ.items()
+                     if key.upper() in {*CHECK_ENV_ALLOWLIST, "PYTHONPATH"}}
+        server_env = {**inherited, "PYTHONUTF8": "1", "PYTHONDONTWRITEBYTECODE": "1", **(env or {})}
         params = StdioServerParameters(command=python, args=["-P", *SERVER_ARGS], cwd=root,
-                                      env={"PYTHONUTF8": "1", "PYTHONDONTWRITEBYTECODE": "1"})
+                                       env=server_env)
         with anyio.fail_after(10), open(os.devnull, "w", encoding="utf-8") as errlog:
             async with stdio_client(params, errlog=errlog) as streams:
                 async with ClientSession(*streams) as session:
-                    await session.initialize()
+                    initialized = await session.initialize()
                     listing = await session.list_tools()
-                    return set(GATED_TOOLS).issubset(tool.name for tool in listing.tools)
+                    version = getattr(getattr(initialized, "serverInfo", None), "version", None)
+                    return set(GATED_TOOLS).issubset(tool.name for tool in listing.tools), version
 
     try:
-        return "passed" if anyio.run(probe) else "failed"
+        ok, version = anyio.run(probe)
+        return ("passed" if ok else "failed"), {"server_version": version}
     except Exception:
-        return "failed"
+        return "failed", {}
 
 
 def _read_json(path):
@@ -359,7 +465,9 @@ def _codex_executable(root, executable):
             return resolved
         raise FileNotFoundError(f"Codex CLI not found on PATH: {executable}")
 
-    harness_config = root / "harness.toml"
+    harness_config, _ = paths.resolve_config(None)
+    if harness_config is None or not harness_config.is_file():
+        harness_config = Path(root) / "harness.toml"
     if harness_config.is_file():
         profile = tomllib.loads(harness_config.read_text(encoding="utf-8")).get("profiles", {}).get("codex", {})
         configured = profile.get("executable")
@@ -371,6 +479,15 @@ def _codex_executable(root, executable):
     resolved = shutil.which("codex")
     if resolved:
         return resolved
+    harness_config, _ = paths.resolve_config(None)
+    if harness_config is not None and harness_config.is_file():
+        profile = tomllib.loads(harness_config.read_text(encoding="utf-8")).get("profiles", {}).get("codex", {})
+        configured = profile.get("executable")
+        if configured:
+            candidate = Path(configured)
+            resolved = candidate if candidate.is_absolute() else harness_config.parent / candidate
+            if resolved.is_file():
+                return str(resolved.resolve())
     raise FileNotFoundError("Codex CLI was not found; install it or set profiles.codex.executable in harness.toml.")
 
 
@@ -388,7 +505,9 @@ def _same_command(existing, expected):
 def _codex_matches(server, expected):
     return (isinstance(server, dict) and _same_command(server, expected)
             and server.get("enabled", True) is True
-            and not (server.keys() - {"command", "args", "enabled", "tools", "default_tools_approval_mode"}))
+            and server.get("env", {}) == expected.get("env", {})
+            and not (server.keys() - {"command", "args", "enabled", "env", "tools",
+                                      "default_tools_approval_mode"}))
 
 
 def _read_toml(path):
@@ -426,18 +545,37 @@ def _ensure_codex_approval(path, cfg):
         _atomic_write(path, candidate)
 
 
-def _install_skill(root, user_home):
-    source = Path(root) / ".agents" / "skills" / SKILL_NAME
-    target = Path(user_home) / ".agents" / "skills" / SKILL_NAME
-    if not (source / "SKILL.md").is_file():
-        raise FileNotFoundError(f"Vanguard client skill is missing: {source / 'SKILL.md'}")
-    if target.exists():
-        if _same_tree(source, target):
-            return False
-        raise FileExistsError(f"A different Vanguard skill already exists at {target}; existing files were preserved.")
-    target.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copytree(source, target)
-    return True
+def _install_skills(root, user_home):
+    """Install every bundled ``vanguard-*`` skill; never overwrite a different one."""
+    available = paths.vanguard_skills()
+    if SKILL_NAME not in available:
+        # A source checkout keeps its skills next to the code; a wheel ships them as assets.
+        source = Path(root) / ".agents" / "skills" / SKILL_NAME
+        if not (source / "SKILL.md").is_file():
+            raise FileNotFoundError(
+                f"Vanguard client skills are missing: {paths.skills_dir()}. "
+                "Reinstall the package or run from a checkout that has .agents/skills.")
+        available = [path.name for path in source.parent.iterdir()
+                     if path.name.startswith("vanguard-") and (path / "SKILL.md").is_file()]
+    base = paths.skills_dir()
+    if SKILL_NAME not in available:
+        available.append(SKILL_NAME)
+    result = {}
+    for name in available:
+        source = base / name
+        if not (source / "SKILL.md").is_file():
+            source = Path(root) / ".agents" / "skills" / name
+        target = Path(user_home) / ".agents" / "skills" / name
+        if not (source / "SKILL.md").is_file():
+            result[name] = "missing-source"
+            continue
+        if target.exists():
+            result[name] = "unchanged" if _same_tree(source, target) else "conflict"
+            continue
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copytree(source, target)
+        result[name] = "installed"
+    return result
 
 
 def _same_tree(left, right):

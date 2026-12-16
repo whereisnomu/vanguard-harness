@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from .contracts import overlap, owns, validate
-from .coordination import CoordinationConflict, FileLock, ProjectCoordinator
+from .coordination import CoordinationConflict, CoordinationError, FileLock, ProjectCoordinator
 from .control_plane import (ControlPlaneLog, POLICY_VERSION, RunEnvelopes, digest,
                             make_run_envelope, validate_run_envelope)
 from .dispatch_evidence import DispatchJournal, TaskDispatch
@@ -18,6 +18,7 @@ from .evaluation import Evaluation, RevisionChanged, git_bytes, revision
 from .learning import project_learning_dir, refresh_project_learning
 from .memory import Memory
 from .process import git, git_snapshot, run
+from .redact import redact, secrets_from_environ
 from .storage import save_json
 from .sessions import WorkPaused, checkpoint_path
 
@@ -73,7 +74,7 @@ class Orchestrator:
                  resume=False, retry_failed=False, skills_root=None, runtime=None, on_event=None,
                  coordination_wait_seconds=0, coordination_poll_seconds=2,
                  coordination_lease_seconds=300, worker_routes=None, memory_settings=None, memory_path=None,
-                 web_search_enabled=False):
+                 web_search_enabled=False, checks_inherit_env=False, checks_redact_output=True):
         self.repo = Path(repo).resolve()
         self.plan = validate(plan)
         self.root = Path(run_dir).resolve()
@@ -81,6 +82,8 @@ class Orchestrator:
         if type(max_workers) is not int or not 1 <= max_workers <= 8:
             raise ValueError("max_workers must be 1..8 (start at 1 for a local model)")
         self.max_workers, self.timeout = max_workers, timeout
+        self.checks_inherit_env = bool(checks_inherit_env)
+        self.redaction_secrets = secrets_from_environ() if checks_redact_output else ()
         self.resume, self.retry_failed = resume, retry_failed
         self.skills_root = skills_root
         self.runtime, self.on_event = runtime, on_event
@@ -398,8 +401,14 @@ class Orchestrator:
         )
 
     def observe_check(self, key, phase, index, argv, directory, *, links=None, expected=None):
+        def execute():
+            result = run(argv, directory, self.timeout, inherit_env=self.checks_inherit_env)
+            if self.redaction_secrets:
+                result["output"] = redact(result["output"], self.redaction_secrets)
+            return result
+
         return self.evaluation.observe(
-            key, phase, index, directory, lambda: run(argv, directory, self.timeout),
+            key, phase, index, directory, execute,
             argv=argv, stable=phase != "red", links=links, expected=expected,
         )
 
@@ -526,7 +535,16 @@ class Orchestrator:
         save_json(self.root / "evidence" / f"{task['id']}-{self.state['tasks'][task['id']]['attempt']}.json", evidence)
         return evidence
 
+    def _assert_lease_healthy(self):
+        """A failed heartbeat means another run may own these paths."""
+        lease = self.coordination_lease
+        if lease is not None and lease.error:
+            raise CoordinationError(
+                "The project lease heartbeat failed, so another run may own the same paths: "
+                f"{lease.error}")
+
     def integrate(self, task, evidence):
+        self._assert_lease_healthy()
         directory = Path(self.state["integration_path"])
         tip = self.state["integration_head"]
         base_tree = git(directory, "rev-parse", f"{evidence['base']}^{{tree}}")

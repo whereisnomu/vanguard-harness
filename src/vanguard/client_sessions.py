@@ -260,8 +260,9 @@ def _git_root(path):
     path = Path(path).expanduser().resolve()
     if not path.is_dir():
         raise ValueError(f"Git project does not exist: {path}")
-    result = subprocess.run(["git", "rev-parse", "--show-toplevel"], cwd=path,
-                            capture_output=True, text=True, timeout=5, check=False)
+    result = subprocess.run(["git", "-c", "core.quotePath=false", "rev-parse", "--show-toplevel"],
+                            cwd=path, capture_output=True, text=True, encoding="utf-8",
+                            errors="replace", timeout=5, check=False)
     if result.returncode:
         raise ValueError("Select a directory inside a Git project")
     return Path(result.stdout.strip()).resolve()
@@ -1121,10 +1122,7 @@ def _read_bytes(path, maximum):
     path = Path(path)
     if _is_reparse(path):
         raise ValueError("History path is a reparse point; refusing to follow it")
-    try:
-        size = path.stat().st_size
-    except OSError:
-        raise
+    size = path.stat().st_size
     if size < 0 or size > maximum:
         raise ValueError("History source exceeds the configured byte limit")
     return path.read_bytes()
@@ -1167,6 +1165,8 @@ def _title(value, fallback):
     if not isinstance(value, str) or not value.strip():
         return str(fallback)[:72]
     value = _terminal_safe(value).strip().replace("\r", " ").replace("\n", " ")
+    for pattern, replacement in SECRET_PATTERNS:
+        value = pattern.sub(replacement, value)
     return value if len(value) <= 72 else value[:69].rstrip() + "…"
 
 
