@@ -1,7 +1,27 @@
 # Подключение чатов и редакторов
 
-Статус: реализовано для Codex CLI/Desktop; настройка OpenCode подготовлена, но OpenCode на этой
-машине не установлен. Дата: 28.11.2026.
+Запустите `Start Vanguard.cmd`. Если нет `.venv`, выполните в PowerShell из папки Vanguard
+`.\tools\bootstrap.ps1` (нужен `uv` в `PATH`; не добавляйте `-WithAgents` для этого сценария).
+Используйте `Connect Vanguard to Client.cmd` или `vanguard connect codex|opencode|pi` (один клиент
+за вызов). Настройка не устанавливает и не авторизует клиент. Конфигурация и повторный запуск
+проверяются на временных каталогах; наличие конфигурации не означает живое подключение клиента.
+
+## Проверка
+
+Выполните `vanguard connect check codex` из папки проекта; для остальных клиентов укажите
+`opencode` или `pi`. Проверка не пишет конфиг и не вызывает инструменты:
+
+- `executable` — найден ли исполняемый файл (`found` / `not-installed`), без проверки входа;
+- `configuration` — совпадает ли пользовательская регистрация с локальным Vanguard
+  (`registered`, `not-configured`, `conflict`, `unavailable`);
+- `handshake` — реальное `initialize` и `tools/list` по локальному stdio, с проверкой наличия
+  инструментов запуска и продолжения (`passed`, `failed`, `not-run`, `unavailable`).
+  `handshake_scope: direct-stdio` означает проверку сервера, а не сеанса внутри клиента;
+- `approval` — состояние правил в пользовательском файле, а не подтверждение показа диалога.
+  Для Pi — `manual`: пользователь должен явно одобрить запуск или продолжение.
+
+Перезапустите клиент и проверьте инструменты и подтверждение в нём. В Codex проверьте `/mcp`,
+в OpenCode и Pi — список MCP в клиенте. Проверка Vanguard не подключает другие серверы.
 
 ## Codex Desktop и CLI
 
@@ -81,6 +101,13 @@ vanguard connect opencode
 `~/.config/opencode/opencode.json`, добавляет подтверждение инструментов запуска/продолжения и
 устанавливает тот же skill в `~/.agents/skills/`. Другие настройки и MCP-серверы сохраняются.
 
+OpenCode CLI определяется в порядке: `PATH`, абсолютный путь из `VANGUARD_OPENCODE_EXE`, затем
+Windows Desktop `%LOCALAPPDATA%/Programs/ai.opencode.desktop/resources/opencode-cli.exe`.
+Переменная окружения должна содержать один путь к существующему `.exe`, без кавычек, аргументов и
+командной строки. Неверный override не переключается молча на другой бинарник. Проверка
+`vanguard connect check opencode` показывает источник выбора; она не меняет конфиг и не меняет
+регистрацию клиента.
+
 Текущий JSONC-конфиг не перезаписывается: команда остановится и сохранит комментарии. Для него
 добавьте блок вручную:
 
@@ -108,6 +135,54 @@ vanguard connect opencode
 `<python из окружения Vanguard> -m vanguard.mcp_server`. Установите
 `.agents/skills/vanguard-orchestrator` в общую папку skills клиента и настройте у него подтверждение
 для `vanguard_run_task` и `vanguard_resume_task`.
+
+## Pi
+
+`vanguard connect pi` регистрирует локальный stdio в `~/.pi/agent/mcp.json` (или в каталоге
+`PI_CODING_AGENT_DIR`) и использует тот же `~/.agents/skills/vanguard-orchestrator`. Нужна версия Pi
+со встроенным MCP. При отличающейся записи `vanguard` настройка не перезаписывает её.
+Проектный `.pi/mcp.json` не меняется: Pi читает его после предоставления доверия, и проектная
+запись может переопределить пользовательскую. При наличии проектного файла проверка из проекта
+не заявляет успешное рукопожатие; проверьте доверие и активный сервер в Pi. Vanguard не меняет
+доверие и не подтверждает запуск автоматически. См. [Pi MCP](https://docs.pi.dev/latest/mcp) и
+[Pi Skills](https://docs.pi.dev/latest/skills).
+
+## История сессий
+
+Из папки нужного Git-проекта выполните:
+
+```text
+vanguard sessions list --client codex
+vanguard sessions search --client all --query migration
+vanguard sessions search --client all --query endpoint --all-projects
+vanguard sessions search --client opencode --query retry --content --repo .
+```
+
+Список и поиск без `--content` читают только ограниченные метаданные. `--all-projects` расширяет
+только metadata mode и не загружает историю других проектов. Content search требует явного `--repo`
+и открывает только текущий выбранный Git-проект; его нельзя объединить с `--all-projects`. Лимит —
+40 сессий на источник и 160 на вызов. `status: partial` вместе с `sources.*.incomplete_reasons`
+показывает недоступный/неподдерживаемый адаптер, ошибку и достигнутый лимит. Поиск работает в
+памяти и не создаёт индекс.
+
+Выберите ID из списка и явно запросите короткий просмотр или локальный handoff-предпросмотр:
+
+```powershell
+vanguard sessions show --client codex --id codex:THREAD_ID --repo .
+vanguard sessions handoff --client codex --id codex:THREAD_ID --repo . --task "Продолжить задачу"
+vanguard sessions import --client opencode --id opencode:SESSION_ID --repo . --task Продолжить
+```
+
+Проверяемые источники: локальные задания Harness, Codex App Server JSON-RPC, OpenCode ACP
+`session/list` плюс экспорт строго выбранного ID и Pi session JSONL версий 1–3. История не
+возобновляется, источники не меняются, фонового сканирования, сетевых запросов и вызова модели нет.
+Выдержки ограничены по размеру и помечены как недоверенный текст; удаление секретов — best-effort.
+Перед переносом сначала проверьте содержимое. `sessions import` — CLI-only: команда показывает точный
+ограниченный JSON-payload, затем требует одноразовый challenge, включающий короткий хеш payload и
+случайный nonce. Только совпавший ввод вызывает `prepare_task` один раз; источник не меняется,
+созданный план остаётся в статусе planned и не запускается. Прямой вызов MCP `vanguard_prepare_task`
+остаётся отдельным инструментом с его обычным review; MCP-сессии не имеют инструмента handoff-import.
+MCP handoff только показывает preview.
 
 ## Что агент использует
 

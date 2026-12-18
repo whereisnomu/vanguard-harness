@@ -11,6 +11,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from .contracts import overlap, safe_relative
+from .process import process_alive, process_identity
 from .storage import save_json
 
 
@@ -40,10 +41,13 @@ class FileLock:
 
     def __enter__(self):
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.file = self.path.open("a+b")
-        self.file.seek(0)
-        self.file.write(b"0")
-        self.file.flush()
+        # O_APPEND would add a byte on every acquisition; open read-write and
+        # only seed the lock region once.
+        descriptor = os.open(self.path, os.O_RDWR | os.O_CREAT, 0o600)
+        self.file = os.fdopen(descriptor, "r+b")
+        if self.file.seek(0, os.SEEK_END) == 0:
+            self.file.write(b"0")
+            self.file.flush()
         self.file.seek(0)
         try:
             if os.name == "nt":
@@ -169,7 +173,11 @@ class ProjectCoordinator:
         self.poll_seconds = poll_seconds
         self.owner = f"{socket.gethostname()}:{os.getpid()}:{uuid.uuid4().hex}"
 
-    def active_claims(self):
+    def active_claims(self, refresh=True):
+        """Return live claims. ``refresh=False`` never writes (read-only tools)."""
+        if not refresh:
+            return [dict(claim) for claim in _read_registry(self.registry_path, self.repo)["claims"]
+                    if claim["lease_until"] > time.time()]
         with FileLock(self.lock_path, blocking=True):
             state = _read_registry(self.registry_path, self.repo)
             state, changed = self._prune(state)
@@ -206,6 +214,7 @@ class ProjectCoordinator:
                     claim = {"version": COORDINATION_VERSION, "run_id": run_id,
                              "run_dir": str(Path(run_dir).resolve()), "repo": str(self.repo),
                              "paths": paths, "owner": owner, "pid": os.getpid(),
+                             "creation_time": process_identity(os.getpid()),
                              "created_at": now, "heartbeat_at": now,
                              "lease_until": time.time() + self.lease_seconds, "status": "active"}
                     state["claims"].append(claim)
@@ -251,5 +260,16 @@ class ProjectCoordinator:
 
     def _prune(self, state):
         now = time.time()
-        active = [claim for claim in state["claims"] if claim["lease_until"] > now]
+        host = socket.gethostname()
+        active = [claim for claim in state["claims"] if not self._stale(claim, now, host)]
         return ({**state, "claims": active}, len(active) != len(state["claims"]))
+
+    @staticmethod
+    def _stale(claim, now, host):
+        """An expired lease is stale, and so is a local owner whose process died."""
+        if claim["lease_until"] <= now:
+            return True
+        owner_host = str(claim.get("owner", "")).split(":")[0]
+        if owner_host and owner_host == host:
+            return not process_alive(claim.get("pid"), claim.get("creation_time"))
+        return False

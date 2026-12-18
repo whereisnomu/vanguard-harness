@@ -11,6 +11,7 @@ from datetime import datetime
 from pathlib import Path
 
 from .conversations import append_progress, list_conversations, read_conversation
+from .gate import evaluate as evaluate_gate
 from .launcher import (codex_account_status, codex_executable, ensure_model, execute_prepared_plan,
                        create_project, prepare_request, resumable_runs)
 from .process import background_process_kwargs, git, python_executable
@@ -807,10 +808,13 @@ class VanguardDesktop:
         risk = plan.get("risk_review") or {"risk": "unassessed", "human_gate_required": True}
         threats = "; ".join(risk.get("threats", [])) or "не перечислены"
         controls = "; ".join(risk.get("controls", [])) or "не перечислены"
-        gate = risk.get("human_gate_required", True)
+        decision = evaluate_gate(plan)
+        reasons = decision["summary"]
+        detail = ("\nПричины обязательного подтверждения:\n- " + "\n- ".join(reasons)) if reasons else ""
         return (f"Риск по плану: {risk.get('risk', 'unassessed')}.\n"
                 f"Угрозы: {threats}.\nМеры: {controls}.\n"
-                f"Агент просит отдельный human gate: {'да' if gate else 'нет'}.\n\n"
+                f"Требуется подтверждение человека: {'да' if decision['required'] else 'нет'}."
+                f"{detail}\n\n"
                 "Проверьте инструкцию каждой задачи, разрешённые файлы и команды проверок в плане. "
                 "Запуск создаст изменения только в отдельных Git worktree; перенос в основную ветку остаётся отдельным review.")
 

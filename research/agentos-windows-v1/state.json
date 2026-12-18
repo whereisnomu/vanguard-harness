@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "id": "agentos-windows-v1",
+  "repo": "C:\\Users\\admin\\.codex\\worktrees\\agent-os-v1\\vanguard-harness",
+  "question": "Как безопасно и доказательно реализовать первый AgentOS-подобный слой в Vanguard на Windows: простой multi-client onboarding и просмотр/продолжение локальных предыдущих сессий без потери контроля, приватности и проверки результатов?",
+  "phase": "accepted",
+  "created_at": "2026-12-12T15:25:06.024059+00:00",
+  "updated_at": "2026-12-12T18:21:36.057408+00:00",
+  "next_action": "Исследование и v1 реализация приняты; дальнейшее развитие выполняется по следующей продуктовой задаче.",
+  "done": [
+    "Источники и тезисы валидны (24/15); приняты ADR и реализация AgentOS Windows v1: подключение Codex/OpenCode/Pi, безопасный просмотр локальных сессий, ручной handoff; acceptance: 458 passed, 3 skipped, Ruff и demo пройдены."
+  ],
+  "open_questions": [],
+  "budget": {
+    "max_sessions": null,
+    "max_minutes": null,
+    "max_model_calls": null
+  }
+}

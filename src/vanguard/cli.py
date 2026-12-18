@@ -3,33 +3,92 @@
 import argparse
 import hashlib
 import importlib.metadata
+import importlib.util
 import json
 import os
 import shutil
 import sys
 import tomllib
+import traceback
 import uuid
 from pathlib import Path
 
+from . import __version__, approvals, paths
 from .agents import (ChatClient, CodexClient, CodexWorker, HermesClient, HermesWorker, LocalWorker,
                      hermes_config_preflight, make_plan, read_bounded)
 from .contracts import load
 from .evaluation_replay import SAFE_CHECKS, replay as replay_evidence, summary as evidence_summary
 from .memory import Memory
 from .learning import project_learning_dir, refresh_project_learning, review_learning
-from .process import git, run
+from .process import CHECK_ENV_ALLOWLIST, git, python_executable, run
 from .profiles import authorize_codex, require_resume_profile, resolve_profile, saved_runtime, saved_selection
 from .research import checkpoint as research_checkpoint
 from .research import init_knowledge_base, init_workspace, propose_kb, status as research_status
 from .research import validate_workspace as validate_research_workspace
 from .runner import Orchestrator, save_json
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = paths.install_root()
+
+
+def config_info(args):
+    """Return ``(config, root, config_path, source)``.
+
+    ``root`` stays the directory that owns state (``<root>/.vanguard``) so every
+    existing state path keeps working. When no configuration exists yet the
+    packaged defaults are used and state goes to the user data directory.
+    """
+    path, source = paths.resolve_config(getattr(args, "config", None))
+    if path is None:
+        return paths.default_config(), paths.data_root(), None, source
+    if not path.is_file():
+        raise FileNotFoundError(
+            f"No harness.toml at {path} (from {source}). Run `vanguard init` or pass an existing --config path.")
+    return tomllib.loads(path.read_text(encoding="utf-8")), path.parent, path, source
 
 
 def config(args):
-    path = Path(args.config).resolve() if args.config else ROOT / "harness.toml"
-    return tomllib.loads(path.read_text(encoding="utf-8")), path.parent
+    cfg, root, _, _ = config_info(args)
+    return cfg, root
+
+
+def resolve_install_path(root, value):
+    """Resolve a config path that may be absolute or install-relative."""
+    candidate = Path(value).expanduser()
+    if candidate.is_absolute():
+        return candidate
+    local = Path(root) / candidate
+    if local.exists():
+        return local
+    return paths.install_root() / candidate
+
+
+def dry_run_plan(plan, repo, run_dir, cfg, *, resume=False):
+    """Describe exactly what `run`/`resume` would execute without starting anything."""
+    from .gate import evaluate as evaluate_gate
+
+    def resolved(commands):
+        return [[python_executable() if part == "{python}" else part for part in argv]
+                for argv in commands]
+
+    tasks = []
+    writable = set()
+    for task in plan.get("tasks", []):
+        writable.update(task.get("paths", []))
+        entry = {"id": task["id"], "title": task.get("title", ""),
+                 "depends_on": task.get("depends_on", []), "paths": task.get("paths", []),
+                 "checks": resolved(task.get("checks", []))}
+        if "red" in task:
+            entry["red"] = task["red"]
+        tasks.append(entry)
+    inherit = bool(cfg.get("checks", {}).get("inherit_env", False))
+    return {"status": "dry-run", "resume": resume, "repo": str(Path(repo).resolve()),
+            "run_dir": str(Path(run_dir).resolve()), "would_dispatch": False,
+            "tasks": tasks, "integration_checks": resolved(plan.get("integration_checks", [])),
+            "writable_paths": sorted(writable),
+            "environment": {"checks_inherit_env": inherit,
+                            "allowlist": [] if inherit else sorted(CHECK_ENV_ALLOWLIST)},
+            "approval": evaluate_gate(plan),
+            "note": "Nothing was started; no worktree, run directory, worker or check was created."}
 
 
 def profile(args, cfg):
@@ -51,43 +110,57 @@ def planner_for(selected, cfg, root, cwd):
         if selected["backend"] == "hermes":
             executable = selected.get("executable", "hermes")
             if "/" in executable or "\\" in executable:
-                executable = str((root / executable).resolve())
+                executable = str(resolve_install_path(root, executable))
             elif not shutil.which(executable):
                 raise ValueError(f"Hermes CLI is not on PATH: {executable}")
             home = selected.get("home", ".tools/hermes-home")
-            home = str((root / home).resolve()) if not Path(home).is_absolute() else home
+            home = str(resolve_install_path(root, home))
             return HermesClient(executable, home, cwd, selected.get("model"),
                                 selected.get("worker_timeout", 300), selected.get("provider"))
         return client_for(selected, cfg)
     executable = selected.get("executable", "codex")
     if "/" in executable or "\\" in executable:
-        executable = str((root / executable).resolve())
+        executable = str(resolve_install_path(root, executable))
     elif not shutil.which(executable):
         raise ValueError(f"Codex CLI is not on PATH: {executable}")
     return CodexClient(executable, cwd, selected.get("model"), selected.get("worker_timeout", 300),
                        selected.get("windows_sandbox"), selected.get("reasoning_effort"))
 
 
+def web_search_settings(cfg):
+    settings = cfg.get("web_search", {})
+    if not isinstance(settings, dict) or type(settings.get("enabled", False)) is not bool:
+        raise ValueError("[web_search].enabled must be a boolean")
+    return settings
+
+
 def worker_for(selected, cfg, root, max_turns=None, max_sessions=None, context_tokens=None):
     backend = selected["backend"]
     if backend == "hermes":
-        exe = (root / selected["executable"]).resolve()
+        exe = resolve_install_path(root, selected["executable"])
         if not exe.exists():
             raise ValueError(f"Hermes is not installed at {exe}")
-        return HermesWorker(exe, root / selected["home"], selected.get("model"),
+        return HermesWorker(exe, resolve_install_path(root, selected["home"]), selected.get("model"),
                             selected.get("worker_timeout", 900), selected.get("provider"))
     if backend == "codex":
         executable = selected.get("executable", "codex")
         if "/" in executable or "\\" in executable:
-            executable = str((root / executable).resolve())
+            executable = str(resolve_install_path(root, executable))
         return CodexWorker(executable, selected.get("model"),
                            selected.get("worker_timeout", 900), selected.get("windows_sandbox"),
                            selected.get("reasoning_effort"))
     continuation = cfg.get("continuation", {})
+    search = web_search_settings(cfg)
+    endpoint = search.get("endpoint")
+    if search.get("enabled") and "endpoint" not in search:
+        endpoint = os.environ.get("OBSCURA_CDP_ENDPOINT")
     return LocalWorker(client_for(selected, cfg),
                        max_turns=max_turns if max_turns is not None else cfg.get("max_turns", 24),
                        max_sessions=max_sessions if max_sessions is not None else continuation.get("max_sessions", 8),
-                       context_tokens=context_tokens if context_tokens is not None else continuation.get("context_tokens"))
+                       context_tokens=(context_tokens if context_tokens is not None
+                                       else continuation.get("context_tokens")),
+                       web_search_enabled=search.get("enabled", False),
+                       web_search_endpoint=endpoint)
 
 
 def usage_report(directory):
@@ -175,37 +248,67 @@ def installed(name):
         return None
 
 
-def doctor(cfg, root):
+def _inside(path, parent):
+    try:
+        return Path(path).resolve().is_relative_to(Path(parent).resolve())
+    except (OSError, ValueError):
+        return False
+
+
+def doctor(cfg, root, info=None):
+    info = info or paths.describe()
     p = cfg.get("profiles", {}).get("lmstudio", {})
     client = client_for(p, {**cfg, "api_timeout": 3})
     try:
         api = {"reachable": True, "models": client.models()}
     except Exception as exc:
         api = {"reachable": False, "reason": str(exc)}
-    hermes_profile = cfg["profiles"]["hermes"]
-    hermes = root / hermes_profile["executable"]
-    hermes_home = Path(hermes_profile.get("home", ".tools/hermes-home"))
-    if not hermes_home.is_absolute():
-        hermes_home = root / hermes_home
+    hermes_profile = cfg.get("profiles", {}).get("hermes", {})
+    configured = hermes_profile.get("executable")
+    hermes = resolve_install_path(root, configured) if configured else None
+    hermes_home = resolve_install_path(root, hermes_profile.get("home", ".tools/hermes-home"))
     hermes_cli = {"reachable": False, "reason": "Hermes executable is not installed"}
-    if hermes.exists():
+    if hermes is not None and hermes.exists():
         # Version probing must not load the project provider/auth configuration or start inference.
         result = run([str(hermes), "--version"], root, 5)
         hermes_cli = {"reachable": result["code"] == 0, "code": result["code"],
                       "version": result["output"].strip()[-500:]}
-    ouroboros = root / ".tools/ouroboros-env/Scripts/ooo.exe"
+    ouroboros = resolve_install_path(root, ".tools/ouroboros-env/Scripts/ooo.exe")
+    skills = info["skills"]
+    mcp_available = importlib.util.find_spec("mcp") is not None
+    default_profile = cfg.get("default_profile")
+    selected = (cfg.get("profiles", {}).get(default_profile) or {})
+    selected_exe = selected.get("executable")
+    selected_path = resolve_install_path(root, selected_exe) if selected_exe else None
+    warnings = []
+    if info["config"]["source"] == paths.MISSING:
+        warnings.append("No harness.toml was found; packaged defaults are active. Run `vanguard init`.")
+    packaged = paths.is_packaged_install()
+    for label, value in (("Configuration", info["config"]["path"]), ("State", info["state"])):
+        if packaged and value and _inside(value, info["install_root"]):
+            warnings.append(f"{label} lives inside the installation ({info['install_root']}); "
+                            "a package-manager upgrade can replace it.")
+    if not mcp_available:
+        warnings.append("The `mcp` package is not importable in this interpreter; "
+                        "`vanguard connect` would register a server that cannot start.")
+    if selected_path is not None and not selected_path.exists():
+        warnings.append(f"Default profile '{default_profile}' points to a missing executable: {selected_path}")
     return {"python": sys.version.split()[0], "harness": installed("vanguard-harness"),
             "git": shutil.which("git"), "uv": shutil.which("uv"), "model_api": api,
-            "hermes_installed": hermes.exists(), "hermes_executable": str(hermes),
+            "hermes_installed": bool(hermes and hermes.exists()),
+            "hermes_executable": str(hermes) if hermes else None,
             "hermes": {"cli": hermes_cli, "home": str(hermes_home),
                        "provider": hermes_profile.get("provider"),
-                       "preflight": hermes_config_preflight(
+                       "preflight": (hermes_config_preflight(
                            hermes, hermes_home, root, hermes_profile.get("provider"),
-                           hermes_profile.get("model")),
+                           hermes_profile.get("model")) if hermes else {"ready": False,
+                                                                       "issues": ["not configured"]}),
                        "auth": "not probed; authenticate Hermes explicitly"},
             "ouroboros_installed": ouroboros.exists(), "honcho_sdk": installed("honcho-ai"),
             "honcho_key_configured": bool(os.environ.get(cfg.get("memory", {}).get("honcho_key_env", ""))),
-            "project_skills": sorted(p.parent.name for p in (root / ".agents/skills").glob("*/SKILL.md")),
+            "project_skills": skills["available"],
+            "mcp_available": mcp_available,
+            "config": info["config"], "paths": info, "warnings": warnings,
             "memory_backend": cfg.get("memory", {}).get("backend", "sqlite")}
 
 
@@ -237,20 +340,95 @@ def honcho_sync(cfg, export_file, session_id):
 
 
 def parser():
-    p = argparse.ArgumentParser(description="Vanguard: specification -> task DAG -> checked integration")
+    p = argparse.ArgumentParser(
+        description="Vanguard: specification -> task DAG -> checked integration",
+        epilog="Configuration order: --config, VANGUARD_CONFIG, ./harness.toml, "
+               "%LOCALAPPDATA%/vanguard/harness.toml, the install root, packaged defaults. "
+               "Run `vanguard init` to create the user-level file and `vanguard paths` to see what wins.",
+    )
+    p.add_argument("--version", action="version", version=f"vanguard-harness {__version__}")
     p.add_argument("--config", help="Path to harness.toml")
+    p.add_argument("--debug", action="store_true", help="Show a traceback instead of a one-line error")
     sub = p.add_subparsers(dest="command", required=True)
     sub.add_parser("doctor", help="Inspect installed tools and the local API; no inference")
     sub.add_parser("models", help="List models exposed by the selected API")
     sub.add_parser("start", help="Open the interactive local-agent launcher")
+    init = sub.add_parser("init", help="Write a user-level harness.toml outside the installation")
+    init.add_argument("--force", action="store_true", help="Overwrite an existing configuration file")
+    paths_parser = sub.add_parser("paths", help="Print resolved config, state and asset paths")
+    paths_parser.add_argument("--format", choices=("text", "json"), default="json")
+    context = sub.add_parser("context", help="Read the selected project's bounded run context")
+    context.add_argument("--repo", required=True, help="Explicit project root")
+    context.add_argument("--format", choices=("text", "json"), default="text")
+    analyze = sub.add_parser(
+        "analyze", help="Report bounded, local static project evidence",
+        description="Inspect one project: vanguard analyze --repo . (Markdown by default). "
+                    "Observed means a source signal; declared means a docs/config signal. "
+                    "Not_found means absent within the scan; unknown means insufficient or conflicting evidence. "
+                    "Nothing is marked tested. Limits: 1,000 files, 1 MiB per file, 10 MiB total. "
+                    "This does not evaluate model quality or install per-request hooks.",
+    )
+    analyze.add_argument("--repo", required=True, help="Explicit local project root (e.g. .)")
+    analyze.add_argument("--format", choices=("markdown", "json"), default="markdown")
     connect = sub.add_parser("connect", help="Connect a chat client to the persistent Vanguard MCP server")
     connect_sub = connect.add_subparsers(dest="client", required=True)
-    connect_sub.add_parser("codex", help="Connect Codex CLI/Desktop and install the Vanguard skill")
-    connect_sub.add_parser("opencode", help="Connect OpenCode and install the Vanguard skill")
+    for client, help_text in (
+        ("codex", "Connect Codex CLI/Desktop and install the Vanguard skill"),
+        ("opencode", "Connect OpenCode and install the Vanguard skill"),
+        ("pi", "Configure Pi and the shared Vanguard skill"),
+    ):
+        client_parser = connect_sub.add_parser(client, help=help_text)
+        client_parser.add_argument("--auto-context", action="store_true", help="Manage a project-local hook")
+        client_parser.add_argument("--repo", help="Explicit project root for --auto-context")
+        operations = client_parser.add_mutually_exclusive_group()
+        for operation in ("preview", "install", "status", "remove"):
+            operations.add_argument(f"--{operation}", dest="auto_context_operation", action="store_const",
+                                    const=operation, help=f"{operation.capitalize()} the auto-context adapter")
+    connect_check = connect_sub.add_parser(
+        "check", help="Check client registration and local MCP handshake",
+        epilog="OpenCode lookup order: PATH, VANGUARD_OPENCODE_EXE (absolute path, no quotes or arguments), "
+               "then %LOCALAPPDATA%/Programs/ai.opencode.desktop/resources/opencode-cli.exe. "
+               "An invalid override stops lookup when OpenCode is not on PATH.",
+    )
+    connect_check.add_argument("check_client", choices=("codex", "opencode", "pi"))
+    sessions = sub.add_parser("sessions", help="Browse local agent history and prepare a reviewed handoff")
+    sessions_sub = sessions.add_subparsers(dest="sessions_command", required=True)
+    session_list = sessions_sub.add_parser("list", help="List session metadata for one client")
+    session_list.add_argument("--client", choices=("harness", "codex", "opencode", "pi"), required=True)
+    session_list.add_argument("--repo", default=".")
+    session_list.add_argument("--limit", type=int, default=20)
+    session_list.add_argument("--all-projects", action="store_true",
+                              help="List metadata from other projects; contents still require an exact ID")
+    session_show = sessions_sub.add_parser("show", help="Show a bounded excerpt from one exact session ID")
+    session_show.add_argument("--client", choices=("harness", "codex", "opencode", "pi"), required=True)
+    session_show.add_argument("--id", required=True)
+    session_show.add_argument("--repo", default=".")
+    session_search = sessions_sub.add_parser("search", help="Search bounded session metadata or selected-project content")
+    session_search.add_argument("--query", required=True)
+    session_search.add_argument("--client", choices=("all", "harness", "codex", "opencode", "pi"), default="all")
+    session_search.add_argument("--repo", help="Git project; required with --content")
+    session_search.add_argument("--limit", type=int, default=20)
+    session_search.add_argument("--all-projects", action="store_true", help="Search metadata across projects")
+    session_search.add_argument("--content", action="store_true", help="Search redacted content in this project only")
+    session_handoff = sessions_sub.add_parser("handoff", help="Preview a local handoff from one selected session")
+    session_handoff.add_argument("--client", choices=("harness", "codex", "opencode", "pi"), required=True)
+    session_handoff.add_argument("--id", required=True)
+    session_handoff.add_argument("--repo", default=".")
+    session_handoff.add_argument("--task", required=True, help="The current task this historical context may inform")
+    session_import = sessions_sub.add_parser("import", help="Review and prepare one plan from a selected session")
+    session_import.add_argument("--client", choices=("harness", "codex", "opencode", "pi"), required=True)
+    session_import.add_argument("--id", required=True)
+    session_import.add_argument("--repo", required=True, help="Explicit current Git project")
+    session_import.add_argument("--task", required=True, help="The current task this historical context may inform")
+    session_import.add_argument("--profile", help="Vanguard planner profile")
     worker = sub.add_parser("worker-run", help=argparse.SUPPRESS)
     worker.add_argument("job_dir")
     v = sub.add_parser("validate", help="Validate a task plan without executing commands")
     v.add_argument("plan")
+    approve_parser = sub.add_parser("approve", help="Issue a short-lived human approval token for a prepared task")
+    approve_parser.add_argument("task_id")
+    approve_parser.add_argument("--ttl", type=int, default=approvals.DEFAULT_TTL,
+                               help="Token lifetime in seconds (30..3600)")
     plan = sub.add_parser("plan", help="Draft and validate a JSON plan; does not execute it")
     plan.add_argument("--request-file", required=True)
     plan.add_argument("--repo", required=True)
@@ -270,6 +448,8 @@ def parser():
         r.add_argument("--max-sessions", type=int, help="Fresh contexts per invocation; then pause durably")
         r.add_argument("--context-tokens", type=int, help="Cap context budget; LM Studio loaded limit also applies")
         r.add_argument("--progress", action="store_true", help="Print task/tool/context progress to stderr")
+        r.add_argument("--dry-run", action="store_true",
+                       help="Print resolved checks, paths and environment without executing")
     s = sub.add_parser("status")
     s.add_argument("run_dir")
     evidence = sub.add_parser("evidence", help="Show metadata-only evaluation evidence for a run")
@@ -341,13 +521,86 @@ def parser():
         cmd.add_argument("--base-url")
         cmd.add_argument("--model")
         cmd.add_argument("--key-env")
+    # Accept --config/--debug after the command too; SUPPRESS keeps the
+    # top-level value when the option is omitted.
+    for child in sub.choices.values():
+        child.add_argument("--config", default=argparse.SUPPRESS, help=argparse.SUPPRESS)
+        child.add_argument("--debug", action="store_true", default=argparse.SUPPRESS, help=argparse.SUPPRESS)
     return p
+
+
+def init_command(args):
+    explicit = getattr(args, "config", None)
+    target = Path(explicit).expanduser().resolve() if explicit else paths.user_config_path()
+    if target.exists() and not args.force:
+        raise FileExistsError(f"{target} already exists; pass --force to replace it")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    text = paths.render_initial_config()
+    warnings = []
+    if not (paths.install_root() / ".tools").is_dir():
+        warnings.append("No bundled .tools directory; the default profile is lmstudio.")
+    target.write_text(text, encoding="utf-8")
+    info = paths.describe(str(target) if explicit else None)
+    info["mcp"] = {"available": importlib.util.find_spec("mcp") is not None}
+    if not info["mcp"]["available"]:
+        warnings.append('The mcp package is missing; install it with: uv tool install "vanguard-harness[clients]"')
+    effective, source = paths.resolve_config(None)
+    if effective is not None and effective.resolve() != target.resolve():
+        warnings.append(f"{effective} ({source}) takes precedence over the new file in this directory.")
+    return {"config": str(target), "created": True, "next": "Run `vanguard doctor` to check profiles.",
+            "warnings": warnings, "effective_config": str(effective) if effective else None,
+            "paths": info}
+
+
+def paths_command(args):
+    info = paths.describe(getattr(args, "config", None))
+    info["mcp"] = {"available": importlib.util.find_spec("mcp") is not None}
+    if args.format == "text":
+        return "\n".join([
+            f"install root: {info['install_root']}",
+            f"package:      {info['package']}",
+            f"config:       {info['config']['path'] or '(none)'} [{info['config']['source']}]",
+            f"data root:    {info['data_root']}",
+            f"state:        {info['state']}",
+            f"skills:       {info['skills']['dir']} ({', '.join(info['skills']['available']) or 'none'})",
+            f"mcp:          {'available' if info['mcp']['available'] else 'missing'}",
+        ])
+    return info
 
 
 def main(argv=None):
     args = parser().parse_args(argv)
     try:
         command = args.command
+        if command == "paths":
+            resolved = paths_command(args)
+            print(resolved if isinstance(resolved, str)
+                  else json.dumps(resolved, ensure_ascii=False, indent=2))
+            return 0
+        if command == "init":
+            print(json.dumps(init_command(args), ensure_ascii=False, indent=2))
+            return 0
+        if command == "analyze":
+            from .analyzer import analyze_project, render_report
+
+            print(render_report(analyze_project(args.repo), args.format), end="")
+            return 0
+        if command == "context":
+            from .prompt_context import render_capsule
+
+            print(render_capsule(args.repo, args.format), end="")
+            return 0
+        if command == "connect" and args.client != "check":
+            if args.auto_context:
+                from .auto_context import configure_adapter
+
+                if args.repo is None:
+                    raise ValueError("Pass --repo explicitly with --auto-context")
+                result = configure_adapter(args.client, args.repo, args.auto_context_operation or "preview")
+                print(json.dumps(result, ensure_ascii=False, indent=2))
+                return int(result["status"] == "unknown")
+            if args.repo is not None or args.auto_context_operation:
+                raise ValueError("--repo and adapter operations require --auto-context")
         if command == "reconcile":
             from .reconciliation import reconcile
 
@@ -355,23 +608,78 @@ def main(argv=None):
             print(json.dumps(result, ensure_ascii=False, indent=2))
             return {"safe_to_continue": 0, "human_review": 1, "blocked": 2}[result["decision"]]
         cfg, root = config(args)
+        config_path, config_source = paths.resolve_config(getattr(args, "config", None))
+        if config_path is not None and not config_path.is_file():
+            raise FileNotFoundError(
+                f"No harness.toml at {config_path} (from {config_source}). "
+                "Run `vanguard init` or pass an existing --config path.")
         if command == "doctor":
-            result = doctor(cfg, root)
+            result = doctor(cfg, root, paths.describe(getattr(args, "config", None)))
         elif command == "start":
             from .launcher import menu
-            return menu(cfg, root, config_file=args.config)
+            return menu(cfg, root, config_file=str(config_path) if config_path else None)
         elif command == "connect":
-            from .client_setup import connect_codex, connect_opencode
-            result = (connect_codex(root) if args.client == "codex" else connect_opencode(root))
+            from .client_setup import check_connection, connect_codex, connect_opencode, connect_pi
+            default_config = (root / "harness.toml").resolve()
+            pinned = (config_path if config_path is not None
+                      and config_path.resolve().parent == root.resolve()
+                      and config_path.resolve() != default_config else None)
+            if args.client == "check":
+                result = (check_connection(args.check_client, root, config_file=pinned) if pinned
+                          else check_connection(args.check_client, root))
+            else:
+                connect = {"codex": connect_codex, "opencode": connect_opencode, "pi": connect_pi}[args.client]
+                result = connect(root, config_file=pinned) if pinned else connect(root)
+        elif command == "approve":
+            task_id = args.task_id
+            if not approvals.TASK_ID_RE.fullmatch(task_id):
+                raise ValueError("Invalid task ID; pass the 12-character Vanguard task ID.")
+            job = root / ".vanguard" / "jobs" / task_id
+            record = approvals.issue_for_task(root, task_id, args.ttl)
+            result = {"task_id": task_id, "approved": True, "expires_at": record["expires_at"],
+                      "token": record["token"], "approval_path": str(job / approvals.APPROVAL_FILE),
+                      "next": "Call vanguard_run_task or vanguard_resume_task with approved=true before it expires."}
+        elif command == "sessions":
+            from .client_sessions import (confirmed_handoff_import, handoff_preview, list_sessions,
+                                          search_sessions, show_session)
+            repo = Path(getattr(args, "repo", None) or ".").expanduser().resolve()
+            if args.sessions_command == "list":
+                result = list_sessions(args.client, repo, all_projects=args.all_projects,
+                                       limit=args.limit, harness_root=root)
+                if args.client == "opencode" and result["status"] != "ok":
+                    print(json.dumps(result, ensure_ascii=False, indent=2))
+                    return 1
+            elif args.sessions_command == "show":
+                result = show_session(args.client, args.id, repo, harness_root=root)
+            elif args.sessions_command == "search":
+                if args.content and not args.repo:
+                    raise ValueError("Pass --repo explicitly when searching session content")
+                result = search_sessions(args.query, repo, client=args.client, content=args.content,
+                                         all_projects=args.all_projects, limit=args.limit, harness_root=root)
+            elif args.sessions_command == "import":
+                from .mcp_server import VanguardMCPService
+
+                service = VanguardMCPService(root, config_file=args.config)
+                result = confirmed_handoff_import(
+                    args.client, args.id, repo, args.task,
+                    lambda request: service.prepare_task(str(repo), request, profile=args.profile),
+                    harness_root=root,
+                )
+                if result["status"] != "planned":
+                    print(json.dumps(result, ensure_ascii=False, indent=2))
+                    return 1 if result["status"] == "interactive-required" else 0
+            else:
+                result = handoff_preview(args.client, args.id, repo, args.task, harness_root=root)
         elif command == "worker-run":
             from .launcher import execute_prepared_plan
             job_dir = Path(args.job_dir).expanduser().resolve()
             lifecycle = json.loads((job_dir / "lifecycle.json").read_text(encoding="utf-8"))
             if not lifecycle.get("backend"):
                 raise ValueError("Saved plan has no worker profile. Prepare it again with an explicit profile.")
-            config_file = Path(args.config).resolve() if args.config else root / "harness.toml"
+            if config_path is None:
+                raise ValueError("No harness.toml found; run `vanguard init` before starting a worker.")
             result = execute_prepared_plan(job_dir, lifecycle["backend"], lifecycle.get("model"),
-                                           config_file=config_file, runner=main)
+                                           config_file=config_path, runner=main)
             print(json.dumps({"status": result["status"], "run_dir": str(result["run_dir"]),
                               "integration_path": str(result["integration_path"])
                               if result["integration_path"] else None}, ensure_ascii=False, indent=2))
@@ -406,6 +714,10 @@ def main(argv=None):
             run_dir = Path(args.run_dir).resolve() if args.run_dir else root / ".vanguard/runs" / uuid.uuid4().hex[:12]
             plan = load(run_dir / "plan.json" if resume else args.plan)
             repo = json.loads((run_dir / "state.json").read_text(encoding="utf-8"))["repo"] if resume else args.repo
+            if getattr(args, "dry_run", False):
+                print(json.dumps(dry_run_plan(plan, repo, run_dir, cfg, resume=resume),
+                                 ensure_ascii=False, indent=2))
+                return 0
             saved = saved_runtime(run_dir) if resume else {}
             if resume:
                 require_resume_profile(saved, args.profile)
@@ -466,12 +778,15 @@ def main(argv=None):
                                   max_workers=args.workers if args.workers is not None else cfg.get("max_workers", 1),
                                   timeout=cfg.get("check_timeout", 120), resume=resume,
                                   retry_failed=getattr(args, "retry_failed", False),
-                                  skills_root=root / ".agents/skills", runtime=runtime,
+                                  skills_root=paths.skills_dir(), runtime=runtime,
                                   on_event=progress if args.progress else None,
                                   coordination_wait_seconds=cfg.get("coordination_wait_seconds", 86400),
                                   coordination_poll_seconds=cfg.get("coordination_poll_seconds", 2),
                                   coordination_lease_seconds=cfg.get("coordination_lease_seconds", 300),
                                   worker_routes=effective_routes, memory_settings=cfg.get("memory"),
+                                  web_search_enabled=web_search_settings(cfg).get("enabled", False),
+                                  checks_inherit_env=cfg.get("checks", {}).get("inherit_env", False),
+                                  checks_redact_output=cfg.get("checks", {}).get("redact_output", True),
                                   memory_path=(root / ".vanguard/memory.sqlite3"
                                                if cfg.get("memory", {}).get("backend") == "honcho" else None))
             result = runner.execute()
@@ -569,6 +884,8 @@ def main(argv=None):
         print(json.dumps(result, ensure_ascii=False, indent=2))
         return 0
     except (Exception, KeyboardInterrupt) as exc:
+        if getattr(args, "debug", False) and not isinstance(exc, KeyboardInterrupt):
+            traceback.print_exc()
         print(f"Vanguard: {type(exc).__name__}: {exc}", file=sys.stderr)
         return 130 if isinstance(exc, KeyboardInterrupt) else 1
 

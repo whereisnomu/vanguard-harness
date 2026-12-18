@@ -86,6 +86,33 @@ def test_expired_claim_is_reclaimed_and_foreign_release_is_ignored(tmp_path):
     assert lease.release() is False
 
 
+def test_claim_from_a_dead_local_process_is_pruned_immediately(tmp_path):
+    import os
+    import socket
+    import subprocess
+    import sys
+
+    from vanguard import coordination, storage
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    owner = coordinator(tmp_path, repo)
+    dead = subprocess.Popen([sys.executable, "-c", "pass"])
+    dead.wait(timeout=30)
+    claim = {"version": coordination.COORDINATION_VERSION, "run_id": "run-dead",
+             "run_dir": str(tmp_path / "run-dead"), "repo": str(owner.repo),
+             "paths": ["src/"], "owner": f"{socket.gethostname()}:{os.getpid()}:dead-owner",
+             "pid": dead.pid, "heartbeat_at": "2026-01-01T00:00:00+00:00",
+             "lease_until": time.time() + 300, "status": "active"}
+    storage.save_json(owner.registry_path, {"version": coordination.COORDINATION_VERSION,
+                                            "repo": str(owner.repo), "claims": [claim]})
+
+    # A read-only view reports the stored claim; the writing path prunes it.
+    assert [row["run_id"] for row in owner.active_claims(refresh=False)] == ["run-dead"]
+    assert owner.active_claims() == []
+    assert [row["run_id"] for row in owner.active_claims(refresh=False)] == []
+
+
 def test_heartbeat_extends_live_claim_and_owner_can_release(tmp_path):
     repo = tmp_path / "repo"
     repo.mkdir()

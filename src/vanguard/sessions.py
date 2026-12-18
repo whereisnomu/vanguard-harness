@@ -7,19 +7,24 @@ from .contracts import safe_relative
 from .storage import save_json, write_bytes
 
 
-REDACTED_REFRAME_ARGUMENTS = '{"_vanguard_redacted":true}'
+REDACTED_TOOL_ARGUMENTS = '{"_vanguard_redacted":true}'
+
+
+def redact_tool_calls(value, names):
+    if isinstance(value, dict):
+        clean = {key: redact_tool_calls(item, names) for key, item in value.items()}
+        function = value.get("function")
+        if (isinstance(function, dict)
+                and any(function.get("name") == name for name in names)):
+            clean["function"]["arguments"] = REDACTED_TOOL_ARGUMENTS
+        return clean
+    if isinstance(value, list):
+        return [redact_tool_calls(item, names) for item in value]
+    return value
 
 
 def redact_reframe_calls(value):
-    if isinstance(value, dict):
-        clean = {key: redact_reframe_calls(item) for key, item in value.items()}
-        function = value.get("function")
-        if isinstance(function, dict) and function.get("name") == "reframe":
-            clean["function"]["arguments"] = REDACTED_REFRAME_ARGUMENTS
-        return clean
-    if isinstance(value, list):
-        return [redact_reframe_calls(item) for item in value]
-    return value
+    return redact_tool_calls(value, {"reframe"})
 
 
 class WorkPaused(RuntimeError):
@@ -117,7 +122,8 @@ class Session:
 
     def journal(self, value):
         with (self.root / "journal.jsonl").open("a", encoding="utf-8") as out:
-            out.write(json.dumps(redact_reframe_calls(value), ensure_ascii=False) + "\n")
+            entry = redact_tool_calls(value, {"reframe", "web_search"})
+            out.write(json.dumps(entry, ensure_ascii=False) + "\n")
 
     def start_tool(self, call, before=None, after=None):
         self.data["inflight"] = {"call": call, "before": before, "after": after}

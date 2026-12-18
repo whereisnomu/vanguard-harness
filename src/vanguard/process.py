@@ -19,14 +19,155 @@ def python_executable():
     return os.environ.get("VANGUARD_PYTHON", sys.executable)
 
 
+CHECK_ENV_ALLOWLIST = frozenset({
+    "PATH", "SYSTEMROOT", "WINDIR", "COMSPEC", "PATHEXT", "TEMP", "TMP", "TMPDIR",
+    "USERPROFILE", "HOME", "APPDATA", "LOCALAPPDATA", "SYSTEMDRIVE", "HOMEDRIVE", "HOMEPATH",
+})
+
+
+def _kernel32():
+    import ctypes
+    from ctypes import wintypes
+
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+    kernel32.OpenProcess.restype = wintypes.HANDLE
+    kernel32.GetExitCodeProcess.argtypes = (wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD))
+    kernel32.GetExitCodeProcess.restype = wintypes.BOOL
+    kernel32.GetProcessTimes.argtypes = (wintypes.HANDLE, ctypes.POINTER(wintypes.FILETIME),
+                                        ctypes.POINTER(wintypes.FILETIME),
+                                        ctypes.POINTER(wintypes.FILETIME),
+                                        ctypes.POINTER(wintypes.FILETIME))
+    kernel32.GetProcessTimes.restype = wintypes.BOOL
+    kernel32.CloseHandle.argtypes = (wintypes.HANDLE,)
+    return ctypes, wintypes, kernel32
+
+
+def _creation_time(ctypes, wintypes, kernel32, handle):
+    created, exited, kernel, user = (wintypes.FILETIME() for _ in range(4))
+    if not kernel32.GetProcessTimes(handle, ctypes.byref(created), ctypes.byref(exited),
+                                    ctypes.byref(kernel), ctypes.byref(user)):
+        return None
+    return (created.dwHighDateTime << 32) | created.dwLowDateTime
+
+
+def _linux_start_time(stat_text):
+    """Parse field 22 (starttime) from /proc/<pid>/stat text."""
+    # The comm field may contain spaces and parentheses, so split after the last ')'.
+    close = stat_text.rfind(")")
+    if close < 0:
+        return None
+    fields = stat_text[close + 1:].split()
+    try:
+        # fields[0] is field 3 (state); field 22 is index 19.
+        return int(fields[19])
+    except (IndexError, ValueError):
+        return None
+
+
+def _linux_creation_time(pid):
+    try:
+        return _linux_start_time(Path(f"/proc/{pid}/stat").read_text(encoding="utf-8", errors="replace"))
+    except OSError:
+        return None
+
+
+def _ps_creation_time(pid):
+    """Creation time from ``ps -o lstart=`` for macOS and other POSIX systems."""
+    try:
+        result = subprocess.run(["ps", "-o", "lstart=", "-p", str(pid)], capture_output=True,
+                                text=True, timeout=5, check=False)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if result.returncode or not result.stdout.strip():
+        return None
+    try:
+        return int(time.mktime(time.strptime(result.stdout.strip(), "%a %b %d %H:%M:%S %Y")))
+    except (OverflowError, ValueError):
+        return None
+
+
+def process_identity(pid):
+    """Creation timestamp that distinguishes a reused PID from the original process."""
+    try:
+        pid = int(pid)
+    except (TypeError, ValueError):
+        return None
+    if pid <= 0:
+        return None
+    if os.name == "nt":
+        ctypes, wintypes, kernel32 = _kernel32()
+        handle = kernel32.OpenProcess(0x1000, False, pid)
+        if not handle:
+            return None
+        try:
+            return _creation_time(ctypes, wintypes, kernel32, handle)
+        finally:
+            kernel32.CloseHandle(handle)
+    if sys.platform.startswith("linux"):
+        created = _linux_creation_time(pid)
+        if created is not None:
+            return created
+    return _ps_creation_time(pid)
+
+
+def process_alive(pid, creation_time=None):
+    """Probe liveness without signalling the process.
+
+    ``os.kill(pid, 0)`` is not a no-op on Windows: it opens the process with
+    ``PROCESS_TERMINATE`` and can report a dead PID as alive while a handle is
+    still open. Ask the kernel for the exit code instead. When a recorded
+    creation time is present, a reused PID is reported as dead.
+    """
+    try:
+        pid = int(pid)
+    except (TypeError, ValueError):
+        return False
+    if pid <= 0:
+        return False
+    if os.name != "nt":
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return False
+        except PermissionError:
+            pass
+        except OSError:
+            return False
+        if creation_time is not None:
+            actual = process_identity(pid)
+            if actual is not None:
+                try:
+                    recorded = int(creation_time)
+                except (TypeError, ValueError):
+                    return False
+                if actual != recorded:
+                    return False
+        return True
+    ctypes, wintypes, kernel32 = _kernel32()
+    handle = kernel32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+    if not handle:
+        return ctypes.get_last_error() == 5  # access denied means the process exists
+    try:
+        if creation_time is not None:
+            actual = _creation_time(ctypes, wintypes, kernel32, handle)
+            if actual is not None and int(creation_time) != actual:
+                return False
+        code = wintypes.DWORD()
+        if not kernel32.GetExitCodeProcess(handle, ctypes.byref(code)):
+            return False
+        return code.value == 259  # STILL_ACTIVE
+    finally:
+        kernel32.CloseHandle(handle)
+
+
 def run(argv, cwd, timeout=120, env=None, input_text=None, inherit_env=True):
     argv = [python_executable() if a == "{python}" else a for a in argv]
     if inherit_env:
         variables = dict(os.environ)
     else:
-        allowed = {"PATH", "SYSTEMROOT", "WINDIR", "COMSPEC", "PATHEXT", "TEMP", "TMP", "TMPDIR",
-                   "USERPROFILE", "HOME", "APPDATA", "LOCALAPPDATA", "SYSTEMDRIVE", "HOMEDRIVE", "HOMEPATH"}
-        variables = {key: value for key, value in os.environ.items() if key.upper() in allowed}
+        variables = {key: value for key, value in os.environ.items()
+                     if key.upper() in CHECK_ENV_ALLOWLIST}
     variables.update(PYTHONDONTWRITEBYTECODE="1", PYTHONUTF8="1", PYTHONIOENCODING="utf-8")
     variables.update(env or {})
     started = time.monotonic()
@@ -52,7 +193,20 @@ def run(argv, cwd, timeout=120, env=None, input_text=None, inherit_env=True):
                     os.killpg(p.pid, signal.SIGKILL)
                 except ProcessLookupError:
                     pass
-            p.wait()
+            try:
+                p.wait(timeout=15)
+            except subprocess.TimeoutExpired:
+                # taskkill can fail on a protected child; never wait forever.
+                kill = getattr(p, "kill", None)
+                if kill is not None:
+                    try:
+                        kill()
+                    except OSError:
+                        pass
+                try:
+                    p.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    pass
         log.seek(0, 2)
         length = log.tell()
         log.seek(max(0, length - 32000))

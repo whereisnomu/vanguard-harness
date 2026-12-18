@@ -1,0 +1,42 @@
+"""Redact credential-shaped text before it is persisted or shown to a model.
+
+Check commands run with a minimal environment by default, but their output can
+still echo a token from a config file, a URL or a literal test fixture. Every
+piece of raw output that lands in ``evidence/``, ``state.json`` or a repair
+prompt goes through :func:`redact` first.
+"""
+
+import os
+import re
+
+SENSITIVE_NAME = re.compile(r"(?i)(api[_-]?key|token|secret|password|passwd|credential|auth)")
+
+PATTERNS = (
+    (re.compile(r"\b(sk-[A-Za-z0-9_\-]{12,})"), "[redacted-api-key]"),
+    (re.compile(r"\b(gh[pousr]_[A-Za-z0-9]{16,})"), "[redacted-github-token]"),
+    (re.compile(r"\b(AKIA[0-9A-Z]{16})\b"), "[redacted-aws-key]"),
+    (re.compile(r"\b(xox[abprs]-[A-Za-z0-9\-]{10,})"), "[redacted-slack-token]"),
+    (re.compile(r"(?i)\b(bearer)\s+([A-Za-z0-9._\-]{16,})"), r"\1 [redacted]"),
+    (re.compile(r"(?i)([\w.\-]*(?:key|token|secret|password)\s*[=:]\s*)([^\s,;\"']{8,})"),
+     r"\1[redacted]"),
+)
+
+
+def secrets_from_environ(environ=None, minimum=8):
+    """Values whose variable name looks like a credential, longest first."""
+    environment = os.environ if environ is None else environ
+    values = {value for key, value in environment.items()
+              if isinstance(value, str) and len(value) >= minimum and SENSITIVE_NAME.search(key)}
+    return sorted(values, key=len, reverse=True)
+
+
+def redact(text, secrets=()):
+    """Replace known secret values and credential shapes; never mutates input."""
+    if not isinstance(text, str) or not text:
+        return text
+    for value in secrets:
+        if value:
+            text = text.replace(value, "[redacted]")
+    for pattern, replacement in PATTERNS:
+        text = pattern.sub(replacement, text)
+    return text

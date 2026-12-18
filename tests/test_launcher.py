@@ -221,7 +221,7 @@ def test_menu_resume_keeps_hermes_backend(tmp_path, monkeypatch):
     monkeypatch.setattr(cli, "main", lambda argv: calls.append(argv) or 0)
 
     assert launcher.menu({}, root) == 0
-    assert calls == [["--config", str(root / "harness.toml"), "resume", str(run), "--progress"]]
+    assert calls == [["resume", str(run), "--progress"]]
 
 
 def test_menu_creates_a_research_workspace_through_the_cli(tmp_path, monkeypatch):
@@ -237,7 +237,7 @@ def test_menu_creates_a_research_workspace_through_the_cli(tmp_path, monkeypatch
     monkeypatch.setattr(cli, "main", lambda argv: calls.append(argv) or 0)
 
     assert menu({}, root) == 0
-    assert calls == [["--config", str(root / "harness.toml"), "research", "init", "--repo", str(repo),
+    assert calls == [["research", "init", "--repo", str(repo),
                       "--slug", "safe-agents", "--question", "How should agents persist work?"]]
 
 
@@ -253,7 +253,7 @@ def test_menu_initializes_the_shared_knowledge_base_through_the_cli(tmp_path, mo
     monkeypatch.setattr(cli, "main", lambda argv: calls.append(argv) or 0)
 
     assert menu({}, root) == 0
-    assert calls == [["--config", str(root / "harness.toml"), "research", "kb-init"]]
+    assert calls == [["research", "kb-init"]]
 
 
 def test_menu_opens_project_learning_report(tmp_path, monkeypatch):
@@ -270,4 +270,4 @@ def test_menu_opens_project_learning_report(tmp_path, monkeypatch):
     monkeypatch.setattr(cli, "main", lambda argv: calls.append(argv) or 0)
 
     assert menu({}, root) == 0
-    assert calls == [["--config", str(root / "harness.toml"), "learn", "status", "--repo", str(repo)]]
+    assert calls == [["learn", "status", "--repo", str(repo)]]

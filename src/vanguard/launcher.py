@@ -287,12 +287,14 @@ def menu(cfg, root, config_file=None):
     from .cli import main as cli_main, planner_for
     root = Path(root)
     config_file = Path(config_file).resolve() if config_file else root / "harness.toml"
+    config_args = ["--config", str(config_file)] if config_file.is_file() else []
     while True:
         print("\nVANGUARD — агенты\n1. Новая задача\n2. Продолжить сохранённую работу\n"
               "3. Проверить / загрузить LM Studio\n4. Проверочный пример с реальным локальным агентом\n"
               "5. Проверить вход Codex / ChatGPT\n6. Создать исследовательское пространство\n"
               "7. Инициализировать общую базу знаний\n"
-              "8. Посмотреть самообучение Harness и проверить предложения\n0. Выход")
+              "8. Посмотреть самообучение Harness и проверить предложения\n"
+              "9. Найти и просмотреть прошлую сессию\n0. Выход")
         try:
             option = input("Выбор [1]: ").strip() or "1"
             if option == "0":
@@ -303,7 +305,11 @@ def menu(cfg, root, config_file=None):
                 continue
             if option == "4":
                 model = ensure_model(cfg, root)
-                result = run([sys.executable, str(root / "tools/demo.py"), "--profile", "lmstudio", "--model", model],
+                demo = root / "tools/demo.py"
+                if not demo.is_file():
+                    print("Демо-скрипт не входит в установленный пакет (tools/demo.py отсутствует).")
+                    continue
+                result = run([sys.executable, str(demo), "--profile", "lmstudio", "--model", model],
                              root, 1800)
                 print(result["output"])
                 continue
@@ -318,12 +324,12 @@ def menu(cfg, root, config_file=None):
                 repo_text = input("Папка Git-проекта для материалов исследования: ").strip().strip('"')
                 slug = input("Короткий ID латиницей, например ai-safety: ").strip()
                 question = input("Главный исследовательский вопрос: ").strip()
-                code = cli_main(["--config", str(root / "harness.toml"), "research", "init", "--repo", repo_text,
+                code = cli_main([*config_args, "research", "init", "--repo", repo_text,
                                  "--slug", slug, "--question", question])
                 print("Создание завершилось с кодом", code)
                 continue
             if option == "7":
-                code = cli_main(["--config", str(root / "harness.toml"), "research", "kb-init"])
+                code = cli_main([*config_args, "research", "kb-init"])
                 print("Инициализация общей базы знаний завершилась с кодом", code)
                 continue
             if option == "8":
@@ -333,7 +339,7 @@ def menu(cfg, root, config_file=None):
                     print("Укажите папку проекта.")
                     continue
                 repo = Path(repo_text).expanduser().resolve()
-                code = cli_main(["--config", str(root / "harness.toml"), "learn", "status",
+                code = cli_main([*config_args, "learn", "status",
                                  "--repo", str(repo)])
                 report = project_learning_dir(root / ".vanguard/learning", repo) / "REPORT.json"
                 if code == 0 and report.exists():
@@ -348,10 +354,28 @@ def menu(cfg, root, config_file=None):
                                 continue
                             decision = input("a — принять урок, r — отклонить [Enter — пропустить]: ").strip().lower()
                             if decision in ("a", "r"):
-                                review_code = cli_main(["--config", str(root / "harness.toml"), "learn", "review",
+                                review_code = cli_main([*config_args, "learn", "review",
                                                         "--repo", str(repo), "--proposal", proposal_id,
                                                         "--decision", "approve" if decision == "a" else "reject"])
                                 print("Review завершён с кодом", review_code)
+                continue
+            if option == "9":
+                repo_text = input("Путь к Git-проекту: ").strip().strip('"')
+                client = input("Источник [harness/codex/opencode/pi, Enter — harness]: ").strip().lower() or "harness"
+                code = cli_main([*config_args, "sessions", "list", "--client", client,
+                                 "--repo", repo_text or "."])
+                if code != 0:
+                    continue
+                session_id = input("Точный ID сессии для просмотра (Enter — закончить): ").strip()
+                if not session_id:
+                    continue
+                code = cli_main([*config_args, "sessions", "show", "--client", client,
+                                 "--id", session_id, "--repo", repo_text or "."])
+                if code == 0:
+                    target_task = input("Задача для локального handoff preview (Enter — пропустить): ").strip()
+                    if target_task:
+                        cli_main([*config_args, "sessions", "handoff", "--client", client,
+                                  "--id", session_id, "--repo", repo_text or ".", "--task", target_task])
                 continue
             if option == "2":
                 saved = resumable_runs(root)
@@ -368,7 +392,7 @@ def menu(cfg, root, config_file=None):
                     print("Этот запуск завершился ошибкой. Сначала изучите state.json; "
                           "явный --retry-failed начинает новую попытку и сохраняет старую.")
                     continue
-                argv = ["--config", str(config_file), "resume", str(path.parent), "--progress"]
+                argv = [*config_args, "resume", str(path.parent), "--progress"]
                 if saved_selection(routing) is None:
                     profile = input("Профиль не сохранён. Укажите имя профиля для продолжения: ").strip()
                     if not profile:
@@ -379,7 +403,7 @@ def menu(cfg, root, config_file=None):
                 print("Продолжение завершилось с кодом", code)
                 continue
             if option != "1":
-                print("Выберите пункт 0–8.")
+                print("Выберите пункт 0–9.")
                 continue
             raw_path = input("Папка проекта (существующий Git-проект или новая пустая папка): ").strip().strip('"')
             if not raw_path:

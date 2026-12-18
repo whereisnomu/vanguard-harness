@@ -5,6 +5,9 @@ import re
 from pathlib import Path, PurePosixPath
 
 
+PLAN_SCHEMA = 1
+
+
 class ContractError(ValueError):
     pass
 
@@ -37,8 +40,8 @@ def commands(value, label):
 
 
 def validate(plan):
-    if not isinstance(plan, dict) or plan.get("version") != 1:
-        raise ContractError("Expected plan version 1")
+    if not isinstance(plan, dict) or plan.get("version") != PLAN_SCHEMA:
+        raise ContractError(f"Expected plan version {PLAN_SCHEMA}")
     if not isinstance(plan.get("name"), str) or not plan["name"].strip():
         raise ContractError("Plan name is required")
     if not isinstance(plan.get("spec"), str) or not plan["spec"].strip():
@@ -90,6 +93,8 @@ def validate(plan):
         ids.add(tid)
         if t.get("role", "implementer") not in ("implementer", "reviewer", "researcher"):
             raise ContractError(f"{tid}: unknown worker role")
+        if type(t.get("web_search", False)) is not bool:
+            raise ContractError(f"{tid}: web_search must be a boolean")
         for key in ("title", "prompt"):
             if not isinstance(t.get(key), str) or not t[key].strip():
                 raise ContractError(f"{tid}: missing {key}")

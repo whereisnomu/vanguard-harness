@@ -215,12 +215,12 @@ def test_reframe_content_is_not_persisted_in_state_or_journal(worker_env, monkey
     assert marker not in state + journal + checkpoint
     assert '"accepted_sha256"' in state
     stored = json.loads(state)
-    assert stored["pending"][0]["function"]["arguments"] == sessions.REDACTED_REFRAME_ARGUMENTS
-    assert stored["inflight"]["call"]["function"]["arguments"] == sessions.REDACTED_REFRAME_ARGUMENTS
+    assert stored["pending"][0]["function"]["arguments"] == sessions.REDACTED_TOOL_ARGUMENTS
+    assert stored["inflight"]["call"]["function"]["arguments"] == sessions.REDACTED_TOOL_ARGUMENTS
     rows = [json.loads(line) for line in journal.splitlines()]
     intent = next(row["call"] for row in rows
                   if row["phase"] == "intent" and row["call"]["function"]["name"] == "reframe")
-    assert intent["function"]["arguments"] == sessions.REDACTED_REFRAME_ARGUMENTS
+    assert intent["function"]["arguments"] == sessions.REDACTED_TOOL_ARGUMENTS
 
     resume(env)
     env.worker.execute_pending(env.task, env.directory, env.context, env.session, lambda: None)

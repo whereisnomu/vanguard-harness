@@ -45,6 +45,10 @@ def test_mcp_catalog_exposes_client_agnostic_task_and_research_tools():
         "vanguard_project_status",
         "vanguard_coordination_status",
         "vanguard_list_tasks",
+        "vanguard_sessions_list",
+        "vanguard_sessions_show",
+        "vanguard_sessions_search",
+        "vanguard_sessions_handoff",
         "vanguard_prepare_task",
         "vanguard_run_task",
         "vanguard_task_status",
@@ -142,10 +146,13 @@ def test_approved_plan_starts_a_detached_argv_worker_and_persists_pid(tmp_path):
         return FakeProcess()
 
     service, job = _saved_job(tmp_path, risk="high", spawn=spawn)
+    from vanguard import cli
+    assert cli.main(["--config", str(tmp_path / "harness.toml"), "approve", job.name]) == 0
 
     result = service.run_task(job.name, approved=True)
 
     assert result["status"] == "running"
+    assert not (job / "approval.json").exists()
     assert result["task_id"] == job.name
     argv, options = calls[0]
     assert argv[0].endswith("python.exe")

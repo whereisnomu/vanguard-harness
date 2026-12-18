@@ -74,33 +74,59 @@ def windows_file_api():
     return kernel
 
 
-@contextmanager
-def windows_handle(path, *, read=False):
-    from ctypes import WinError, create_unicode_buffer, get_last_error, c_void_p, sizeof
+def _windows_handle_attributes(handle):
+    from ctypes import WinError, get_last_error, sizeof
     from ctypes.wintypes import DWORD
+
+    attributes = (DWORD * 2)()
+    if not windows_file_api().GetFileInformationByHandleEx(handle, 9, attributes, sizeof(attributes)):
+        raise WinError(get_last_error())
+    if attributes[0] & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+        raise Skipped("linked_entry")
+    return attributes[0]
+
+
+def _windows_identity(handle):
+    from ctypes import WinError, get_last_error, sizeof
+    from ctypes.wintypes import DWORD
+
+    # FILE_ID_INFO is a volume serial followed by a 128-bit file ID.
+    raw = (DWORD * 6)()
+    if not windows_file_api().GetFileInformationByHandleEx(handle, 18, raw, sizeof(raw)):
+        raise WinError(get_last_error())
+    data = bytes(raw)
+    return int.from_bytes(data[:8], "little"), int.from_bytes(data[8:24], "little")
+
+
+@contextmanager
+def windows_handle(path, *, read=False, directory=False, pin_directory=False):
+    from ctypes import WinError, create_unicode_buffer, get_last_error, c_void_p
 
     api = windows_file_api()
     generic_read, read_attributes = 0x80000000, 0x80
     share_read, share_write, open_existing = 1, 2, 3
     open_reparse_point, backup_semantics = 0x00200000, 0x02000000
-    # Omit FILE_SHARE_DELETE so a checked directory cannot be replaced while
-    # its children are accessed. File readers also deny concurrent writes.
-    handle = api.CreateFileW(str(path), generic_read if read else read_attributes,
-                             share_read if read else share_read | share_write, None, open_existing,
-                             open_reparse_point | backup_semantics, None)
+    path_text = str(path)
+    if directory and not path_text.endswith(("\\", "/")):
+        # The trailing separator makes the Win32 path open fail for a regular file.
+        path_text += "\\"
+    share = share_read if read or pin_directory else share_read | share_write
+    handle = api.CreateFileW(path_text, generic_read if read else read_attributes, share,
+                             None, open_existing, open_reparse_point | backup_semantics, None)
     if handle == c_void_p(-1).value:
         raise WinError(get_last_error())
     try:
-        # FileAttributeTagInfo checks the opened object, including non-symlink reparse tags.
-        attributes = (DWORD * 2)()
-        if not api.GetFileInformationByHandleEx(handle, 9, attributes, sizeof(attributes)):
-            raise WinError(get_last_error())
-        if attributes[0] & stat.FILE_ATTRIBUTE_REPARSE_POINT:
-            raise Skipped("linked_entry")
+        attributes = _windows_handle_attributes(handle)
+        if directory and not attributes & stat.FILE_ATTRIBUTE_DIRECTORY:
+            raise Skipped("not_directory")
         actual = create_unicode_buffer(32768)
         size = api.GetFinalPathNameByHandleW(handle, actual, len(actual), 0)
         if not 0 < size < len(actual) or Path(actual.value).name != path.name:
-            # In particular, do not accept a DOS short-name alias for a private name.
+            raise Skipped("unsafe_path")
+        if directory and (
+            not actual.value.startswith("\\\\?\\")
+            or Path(actual.value[4:]) != Path(os.path.abspath(path))
+        ):
             raise Skipped("unsafe_path")
         yield handle
     finally:
@@ -108,17 +134,19 @@ def windows_handle(path, *, read=False):
 
 
 @contextmanager
-def directory_handle(path, parent_fd=None, expected=None):
+def directory_handle(path, parent_fd=None, expected=None, *, pin=False):
     if os.name == "nt":
-        with windows_handle(path):
+        with windows_handle(path, directory=True, pin_directory=pin) as handle:
             info = path.lstat()
             if is_link(info):
                 raise Skipped("linked_entry")
             if not stat.S_ISDIR(info.st_mode):
                 raise Skipped("not_directory")
+            if not info.st_ino or _windows_identity(handle) != (info.st_dev, info.st_ino):
+                raise Skipped("changed_directory")
             if expected is not None and directory_identity(info) != directory_identity(expected):
                 raise Skipped("changed_directory")
-            yield None
+            yield handle if pin else None
     else:
         fd = os.open(path.name if parent_fd is not None else path,
                      os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent_fd)
@@ -128,6 +156,28 @@ def directory_handle(path, parent_fd=None, expected=None):
             yield fd
         finally:
             os.close(fd)
+
+
+def validate_directory(path, parent_fd, fd):
+    """Recheck a pinned directory before and after access; POSIX checks are not atomic with rename."""
+    if os.name == "nt":
+        attributes = _windows_handle_attributes(fd)
+        if not attributes & stat.FILE_ATTRIBUTE_DIRECTORY:
+            raise Skipped("changed_directory")
+        try:
+            info = path.lstat()
+        except FileNotFoundError:
+            raise Skipped("changed_directory") from None
+        if (is_link(info) or not stat.S_ISDIR(info.st_mode) or not info.st_ino
+                or _windows_identity(fd) != (info.st_dev, info.st_ino)):
+            raise Skipped("changed_directory")
+    else:
+        try:
+            info = os.stat(path, follow_symlinks=False) if parent_fd is None else entry_stat(path, parent_fd)
+        except FileNotFoundError:
+            raise Skipped("changed_directory") from None
+        if directory_identity(info) != directory_identity(os.fstat(fd)):
+            raise Skipped("changed_directory")
 
 
 def entry_stat(path, parent_fd):
