@@ -30,9 +30,10 @@ def add_commands(parser):
     export.add_argument("--output", required=True)
     export.add_argument("--text", help="Optional preview text, using only accepted labels")
     export.add_argument("--seed", type=int, default=19)
+    return commands
 
 
-def run(args):
+def run(args, *, renderer=None):
     try:
         if args.onboard_command == "sheet":
             layout = make_layout(set_name=args.set, repeats=args.repeats)
@@ -61,7 +62,7 @@ def run(args):
             )
         else:
             result = export_bank(
-                args.session, read_json(args.decisions), args.output, text=args.text, seed=args.seed
+                args.session, read_json(args.decisions), args.output, text=args.text, seed=args.seed, renderer=renderer
             )
         print(json.dumps(result, ensure_ascii=False, indent=2))
         return 0

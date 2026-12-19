@@ -22,7 +22,7 @@ def mask_to_form(mask, *, baseline, x_height, label):
     advance = math.ceil((right - left) * scale + 8)
     if advance > 400 or 75 + (top - baseline) * scale < 0 or 75 + (bottom - baseline) * scale > 100:
         raise ValueError("Ink does not fit the renderer's glyph coordinate system")
-    from vanguard.glyphs import _contours
+    from .contours import _contours
 
     pixels = {(x - left, y - top) for y in range(top, bottom) for x in range(left, right) if mask[y][x]}
     paths = []

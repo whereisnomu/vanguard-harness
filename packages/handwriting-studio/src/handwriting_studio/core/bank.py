@@ -261,14 +261,16 @@ def bank_svg(bank):
     return ET.tostring(root, encoding="utf-8", xml_declaration=True)
 
 
-def export_bank(folder, decisions, output, *, text=None, seed=19):
+def export_bank(folder, decisions, output, *, text=None, seed=19, renderer=None):
     layout_map, candidates = load_candidates(folder)
     review = apply_review(candidates, decisions)
     accepted = review["accepted"]
     if not accepted:
         raise ValueError("No accepted samples. Review candidates first")
     bank = reviewed_bank(accepted)
-    from vanguard.handwriting import _pdf, _svg, coverage, layout
+    if renderer is None:
+        from . import preview as renderer
+    _pdf, _svg, coverage, layout = renderer._pdf, renderer._svg, renderer.coverage, renderer.layout
 
     if text is None:
         labels = list(bank)[:20]

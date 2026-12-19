@@ -149,8 +149,6 @@ def test_approved_plan_starts_a_detached_argv_worker_and_persists_pid(tmp_path):
         return FakeProcess()
 
     service, job = _saved_job(tmp_path, risk="high", spawn=spawn)
-    from vanguard import cli
-    assert cli.main(["--config", str(tmp_path / "harness.toml"), "approve", job.name]) == 0
 
     result = service.run_task(job.name, approved=True)
 

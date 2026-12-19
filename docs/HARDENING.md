@@ -145,10 +145,10 @@ already is.
 
 ## Second pass (approval, version, Windows, release)
 
-- New `vanguard/approvals.py` and `vanguard approve <task_id>`: a short-lived,
-  single-use token (default 600 s) is bound to the reviewed plan hash and
-  written next to the job. `vanguard_run_task` / `vanguard_resume_task` no
-  longer accept `approved=true` alone when the derived gate requires a human.
+- The original CLI-issued approval token was removed. The client must show the
+  reviewed plan and obtain user consent before passing `approved=true` to
+  `vanguard_run_task` or `vanguard_resume_task`. The server still checks the
+  saved plan hash and derives the approval requirement from the plan.
 - MCP handshake now reports the package version from `src/vanguard/__init__.py`
   (`serverInfo.version`), and `vanguard_project_status` returns
   `server_version` and `plan_schema`. `vanguard connect check` reports
@@ -186,11 +186,9 @@ Windows.
 - MCP stdio handshake from a directory with no configuration at all: the server
   reports `Vanguard Harness 0.12.0`, exposes 15 tools, uses packaged defaults
   and writes no state for read-only calls.
-- Approval: for a high-risk plan, `vanguard_run_task(approved=true)` returns
-  `approval_required` / `missing` and starts nothing. After
-  `vanguard approve <task_id>` the next call launches once and deletes the
-  token. An expired token reports `expired`, an edited plan fails the hash
-  check, and a malformed file reports `malformed` instead of raising.
+- Approval behavior described in the original hardening pass used a one-use
+  token. Current regression tests cover explicit client confirmation and plan
+  hash changes without a separate approval file.
 - `run --dry-run` creates no run directory; `resume --dry-run` prints resolved
   commands for an existing run.
 
@@ -201,11 +199,10 @@ below.
 
 ## Remaining risks (deliberately not papered over)
 
-1. **The approval token is local, not cryptographic identity.** `vanguard approve`
-   must be run by the human in a terminal, but a local process with filesystem
-   access can still write the same file. The token blocks a model that only has
-   the MCP tool argument; an OS dialog or signed out-of-process token would be
-   stronger.
+1. **Client confirmation is a trust boundary.** The server receives a boolean
+   from the client and cannot independently establish human identity. A client
+   with tool access can assert approval. Configure the client to require human
+   confirmation for run and resume tools when this matters.
 2. **Worktree isolation is not a sandbox.** Workers and checks can write
    anywhere the user account can write. Job Objects, a restricted token or a
    filesystem allowlist are the next step.

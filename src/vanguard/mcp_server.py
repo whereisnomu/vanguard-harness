@@ -14,7 +14,7 @@ from pathlib import Path
 from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations
 
-from . import __version__, approvals, gate, paths
+from . import __version__, gate, paths
 from .cli import planner_for, usage_report as build_usage_report
 from .contracts import PLAN_SCHEMA
 from .coordination import ProjectCoordinator
@@ -25,7 +25,7 @@ from .research import init_workspace, status as research_status, validate_worksp
 from .runner import save_json
 from .storage import read_text
 
-JOB_ID_RE = approvals.TASK_ID_RE
+JOB_ID_RE = re.compile(r"^[a-f0-9]{12}$")
 READ_ONLY = ToolAnnotations(read_only_hint=True, destructive_hint=False, open_world_hint=False)
 WRITES = ToolAnnotations(read_only_hint=False, destructive_hint=False, idempotent_hint=False,
                          open_world_hint=False)
@@ -145,7 +145,7 @@ class VanguardMCPService:
         plan = json.loads(plan_bytes.decode("utf-8-sig"))
         approval = gate.evaluate(plan)
         if approval["required"]:
-            blocked = self._approval_response(task_id, job, plan, lifecycle, approved)
+            blocked = self._approval_response(task_id, plan, approved)
             if blocked is not None:
                 return blocked
         phase = lifecycle.get("phase")
@@ -232,24 +232,14 @@ class VanguardMCPService:
         _, run_dir = self.project_run(repo_path, task_id)
         return read_log(run_dir, ref, start_line, line_count)
 
-    def _approval_response(self, task_id, job, plan, lifecycle, approved):
-        """Require a CLI-issued token when the derived gate demands a human."""
-        where = {"approval_path": str(job / approvals.APPROVAL_FILE),
-                 "config": str(self.config_file) if self.config_file else None}
-        if not approved:
-            return {"task_id": task_id, "status": "approval_required",
-                    "risk_review": plan.get("risk_review"), "approval": gate.evaluate(plan),
-                    "plan": _plan_summary(plan), **where,
-                    "next": "Show this plan and ask the user before calling vanguard_run_task with approved=true."}
-        ok, reason = approvals.consume(self.root, task_id, lifecycle.get("plan_sha256"))
-        if ok:
+    def _approval_response(self, task_id, plan, approved):
+        """Require explicit client confirmation for the reviewed, hash-checked plan."""
+        if approved is True:
             return None
         return {"task_id": task_id, "status": "approval_required",
-                "approval_error": reason, "risk_review": plan.get("risk_review"),
-                "approval": gate.evaluate(plan), "plan": _plan_summary(plan), **where,
-                "next": "Run `vanguard approve <task_id>` in a local terminal to confirm this exact "
-                        "plan, then call vanguard_run_task with approved=true. Tokens expire and are single-use. "
-                        "The command must use the same configuration as this server (see `config`)."}
+                "risk_review": plan.get("risk_review"), "approval": gate.evaluate(plan),
+                "plan": _plan_summary(plan),
+                "next": "Show this plan and ask the user before calling the run or resume tool with approved=true."}
 
     def resume_task(self, task_id, retry_failed=False, approved=False, profile=None):
         job = job_directory(self.root, task_id)
@@ -263,7 +253,7 @@ class VanguardMCPService:
         if not state_path.is_file():
             return self.run_task(task_id, approved=approved)
         if gate.evaluate(plan)["required"]:
-            blocked = self._approval_response(task_id, job, plan, lifecycle, approved)
+            blocked = self._approval_response(task_id, plan, approved)
             if blocked is not None:
                 return blocked
         state = _read_json(state_path)

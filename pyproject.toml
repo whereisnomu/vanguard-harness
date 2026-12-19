@@ -28,8 +28,11 @@ path = "src/vanguard/__init__.py"
 [tool.hatch.build.targets.wheel]
 packages = ["src/vanguard"]
 
+[tool.hatch.build.targets.wheel.force-include]
+"packages/handwriting-studio/src/handwriting_studio/core" = "vanguard/_handwriting_core"
+
 [tool.hatch.build.targets.sdist]
-include = ["src/vanguard", "tests", "harness.toml", "README.md", "docs"]
+include = ["src/vanguard", "packages/handwriting-studio", "tests", "harness.toml", "README.md", "docs"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]

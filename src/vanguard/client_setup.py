@@ -556,7 +556,7 @@ def _install_skills(root, user_home):
                 f"Vanguard client skills are missing: {paths.skills_dir()}. "
                 "Reinstall the package or run from a checkout that has .agents/skills.")
         available = [path.name for path in source.parent.iterdir()
-                     if (path.name.startswith("vanguard-") or path.name == "vg")
+                     if (path.name.startswith("vanguard-") or path.name in ("vg", "handwriting-studio"))
                      and (path / "SKILL.md").is_file()]
     base = paths.skills_dir()
     if SKILL_NAME not in available:

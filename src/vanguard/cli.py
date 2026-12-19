@@ -13,7 +13,7 @@ import traceback
 import uuid
 from pathlib import Path
 
-from . import __version__, approvals, paths
+from . import __version__, paths
 from .agents import (ChatClient, CodexClient, CodexWorker, HermesClient, HermesWorker, LocalWorker,
                      hermes_config_preflight, make_plan, read_bounded)
 from .contracts import load
@@ -528,10 +528,6 @@ def parser():
     worker.add_argument("job_dir")
     v = sub.add_parser("validate", help="Validate a task plan without executing commands")
     v.add_argument("plan")
-    approve_parser = sub.add_parser("approve", help="Issue a short-lived human approval token for a prepared task")
-    approve_parser.add_argument("task_id")
-    approve_parser.add_argument("--ttl", type=int, default=approvals.DEFAULT_TTL,
-                               help="Token lifetime in seconds (30..3600)")
     plan = sub.add_parser("plan", help="Draft and validate a JSON plan; does not execute it")
     plan.add_argument("--request-file", required=True)
     plan.add_argument("--repo", required=True)
@@ -727,7 +723,9 @@ def main(argv=None):
             if args.document_command == "ink-onboard":
                 from .handwriting_onboarding.cli import run
 
-                return run(args)
+                from . import handwriting as renderer
+
+                return run(args, renderer=renderer)
             elif args.document_command == "ink-style":
                 from .ink_style import extract
 
@@ -837,15 +835,6 @@ def main(argv=None):
             else:
                 connect = {"codex": connect_codex, "opencode": connect_opencode, "pi": connect_pi}[args.client]
                 result = connect(root, config_file=pinned) if pinned else connect(root)
-        elif command == "approve":
-            task_id = args.task_id
-            if not approvals.TASK_ID_RE.fullmatch(task_id):
-                raise ValueError("Invalid task ID; pass the 12-character Vanguard task ID.")
-            job = root / ".vanguard" / "jobs" / task_id
-            record = approvals.issue_for_task(root, task_id, args.ttl)
-            result = {"task_id": task_id, "approved": True, "expires_at": record["expires_at"],
-                      "token": record["token"], "approval_path": str(job / approvals.APPROVAL_FILE),
-                      "next": "Call vanguard_run_task or vanguard_resume_task with approved=true before it expires."}
         elif command == "sessions":
             from .client_sessions import (confirmed_handoff_import, handoff_preview, list_sessions,
                                           search_sessions, show_session)

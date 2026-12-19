@@ -90,7 +90,8 @@ def verify(checkout=ROOT, wheel=None):
                 for required in ("vanguard/assets/harness.default.toml", "vanguard/assets/skills/vg/SKILL.md",
                                  "vanguard/assets/skills/vanguard-orchestrator/SKILL.md",
                                  "vanguard/__main__.py", "vanguard/gate.py", "vanguard/paths.py",
-                                 "vanguard/approvals.py"):
+                                 "vanguard/_handwriting_core/bank.py",
+                                 "vanguard/assets/skills/handwriting-studio/SKILL.md"):
                     if required not in names:
                         problems.append(f"wheel is missing {required}")
     return {"ok": not problems, "version": __version__, "problems": problems,

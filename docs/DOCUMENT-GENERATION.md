@@ -427,3 +427,10 @@ separate pen-stroke model.
 ### Local handwriting onboarding
 
 For photos, printable worksheets and reviewed SVG banks, see [the Russian workflow guide](specs/handwriting-ink-v2-onboarding.md).
+
+### Standalone Handwriting Studio
+
+The [Studio package](../packages/handwriting-studio/README.md) provides a local
+review interface and shares its extraction core with `document ink-onboard`.
+The portable [skill](../packages/handwriting-studio/skills/handwriting-studio/SKILL.md)
+can also be installed in other Agent Skills clients.

@@ -146,7 +146,7 @@ def vanguard_skills():
     if not directory.is_dir():
         return []
     return sorted(path.name for path in directory.iterdir()
-                  if (path.name.startswith("vanguard-") or path.name == "vg")
+                  if (path.name.startswith("vanguard-") or path.name in ("vg", "handwriting-studio"))
                   and (path / "SKILL.md").is_file())
 
 
