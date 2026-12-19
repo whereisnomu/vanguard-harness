@@ -633,6 +633,24 @@ def parser():
                           help="Confirm a planned CLI-Hub install, update, removal or app launch")
     anything.add_argument("hub_args", nargs=argparse.REMAINDER,
                           help="CLI-Hub command: setup, doctor, list, search, info, install, ...")
+    skills_parser = sub.add_parser("skills", help="List, validate and install portable agent skills")
+    skills_sub = skills_parser.add_subparsers(dest="skills_command", required=True)
+    skills_list = skills_sub.add_parser("list", help="Show the skill catalog and installation state")
+    skills_list.add_argument("--source", help="Skill catalog folder (default: installed skills directory)")
+    skills_list.add_argument("--home", help="User home for client skill folders (default: current user)")
+    skills_validate = skills_sub.add_parser("validate", help="Check SKILL.md front matter and size")
+    skills_validate.add_argument("names", nargs="*", help="Skill names to check (default: all)")
+    skills_validate.add_argument("--source", help="Skill catalog folder (default: installed skills directory)")
+    skills_install = skills_sub.add_parser(
+        "install", help="Copy skills into the shared and/or Codex user skill folders without overwriting",
+    )
+    skills_install.add_argument("names", nargs="*", help="Skill names to install (default: all valid)")
+    skills_install.add_argument("--source", help="Skill catalog folder (default: installed skills directory)")
+    skills_install.add_argument("--home", help="User home for client skill folders (default: current user)")
+    skills_install.add_argument("--client", choices=("agents", "codex", "all"), default="all",
+                                help="Target folders: ~/.agents/skills, ~/.codex/skills or both (default)")
+    skills_install.add_argument("--replace", action="store_true",
+                                help="Replace a different existing copy with the catalog version")
     for command in ("models", "plan", "run", "resume"):
         cmd = sub.choices[command]
         cmd.add_argument("--profile")
@@ -686,10 +704,37 @@ def paths_command(args):
     return info
 
 
+def skills_command(args):
+    from . import skills
+
+    source = (Path(args.source).expanduser().resolve() if getattr(args, "source", None)
+              else paths.skills_dir())
+    home = Path(args.home).expanduser().resolve() if getattr(args, "home", None) else Path.home()
+    if args.skills_command == "list":
+        entries = skills.catalog(source, home)
+        return {"source": str(source), "count": len(entries), "skills": entries}, 0
+    if args.skills_command == "validate":
+        report = skills.validation_report(source, args.names or None)
+        return report, 0 if report["valid"] else 1
+    if args.skills_command == "install":
+        dirs = skills.client_dirs(home)
+        targets = dirs if args.client == "all" else {args.client: dirs[args.client]}
+        result = skills.install(source, args.names or None, targets=targets, replace=args.replace)
+        result["source"] = str(source)
+        blocked = any(status in ("missing", "invalid")
+                      for statuses in result["skills"].values() for status in statuses.values())
+        return result, 1 if blocked else 0
+    raise ValueError("Unknown skills command")
+
+
 def main(argv=None):
     args = parser().parse_args(argv)
     try:
         command = args.command
+        if command == "skills":
+            result, code = skills_command(args)
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+            return code
         if command == "paths":
             resolved = paths_command(args)
             print(resolved if isinstance(resolved, str)

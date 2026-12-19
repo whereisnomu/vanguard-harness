@@ -159,6 +159,7 @@ vanguard connect opencode
 - [Long-running research](docs/LONG-RUNNING-RESEARCH.md) — durable evidence и открытые вопросы.
 - [Harness research](docs/RESEARCH.md) — источники и основания инженерных решений.
 - [Self-evolving learning](docs/specs/self-evolving-learning.md) — обучение только после review.
+- [Skills ecosystem](docs/SKILLS.md) — каталог, проверка и установка навыков.
 - [UI/UX skills](docs/UI-UX-SKILLS.md) — ограниченные task-scoped навыки продукта и интерфейсов.
 - `research/` — долговечные исследования и источники по версиям.
 - `.agents/skills/` — установленные переносимые навыки; загружать только применимые к задаче.
