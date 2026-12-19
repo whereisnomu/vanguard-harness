@@ -467,6 +467,10 @@ def parser():
                              help="Write descriptive raster metrics to an ink report")
     handwriting.add_argument("--pace-variation", type=float, default=.35,
                              help="Bounded variation across lines, 0..1; 0 disables it")
+    handwriting.add_argument("--graph-layout", choices=("legacy", "v2"), default="legacy",
+                             help="Plot and Carnot diagram layout; v2 avoids label overlap")
+    handwriting.add_argument("--formula-layout", choices=("legacy", "v2"), default="legacy",
+                             help="Math formula layout; v2 adds clearance between rules and glyphs")
     for name in ("ink-care-scale", "ink-shape-scale", "ink-letterform-sheet"):
         scale = document_sub.add_parser(name, help="Compare handwriting at five levels")
         scale.add_argument("--text", required=True, help="Short sample text, up to 70 characters")
@@ -512,6 +516,9 @@ def parser():
     atlas_sources = document_sub.add_parser("ink-atlas-sources", help="Export labeled source crops for review")
     atlas_sources.add_argument("manifest", help="Local imagegen sheet manifest")
     atlas_sources.add_argument("--output", required=True, help="New review directory")
+    layout_compare = document_sub.add_parser("ink-layout-compare",
+                                             help="Compare legacy and v2 graph/formula geometry on a fixture")
+    layout_compare.add_argument("fixture", help="JSON fixture with graphs, formulas and optional carnot cases")
     direction = document_sub.add_parser("ink-direction-map", help="Create a smooth slant timeline")
     direction.add_argument("--output", required=True, help="New JSON file")
     direction.add_argument("--base", type=float, default=0, help="Slant offset in degrees, positive right")
@@ -941,6 +948,10 @@ def main(argv=None):
                 from .ink_bank_report import bank_report
 
                 result = bank_report(args.source)
+            elif args.document_command == "ink-layout-compare":
+                from .ink_graph_v2 import compare_fixtures
+
+                result = compare_fixtures(args.fixture)
             elif args.document_command == "ink-atlas-build":
                 from .ink_atlas import build_atlas
 
@@ -1012,7 +1023,11 @@ def main(argv=None):
                                                 **({"care_level": args.care_level}
                                                    if args.care_level is not None else {}),
                                               **({"scan_texture": True} if args.scan_texture else {}),
-                                              **({"ink_report": True} if args.ink_report else {}))
+                                              **({"ink_report": True} if args.ink_report else {}),
+                                              **({"graph_layout": args.graph_layout}
+                                                if args.graph_layout != "legacy" else {}),
+                                              **({"formula_layout": args.formula_layout}
+                                                if args.formula_layout != "legacy" else {}))
             else:
                 from .documents import generate_document
 

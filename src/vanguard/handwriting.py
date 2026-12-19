@@ -860,7 +860,7 @@ def generate_handwriting(input_path, glyph_path, output_stem, formats, seed=0, s
                          roundness=None, shape_map=None, stroke_bank=None, letterform=None,
                          atlas_banks=(), atlas_mode="all", atlas_slant=0, atlas_care=.65, atlas_weight=1.1,
                          atlas_stroke_width=None, legibility_audit=False, fit_analyzers=False,
-                         atlas_influence=None):
+                         atlas_influence=None, graph_layout="legacy", formula_layout="legacy"):
     from .ink_pace import MoodMap
 
     if care_level is not None and mood_map is not None:
@@ -891,6 +891,8 @@ def generate_handwriting(input_path, glyph_path, output_stem, formats, seed=0, s
         raise ValueError("--careful-joins requires --style")
     if mood_map and not natural_ink:
         raise ValueError("--mood-map requires --natural-ink")
+    if graph_layout not in ("legacy", "v2") or formula_layout not in ("legacy", "v2"):
+        raise ValueError("layout must be legacy or v2")
     if not formats or set(formats) - {"svg", "pdf", "png"}:
         raise ValueError("formats must be svg, pdf or png")
     if scan_texture and not set(formats) & {"pdf", "png"}:
@@ -979,7 +981,15 @@ def generate_handwriting(input_path, glyph_path, output_stem, formats, seed=0, s
 
         shape_map = ShapeMap.read(shape_map)
         options["shape_map"] = shape_map
-    pages = layout(doc, bank, seed, size, text_bank, style, pace_variation, **options)
+    layout_engine = layout
+    if formula_layout == "v2":
+        from .ink_graph_v2 import layout_document
+
+        def layout_engine(doc, bank, seed=0, size=22, text_bank=None, style=None, pace_variation=.35, **options):
+            return layout_document(doc, bank, seed=seed, size=size, text_bank=text_bank, style=style,
+                                   pace_variation=pace_variation, **options)
+
+    pages = layout_engine(doc, bank, seed, size, text_bank, style, pace_variation, **options)
     calibration = None
     if legibility_audit and atlas_banks:
         from PIL import Image
@@ -998,7 +1008,7 @@ def generate_handwriting(input_path, glyph_path, output_stem, formats, seed=0, s
         if factors:
             candidate_words = []
             candidate_options = dict(options, audit_words=candidate_words, size_factors=factors)
-            candidate_pages = layout(doc, bank, seed, size, text_bank, style, pace_variation, **candidate_options)
+            candidate_pages = layout_engine(doc, bank, seed, size, text_bank, style, pace_variation, **candidate_options)
             after, _ = measure_layout(candidate_pages, candidate_words)
             calibration["candidate_loss"] = after
             if after < before:
@@ -1034,7 +1044,7 @@ def generate_handwriting(input_path, glyph_path, output_stem, formats, seed=0, s
                 candidate_style = dict(style, **candidate)
                 candidate_words = []
                 candidate_options = dict(options, audit_words=candidate_words)
-                candidate_pages = layout(doc, bank, seed, size, text_bank, candidate_style, pace_variation,
+                candidate_pages = layout_engine(doc, bank, seed, size, text_bank, candidate_style, pace_variation,
                                          **candidate_options)
                 measured = score(candidate_pages, candidate_words)
                 accepted = (measured["loss"] < best["loss"]
@@ -1058,7 +1068,7 @@ def generate_handwriting(input_path, glyph_path, output_stem, formats, seed=0, s
                 factors[word] = min(1.4, factors.get(word, 1)*factor)
             candidate_words = []
             candidate_options = dict(options, audit_words=candidate_words, size_factors=factors)
-            candidate_pages = layout(doc, bank, seed, size, text_bank, dict(style, **controls), pace_variation,
+            candidate_pages = layout_engine(doc, bank, seed, size, text_bank, dict(style, **controls), pace_variation,
                                      **candidate_options)
             measured = score(candidate_pages, candidate_words)
             accepted = (measured["legibility_loss"] < best["legibility_loss"]
@@ -1070,11 +1080,21 @@ def generate_handwriting(input_path, glyph_path, output_stem, formats, seed=0, s
                 pages, audit_words, best = candidate_pages, candidate_words, measured
         fit_report.update(final=best, controls=controls)
     if plot:
-        from .ink_plot import graph
-        pages.append(graph(*plot, bank=text_bank, style=style, seed=seed, natural_ink=natural_ink))
+        if graph_layout == "v2":
+            from .ink_graph_v2 import graph
+            pages.append(graph(*plot, bank=text_bank, style=style, seed=seed,
+                               natural_ink=natural_ink)["paths"])
+        else:
+            from .ink_plot import graph
+            pages.append(graph(*plot, bank=text_bank, style=style, seed=seed, natural_ink=natural_ink))
     if carnot:
-        from .ink_carnot import graph
-        pages.append(graph(*carnot, bank=text_bank, style=style, seed=seed, natural_ink=natural_ink))
+        if graph_layout == "v2":
+            from .ink_graph_v2 import carnot_graph
+            pages.append(carnot_graph(*carnot, bank=text_bank, style=style, seed=seed,
+                                      natural_ink=natural_ink)["paths"])
+        else:
+            from .ink_carnot import graph
+            pages.append(graph(*carnot, bank=text_bank, style=style, seed=seed, natural_ink=natural_ink))
     stem = Path(output_stem).expanduser().resolve()
     if not stem.parent.is_dir():
         raise ValueError("output directory must already exist")

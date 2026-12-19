@@ -1,6 +1,9 @@
 # Opt-in graph and formula layout
 
 The existing `document handwriting` CLI and its defaults remain unchanged.
+Use `--graph-layout v2` and `--formula-layout v2` to opt in from the CLI. The
+same implementation is packaged in `vanguard.ink_graph_v2`, so installed
+wheels expose it without the root-level `handwriting_ink_v2` folder.
 `handwriting_ink_v2.graph_formula.graph(m, b, n, c, seed=37)` uses the legacy
 system-of-lines coordinate mapping and pen primitives, preserving axis semantics
 and the intersection. It stacks equation labels, selects a readable tick-label
@@ -44,6 +47,11 @@ geometric checks, not human reading scores or handwriting similarity scores.
 No physical scans, OCR, or external services are used. Synthetic comparisons
 do not establish general visual quality. Review rendered pages at actual size
 before use. Extreme labels may be scaled to fit the 480-unit header width.
+
+From the installed package, `vanguard document ink-layout-compare <fixture>`
+runs the same comparison and prints the JSON report without writing files.
+The opt-in graph reads baseline metrics from the unstyled legacy reference
+only, so it does not render an unused styled legacy page.
 
 ## Document rendering
 

@@ -468,6 +468,34 @@ Projection profiles and the distinction between baseline slope and letter slant
 are discussed in [Normalization of unconstrained handwritten words in terms of
 Slope and Slant Correction](https://www.sciencedirect.com/science/article/pii/S0167865519303046).
 
+### Improved graph and formula layout
+
+Add `--graph-layout v2` to stack equation headings, avoid overlapping or clipped
+labels and choose a readable tick stride while keeping every tick mark. It
+changes `--plot` and `--carnot` pages only. Add `--formula-layout v2` to add
+clearance between fraction rules and nearby glyphs; formulas with an incomplete
+ink bank still use vector mathtext. Both flags default to `legacy` and keep
+reproducible output for the same seed. The same code is packaged as
+`vanguard.ink_graph_v2` and remains available in installed wheels.
+
+```powershell
+vanguard document handwriting solution.json --glyphs glyphs.svg --style style.svg `
+  --output solution --format pdf --plot -1 7 1 -3 --carnot 588 323.4 1.33333 `
+  --graph-layout v2 --formula-layout v2
+```
+
+Both v2 flags also work with `--natural-ink`, `--care-level`, `--slant-map`,
+`--roundness` and the other writing controls. The v2 graph gets the legacy
+baseline metrics only from the unstyled reference, so it does not render an
+unused legacy page.
+
+Use `ink-layout-compare` to measure the opt-in layout on a local fixture file.
+It prints JSON, keeps the seed from the fixture and does not change any file.
+
+```powershell
+vanguard document ink-layout-compare examples/document-generation/ink-v2-fixtures/fixtures.json
+```
+
 ### Local handwriting onboarding
 
 For photos, printable worksheets and reviewed SVG banks, see [the Russian workflow guide](specs/handwriting-ink-v2-onboarding.md).

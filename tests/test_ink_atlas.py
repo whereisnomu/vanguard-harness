@@ -141,7 +141,8 @@ def test_manifest_exclusions_and_path_containment(tmp_path):
         build_atlas(manifest, tmp_path/"other", variants=1)
 
 
-def test_generated_review_runs_auditor_and_records_calibration(tmp_path):
+@pytest.mark.parametrize("formula_layout", ["legacy", "v2"])
+def test_generated_review_runs_auditor_and_records_calibration(tmp_path, monkeypatch, formula_layout):
     Image = pytest.importorskip("PIL.Image")
     pytest.importorskip("fontTools")
     pytest.importorskip("matplotlib")
@@ -173,9 +174,19 @@ def test_generated_review_runs_auditor_and_records_calibration(tmp_path):
     doc = tmp_path/"doc.json"
     doc.write_text(json.dumps({"title": "аб ба аб", "blocks": [{"math": r"\eta=1"}]},
                               ensure_ascii=False), encoding="utf-8")
+    from vanguard import ink_graph_v2
+    calls = []
+    original = ink_graph_v2.layout_document
+
+    def capture(*args, **kwargs):
+        calls.append(1)
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(ink_graph_v2, "layout_document", capture)
     outputs = generate_handwriting(doc, glyphs, tmp_path/"result", ["svg"], style=style,
                                    natural_ink=True, atlas_banks=[tmp_path/"bank/letters.svgz"],
-                                   legibility_audit=True, ink_report=True, fit_analyzers=True, dpi=72)
+                                   legibility_audit=True, ink_report=True, fit_analyzers=True, dpi=72,
+                                   formula_layout=formula_layout)
     review = tmp_path/"result-legibility"
     assert str(review) in outputs
     report = json.loads((review/"report/report.json").read_text(encoding="utf-8"))
@@ -186,6 +197,10 @@ def test_generated_review_runs_auditor_and_records_calibration(tmp_path):
     fit = json.loads((tmp_path/"result-fit-report.json").read_text(encoding="utf-8"))
     assert fit["final"]["loss"] <= fit["initial"]["loss"]
     assert fit["final"]["lines"] and len(fit["attempts"]) <= 10
+    if formula_layout == "v2":
+        assert len(calls) >= 1 + len(fit["attempts"])
+    else:
+        assert not calls
 
 
 def test_fit_controls_are_bounded():
