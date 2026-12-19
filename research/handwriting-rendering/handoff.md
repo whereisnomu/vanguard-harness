@@ -11,3 +11,5 @@ rendering test, lint and research validation passed.
 
 Private samples and output PDFs are outside the repository. Visual quality remains a
 subjective assessment. The next step is reader feedback on unseen text.
+
+The renderer also selects the widest eligible writing stroke when a glyph contains detached marks. A synthetic regression case covers this behavior.

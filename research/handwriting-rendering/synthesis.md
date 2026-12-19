@@ -34,3 +34,29 @@ separately as vector geometry. The private PDFs and sample banks remain outside 
 No independent readability study was performed. The sample bank is small, contextual pair
 statistics are approximate and the rendered examples do not establish generalization to all
 Russian words. Neural alternatives were reviewed from publications and were not run locally.
+
+## Follow-up
+
+The new source review supports modeling neighboring forms and connections together [C-005],
+using structural stroke segments [C-006], and treating size, slant and spacing separately
+[C-010]. Russian recognition research supports studying composed Cyrillic samples but does not
+establish personal likeness [C-007]. Sketch rendering can affect geometric judgments [C-008].
+Sampled stroke offsets offer a way to vary line appearance [C-009].
+
+The renderer now samples a sequence of forms jointly using forward filtering and backward sampling. Neighboring entry and exit geometry influences each choice. The procedure retains variation using a seeded random generator. This is a local heuristic inspired
+by joint modeling of forms and connections [C-005]. Graph traces preserve mathematical anchors
+and sample the line profile along the full stroke.
+
+The renderer now prefers observed word forms, penalizes automatically segmented groups,
+adjusts nearby entry and exit points within bounds, and draws compatible joins. Graphs use
+handwritten labels and pen outlines with optional measured line profiles. These are geometric
+heuristics rather than a trained trajectory model. Local evaluation and limitations are in
+`notes/local-evaluation.md`.
+
+## Spacing and ink review
+
+Haines et al. separate glyph selection, spacing, ligatures and texture [C-011]. The local
+renderer now jointly adjusts neighboring positions within bounded shifts and follows the
+drawn axis when placing ticks. Line profiles can carry normalized darkness. A narrow core
+and lighter edge approximate ink deposition. Static vectorization cannot recover pen order
+[C-012]. The approximation requires visual review.

@@ -11,9 +11,11 @@ from pathlib import Path
 from .glyphs import build_bank
 
 
-def extract(mapping, output):
+def extract(mapping, output, include_fragments=False, thin=0):
     from PIL import Image
 
+    if thin not in (0, 1, 2, 3):
+        raise ValueError("Ink thinning must be 0..3 pixels")
     mapping = Path(mapping).resolve()
     if mapping.stat().st_size > 1024 * 1024:
         raise ValueError("Style map exceeds 1 MiB")
@@ -22,6 +24,9 @@ def extract(mapping, output):
         raise ValueError("Expected 1..500 labeled samples")
     pairs = defaultdict(list)
     entries, gaps, widths, slopes, breaks = [], [], [], [], []
+    observed = []
+    from .ink_profile import sample_lines
+    pen_lines = sample_lines(data.get("strokes", []), mapping.parent)
     with tempfile.TemporaryDirectory() as tmp:
         folder = Path(tmp)
         for row in data["lines"]:
@@ -63,6 +68,8 @@ def extract(mapping, output):
                     breaks.append(min(1, sum(a and not b for a, b in zip(occupied, occupied[1:]))
                                       / (len(key)-1)))
                 name = f"{len(entries)}.png"
+                if include_fragments:
+                    observed.append((key, crop, unit*2, (baseline-y)*2))
                 crop.save(folder / name)
                 entries.append(dict(text=key, image=name,
                                     height=min(70, max(10, 31*(bottom-top)/(2*unit))),
@@ -73,16 +80,28 @@ def extract(mapping, output):
                     slopes.append((centers[-1][1]-centers[0][1])/distance)
         if not widths or not gaps or not slopes:
             raise ValueError("Mark at least one line with several spaced words")
+        fragment_count = 0
+        if include_fragments:
+            from .ink_fragments import fragments
+            extra = fragments(observed, folder, min(120, 500-len(entries)))
+            entries.extend(extra)
+            fragment_count = len(extra)
+        if thin:
+            for entry in entries:
+                entry["thin"] = thin
+                entry["preserve_joins"] = True
+        fragment_keys = sorted({entry["text"] for entry in entries[-fragment_count:]}) if fragment_count else []
         manifest = folder / "manifest.json"
         manifest.write_text(json.dumps({"glyphs": entries}), "utf-8")
         svg = folder / "style.svg"
         build_bank(manifest, svg)
         stats = dict(width=statistics.median(widths), space=statistics.median(gaps),
                      slopes=slopes, breaks=statistics.mean(breaks), samples=len(entries),
+                     fragments=fragment_count, fragment_keys=fragment_keys, pen_lines=pen_lines,
                      pairs={key: round(statistics.mean(v), 3) for key, v in pairs.items()})
         root = ET.parse(svg)
         root.getroot().set("data-style", json.dumps(stats))
-        if svg.stat().st_size > 4_000_000:
+        if svg.stat().st_size > 8_000_000:
             raise ValueError("Split the style into smaller maps")
         ET.register_namespace("", "http://www.w3.org/2000/svg")
         with Path(output).open("xb") as stream:
@@ -94,7 +113,8 @@ def read_style(path):
     stats = json.loads(ET.parse(path).getroot().attrib["data-style"])
     return dict(width=max(.6, min(1.35, stats["width"])), space=max(.5, min(1.8, stats["space"])),
                 slopes=[max(-.04, min(.04, s)) for s in stats["slopes"]] or [0],
-                breaks=max(.1, min(.65, stats["breaks"])), pairs=stats.get("pairs", {}))
+                breaks=max(.1, min(.65, stats["breaks"])), pairs=stats.get("pairs", {}),
+                fragment_keys=set(stats.get("fragment_keys", [])), pen_lines=stats.get("pen_lines", []))
 
 
 @lru_cache(maxsize=1024)
@@ -170,9 +190,9 @@ def join(start, end, size, rng):
         return None
     x, y, m1 = start
     dx, dy = end[0]-x, end[1]-y
-    if not 0 < dx < size*.26 or abs(dy) > size*.20:
+    if not 0 < dx < size*.36 or abs(dy) > size*.24:
         return None
-    t = size*rng.uniform(.018, .032)
+    t = size*rng.uniform(.043, .062)
     a, b = dx*rng.uniform(.23,.36), dx*rng.uniform(.23,.36)
     h, k = m1*a, dy-end[2]*b
     return (f"M0 {-t*.6} C{a} {h-t*.4} {dx-b} {k-t*.45} {dx} {dy-t*.55} "

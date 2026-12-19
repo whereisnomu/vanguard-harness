@@ -40,4 +40,3 @@ class InvoiceTests(unittest.TestCase):
         self.assertEqual(invoice_total([]), 0)
         with self.assertRaises(ValueError):
             invoice_total([(100, -1)])
-

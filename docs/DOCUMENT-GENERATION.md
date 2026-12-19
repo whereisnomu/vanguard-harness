@@ -54,7 +54,8 @@ Mathematics uses the TeX math font for legibility.
 handwriting. Аргументы идут парами из углового коэффициента и свободного члена для
 каждой прямой в форме y = mx + b. График вычисляется по аргументам, сверяйте их с
 уравнениями в документе. Нужны две непараллельные прямые с конечными коэффициентами.
-Подписи графика типографские. Один PDF включает все страницы, SVG создаётся для каждой.
+График использует рукописные подписи из банка, перьевые оси и линии. Точки пересечения
+вычисляются по исходным уравнениям. Один PDF включает все страницы, SVG создаётся для каждой.
 
 Команда ink-style измеряет интервалы и наклон строки по размеченным сканам. Она сохраняет
 контуры слов и сочетаний в SVG вместе с измерениями. Пример карты для страницы PNG
@@ -72,15 +73,19 @@ handwriting. Аргументы идут парами из углового ко
 слов с пробелами. Ограничения составляют 500 образцов и 16 символов на образец.
 
 ~~~powershell
-.venv/Scripts/python.exe -m vanguard document ink-style map.json --output profile.svg
+.venv/Scripts/python.exe -m vanguard document ink-style map.json --output profile.svg --fragments
 .venv/Scripts/python.exe -m vanguard document coverage notes.json --glyphs letters.svg --style profile.svg
 .venv/Scripts/python.exe -m vanguard document handwriting notes.json --glyphs letters.svg --style profile.svg --output result --size 21 --seed 19
 ~~~
 
 Профиль имеет приоритет над совпадающими образцами бланка. Для незнакомых слов
-рендерер подбирает фрагменты и соединяет близкие края. Вероятность соединения
+рендерер подбирает фрагменты и соединяет близкие края. Варианты выбираются совместно для всего
+слова с учётом положения и направления соседних штрихов. Начальное значение seed обеспечивает
+повторяемость. Вероятность соединения
 оценивается по белым просветам в предполагаемой области стыка двух букв.
-Разметка ручная, оценки приблизительные. Просматривайте итоговый PDF, особенно индексы
+Флаг --fragments добавляет короткие связные группы из размеченных слов. Границы
+оцениваются по просветам и ширинам букв. При выборе рендерер отдаёт приоритет целым
+наблюдённым формам. Разметка ручная, оценки приблизительные. Просматривайте итоговый PDF, особенно индексы
 и дроби. Для толстых штрихов в карте бланка можно задать thin от 0 до 3 пикселей.
 
 ### Сканирование и пополнение набора
@@ -163,3 +168,26 @@ With `--style`, the renderer also weighs neighboring lowercase forms by the esti
 and direction of their strokes. Short compatible gaps receive a curved connecting stroke.
 The same seed reproduces the layout. Static scans do not reveal actual pen timing or pressure.
 The research and limitations are recorded in `research/handwriting-rendering/synthesis.md`.
+
+### Pen profiles for graphs
+
+An optional `strokes` array in the ink-style map measures narrow horizontal pen marks.
+Each entry names a scan beside the map, two endpoints in pixels and a search radius.
+Use only clear strokes without neighboring text. The generated profile stores normalized
+offsets, widths and normalized darkness. The graph renderer uses these for bounded variation
+while preserving computed anchors. Tick marks follow the drawn axis trace.
+
+~~~json
+{"strokes":[{"image":"page.png","start":[120,310],"end":[260,313],"radius":5}]}
+~~~
+
+If no strokes are provided, graph lines use a seeded procedural pen stroke. Keep the profile
+and source scans outside the repository. Review the labels and intersection on the PDF.
+
+### Толщина рукописных образцов
+
+При извлечении профиля можно указать `--thin 1`. Значения от 1 до 3 задают число
+проходов утончения широких штрихов. По умолчанию утончение выключено. Алгоритм
+сохраняет тонкие участки по локальным условиям связности и сглаживает контур.
+Проверяйте получившиеся буквы и точки визуально. Для мелких или слабых сканов
+начинайте без утончения.

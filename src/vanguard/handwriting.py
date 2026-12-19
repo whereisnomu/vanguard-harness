@@ -42,8 +42,8 @@ def _number(value, label, low, high):
 def load_glyphs(path, extra=()):
     """Read an SVG sprite containing symbols with filled paths in a common coordinate system."""
     path = Path(path)
-    if path.stat().st_size > 4 * 1024 * 1024:
-        raise ValueError("glyph SVG exceeds 4 MiB")
+    if path.stat().st_size > 8 * 1024 * 1024:
+        raise ValueError("glyph SVG exceeds 8 MiB")
     root = ET.fromstring(path.read_text(encoding="utf-8-sig"))
     if root.tag != SVG_NS + "svg":
         raise ValueError("glyph bank must be an SVG")
@@ -205,16 +205,17 @@ def _ink_math(value, size, bank, rng, pick=None):
     return paths, shape.width, shape.height - shape.depth, shape.depth
 
 
-def _segments(word, keys):
-    # Prefer long groups, but backtrack when a shorter prefix covers more of the word.
+def _segments(word, keys, fragments=()):
+    # Prefer observed forms. Derived groups carry a small uncertainty penalty.
     cost = [0] * (len(word) + 1)
     chosen = [None] * len(word)
     for i in reversed(range(len(word))):
         cost[i] = 1 + cost[i+1]
         for key in keys:
-            if word.startswith(key, i) and cost[i+len(key)] < cost[i]:
+            penalty = .6 if key in fragments else 0
+            if word.startswith(key, i) and cost[i+len(key)] + penalty < cost[i]:
                 chosen[i] = key
-                cost[i] = cost[i+len(key)]
+                cost[i] = cost[i+len(key)] + penalty
                 if not cost[i]:
                     break
     i = 0
@@ -315,45 +316,31 @@ def layout(doc, bank, seed=0, size=18, text_bank=None, style=None):
 
     def glyphs(word, scale):
         result = []
-        prior_contact = None
         if style:
-            scale *= rng.uniform(.96, 1.05)
+            scale *= rng.uniform(.94, 1.07)
             lean = rng.uniform(-.095, .03)
             offset = 0
-        for key in _segments(word, keys):
-            if key not in text_bank:
-                raise ValueError(f"glyph bank has no entry for {key!r} in {word!r}")
-            if style and prior_contact and key.islower() and not key.isascii():
-                options = text_bank[key]
-                scores = []
-                for index, (candidate, pitch, base) in enumerate(options):
-                    entry = stroke_contact(candidate, _translate(0, -base), 0)
-                    if entry:
-                        dx, dy = entry[0]-prior_contact[0], entry[1]-prior_contact[1]
-                        cost = abs(dx-4) + .8*abs(dy) + 2*abs(entry[2]-prior_contact[2])
-                        cost += 2*max(0, -dx)
-                    else:
-                        cost = 35
-                    if index == recent.get(key) and len(options) > 1:
-                        cost += 9
-                    scores.append(math.exp(-min(cost, 120)/12))
-                index = rng.choices(range(len(options)), weights=scores, k=1)[0]
-                recent[key] = index
-                paths, advance, baseline = options[index]
-            else:
-                paths, advance, baseline = pick(key, text_bank[key]) if style else rng.choice(text_bank[key])
-            if style:
-                end = stroke_contact(paths, _translate(0, -baseline), 1) if key.isalpha() else None
-                prior_contact = (end[0]-advance, end[1], end[2]) if end else None
-            sx = scale / 100 * rng.uniform(0.97, 1.03)
-            sy = scale / 100 * rng.uniform(0.95, 1.05)
-            angle = math.radians(rng.uniform(-1.3, 1.3))
+        segments = list(_segments(word, keys, style.get("fragment_keys", ()) if style else ()))
+        if any(key not in text_bank for key in segments):
+            missing = next(key for key in segments if key not in text_bank)
+            raise ValueError(f"glyph bank has no entry for {missing!r} in {word!r}")
+        if style:
+            from .ink_selection import select_forms
+            forms = select_forms(segments, text_bank, style, recent, rng)
+        else:
+            forms = [rng.choice(text_bank[key]) for key in segments]
+        for key, (paths, advance, baseline) in zip(segments, forms, strict=True):
+            group = style and len(key) > 1
+            sx = scale / 100 * rng.uniform(.99 if group else .97, 1.01 if group else 1.03)
+            sy = scale / 100 * rng.uniform(.99 if group else .95, 1.01 if group else 1.05)
+            angle = math.radians(rng.uniform(-.45 if group else -1.3, .45 if group else 1.3))
             skew = math.tan(math.radians(rng.uniform(-2, 2)))
             if style:
                 skew += lean
                 if key.isalpha():
-                    target = 36 * style["width"] * len(key)
-                    sx *= max(.82, min(1.25, target / advance))
+                    if len(key) == 1:
+                        target = 36 * style["width"]
+                        sx *= max(.94, min(1.06, target / advance))
                     sy *= 1.16
                 if key in ("-", "+", "="):
                     baseline += 14
@@ -361,7 +348,7 @@ def layout(doc, bank, seed=0, size=18, text_bank=None, style=None):
             shear = (1, 0, skew, 1, 0, 0)
             transform = _mul(rot, _mul(shear, _mul((sx, 0, 0, sy, 0, 0),
                                                    _translate(0, -baseline))))
-            variant = rng.randrange(32 if style else 4)
+            variant = rng.randrange(4 if group else 32) if style else rng.randrange(4)
             varied = [_warp_path(d, advance, variant) for d in paths]
             if style:
                 offset = offset*.65 + scale*rng.uniform(-.025,.025)
@@ -376,22 +363,41 @@ def layout(doc, bank, seed=0, size=18, text_bank=None, style=None):
         width = sum(item[2] for item in items)
         if line_used and x + width > right:
             newline()
+        offsets = [(0, 0)] * len(items)
+        connections = [False] * max(0, len(items)-1)
+        if style and items:
+            from .ink_spacing import position_offsets
+            contacts = []
+            cursor = 0
+            for paths, transform, advance, jitter, key in items:
+                matrix = _mul(_translate(cursor, jitter + drift(x+cursor)), transform)
+                if key.isalpha() and not key.isascii():
+                    contacts.append((stroke_contact(paths, matrix, 0), stroke_contact(paths, matrix, 1)))
+                else:
+                    contacts.append((None, None))
+                cursor += advance
+            for i in range(len(connections)):
+                previous_key, key = items[i][4], items[i+1][4]
+                if previous_key.isalpha() and not previous_key.isascii() and key.islower() and not key.isascii():
+                    pair = (previous_key[-1] + key[0]).lower()
+                    probability = .35*(1-style["breaks"]) + .65*style["pairs"].get(pair, 1-style["breaks"])
+                    connections[i] = rng.random() < min(.97, .58+.40*probability)
+            offsets = position_offsets(contacts, connections, scale)
         previous = None
-        for paths, transform, advance, jitter, key in items:
+        for i, (paths, transform, advance, jitter, key) in enumerate(items):
             if line_used and x + advance > right:
                 newline()
+                previous = None
             room(line_height * 0.3)
-            matrix = _mul(_translate(x, y + jitter + drift(x)), transform)
+            shift_x, shift_y = offsets[i]
+            matrix = _mul(_translate(x + shift_x, y + jitter + drift(x) + shift_y), transform)
             if style and key.isalpha() and not key.isascii():
-                probability = 1 - style["breaks"]
-                if previous:
-                    pair = (previous[0] + key[0]).lower()
-                    probability = .35*probability + .65*style["pairs"].get(pair, probability)
-                if previous and line_used and key.islower() and rng.random() < probability:
-                    bridge = join(previous[1], stroke_contact(paths, matrix, 0), scale, rng)
+                if previous and line_used and i and connections[i-1]:
+                    entry = stroke_contact(paths, matrix, 0)
+                    bridge = join(previous, entry, scale, rng)
                     if bridge:
                         pages[-1].append(bridge)
-                previous = (key[-1], stroke_contact(paths, matrix, 1))
+                previous = stroke_contact(paths, matrix, 1)
             else:
                 previous = None
             pages[-1].extend((d, matrix) for d in paths)
@@ -554,7 +560,7 @@ def generate_handwriting(input_path, glyph_path, output_stem, formats, seed=0, s
     pages = layout(doc, bank, seed, size, text_bank, style)
     if plot:
         from .ink_plot import graph
-        pages.append(graph(*plot))
+        pages.append(graph(*plot, bank=text_bank, style=style, seed=seed))
     stem = Path(output_stem).expanduser().resolve()
     if not stem.parent.is_dir():
         raise ValueError("output directory must already exist")

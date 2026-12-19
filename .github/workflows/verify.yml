@@ -3,7 +3,11 @@ name: Verify release
 on:
   push:
     branches:
+      - master
+      - main
       - research/0.12-hardening
+    tags:
+      - "v*"
   pull_request:
   workflow_dispatch:
 
