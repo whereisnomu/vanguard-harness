@@ -316,36 +316,20 @@ def layout(doc, bank, seed=0, size=18, text_bank=None, style=None):
 
     def glyphs(word, scale):
         result = []
-        prior_contact = None
         if style:
             scale *= rng.uniform(.94, 1.07)
             lean = rng.uniform(-.095, .03)
             offset = 0
-        for key in _segments(word, keys, style.get("fragment_keys", ()) if style else ()):
-            if key not in text_bank:
-                raise ValueError(f"glyph bank has no entry for {key!r} in {word!r}")
-            if style and prior_contact and key.islower() and not key.isascii():
-                options = text_bank[key]
-                scores = []
-                for index, (candidate, pitch, base) in enumerate(options):
-                    entry = stroke_contact(candidate, _translate(0, -base), 0)
-                    if entry:
-                        dx, dy = entry[0]-prior_contact[0], entry[1]-prior_contact[1]
-                        cost = abs(dx-4) + .8*abs(dy) + 2*abs(entry[2]-prior_contact[2])
-                        cost += 2*max(0, -dx)
-                    else:
-                        cost = 35
-                    if index == recent.get(key) and len(options) > 1:
-                        cost += 9
-                    scores.append(math.exp(-min(cost, 120)/12))
-                index = rng.choices(range(len(options)), weights=scores, k=1)[0]
-                recent[key] = index
-                paths, advance, baseline = options[index]
-            else:
-                paths, advance, baseline = pick(key, text_bank[key]) if style else rng.choice(text_bank[key])
-            if style:
-                end = stroke_contact(paths, _translate(0, -baseline), 1) if key.isalpha() else None
-                prior_contact = (end[0]-advance, end[1], end[2]) if end else None
+        segments = list(_segments(word, keys, style.get("fragment_keys", ()) if style else ()))
+        if any(key not in text_bank for key in segments):
+            missing = next(key for key in segments if key not in text_bank)
+            raise ValueError(f"glyph bank has no entry for {missing!r} in {word!r}")
+        if style:
+            from .ink_selection import select_forms
+            forms = select_forms(segments, text_bank, style, recent, rng)
+        else:
+            forms = [rng.choice(text_bank[key]) for key in segments]
+        for key, (paths, advance, baseline) in zip(segments, forms, strict=True):
             group = style and len(key) > 1
             sx = scale / 100 * rng.uniform(.99 if group else .97, 1.01 if group else 1.03)
             sy = scale / 100 * rng.uniform(.99 if group else .95, 1.01 if group else 1.05)
@@ -390,7 +374,8 @@ def layout(doc, bank, seed=0, size=18, text_bank=None, style=None):
                 if previous:
                     pair = (previous[0] + key[0]).lower()
                     probability = .35*probability + .65*style["pairs"].get(pair, probability)
-                connect = previous and line_used and key.islower() and rng.random() < min(.95, .36+.65*probability)
+                connect = (previous and line_used and key.islower()
+                           and rng.random() < min(.97, .58+.40*probability))
                 if connect:
                     entry = stroke_contact(paths, matrix, 0)
                     exit_point = previous[1]

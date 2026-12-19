@@ -65,18 +65,32 @@ def pen_stroke(points, width, rng, pressure=None):
 def bowed_line(start, end, rng, anchors=(), roughness=.65, profile=None):
     """Keep anchors exact while introducing a slow, bounded bend between them."""
     vertices = [start, *anchors, end]
+    lengths = [math.dist(a, b) for a, b in zip(vertices, vertices[1:])]
+    total = sum(lengths) or 1
+    traveled = 0
     result = [start]
-    for a, b in zip(vertices, vertices[1:]):
+    for a, b, span in zip(vertices, vertices[1:], lengths):
         dx, dy = b[0]-a[0], b[1]-a[1]
         length = math.hypot(dx, dy)
         if length < 1e-8:
             continue
         count = max(4 if profile else 1, math.ceil(length/(35 if profile else 70)))
         bow = rng.uniform(-roughness, roughness) * (.35 if profile else 1)
+        asymmetry = rng.uniform(-.45, .45)*roughness
+        if profile:
+            first = _sample(profile, traveled/total)
+            last = _sample(profile, (traveled+span)/total)
         for i in range(1, count):
             t = i/count
-            measured = _sample(profile, t)*roughness*.65 if profile else 0
-            offset = math.sin(math.pi*t)*(bow+measured) + rng.uniform(-.15, .15)*roughness
+            measured = 0
+            if profile:
+                # Use one trace along the whole line, correcting it at each exact anchor.
+                measured = (_sample(profile, (traveled+t*span)/total)
+                            - ((1-t)*first+t*last))*roughness*.8
+            offset = (math.sin(math.pi*t)*(bow+measured)
+                      + math.sin(math.tau*t)*asymmetry
+                      + rng.uniform(-.08, .08)*roughness*math.sin(math.pi*t))
             result.append((a[0]+t*dx-dy/length*offset, a[1]+t*dy+dx/length*offset))
         result.append(b)
+        traveled += span
     return result

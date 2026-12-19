@@ -43,6 +43,10 @@ using structural stroke segments [C-006], and treating size, slant and spacing s
 establish personal likeness [C-007]. Sketch rendering can affect geometric judgments [C-008].
 Sampled stroke offsets offer a way to vary line appearance [C-009].
 
+The renderer now samples a sequence of forms jointly using forward filtering and backward sampling. Neighboring entry and exit geometry influences each choice. The procedure retains variation using a seeded random generator. This is a local heuristic inspired
+by joint modeling of forms and connections [C-005]. Graph traces preserve mathematical anchors
+and sample the line profile along the full stroke.
+
 The renderer now prefers observed word forms, penalizes automatically segmented groups,
 adjusts nearby entry and exit points within bounds, and draws compatible joins. Graphs use
 handwritten labels and pen outlines with optional measured line profiles. These are geometric

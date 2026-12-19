@@ -100,8 +100,8 @@ def graph(m, b, n, c, *, bank=None, style=None, seed=0):
 
     ox, oy = xy(0, 0)
     cx, cy = xy(x, y)
-    line((49, oy), (550, oy), 1.45, anchors=[(ox, oy)], roughness=1.8)
-    line((ox, 663), (ox, 161), 1.45, anchors=[(ox, oy)], roughness=1.8)
+    line((49, oy), (550, oy), 1.45, anchors=[(ox, oy)], roughness=3.4)
+    line((ox, 663), (ox, 161), 1.45, anchors=[(ox, oy)], roughness=3.4)
     # Open, separately drawn arrowheads leave natural pen lifts.
     stroke([(541, oy-4.8), (546, oy-2.5), (551, oy)], 1.35)
     stroke([(551, oy), (546.5, oy+2), (542, oy+5.2)], 1.35)
@@ -140,7 +140,7 @@ def graph(m, b, n, c, *, bank=None, style=None, seed=0):
             start, end = max(start, limits[0]), min(end, limits[1])
         if start <= end:
             line(xy(start, slope*start+intercept), xy(end, slope*end+intercept),
-                 1.8, anchors=[(cx, cy)] if start < x < end else [], roughness=1.45)
+                 1.8, anchors=[(cx, cy)] if start < x < end else [], roughness=3.0)
     ring = [(cx+3.1*math.cos(t*math.tau/10), cy+2.8*math.sin(t*math.tau/10))
             for t in range(11)]
     stroke(ring, 1.3)
