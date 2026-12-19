@@ -1,51 +1,96 @@
-"""Vector coordinate drawing in the same point system as handwriting pages."""
+"""Handwritten coordinate plots with exact mathematical anchors."""
 import math
+import random
 
-from .handwriting import IDENTITY, _math_path, _translate
+from .handwriting import IDENTITY, _mul, _translate
+from .ink_strokes import bowed_line, pen_stroke
 
 
-def graph(m, b, n, c):
+def graph(m, b, n, c, *, bank=None, style=None, seed=0):
     if not all(math.isfinite(v) and abs(v) <= 10000 for v in (m, b, n, c)) or m == n:
         raise ValueError("Plot requires bounded coefficients and a unique intersection")
     x = (c-b)/(m-n)
     y = m*x+b
     if not math.isfinite(y) or max(abs(x), abs(y)) > 10000:
         raise ValueError("Intersection lies outside the supported plotting range")
+    rng = random.Random(seed)
     page = []
-    navy, blue, red, grey = "#162858", "#1758ae", "#b44129", "#63768b"
+    ink, guide = "#162858", "#354a76"
 
-    def line(x1, y1, x2, y2, color, weight=1):
-        angle = math.atan2(y2-y1, x2-x1)
-        dx, dy = math.sin(angle)*weight/2, -math.cos(angle)*weight/2
-        page.append((f"M{x1+dx} {y1+dy} L{x2+dx} {y2+dy} L{x2-dx} {y2-dy} "
-                     f"L{x1-dx} {y1-dy}Z", IDENTITY, color))
+    def stroke(points, width=1.35, color=ink, pressure=None):
+        page.append((pen_stroke(points, width, rng, pressure), IDENTITY, color))
 
-    def label(value, px, py, size=13, color=navy, align=0):
-        d, start, width, _, _ = _math_path(value, size)
-        page.append((d, _translate(px-start-align*width, py), color))
+    def line(a, z, width=1.35, color=ink, anchors=(), roughness=.65):
+        length = math.dist(a, z)
+        if length > .01:
+            profiles = style.get("pen_lines", []) if style else []
+            profile = rng.choice(profiles) if profiles and length > 80 else None
+            points = bowed_line(a, z, rng, anchors, roughness, profile["offsets"] if profile else None)
+            stroke(points, width, color, profile["widths"] if profile else None)
 
-    def title(value, px, py, size):
-        from matplotlib.textpath import TextPath
-        from matplotlib.path import Path
-        shape = TextPath((0, 0), value, size=size)
-        ops = {Path.MOVETO: "M", Path.LINETO: "L", Path.CURVE3: "Q", Path.CURVE4: "C"}
-        commands = []
-        for points, op in shape.iter_segments(curves=True, simplify=False):
-            if op == Path.CLOSEPOLY:
-                commands.append("Z")
-            elif op in ops:
-                commands.append(ops[op]+" ".join(f"{p:.3f}" for p in points))
-        page.append((" ".join(commands), (1, 0, 0, -1, px, py), navy))
+    def label(value, px, py, size=17, align=0, prose=False):
+        # Small changes keep ticks readable while avoiding typeset alignment.
+        if not prose:
+            size *= rng.uniform(.95, 1.06)
+            px += rng.uniform(-.75, .75)
+            py += rng.uniform(-.8, .8)
+        # Reuse the same writer's forms as the text and equations on the other pages.
+        from .handwriting import _ink_math, layout
+        shapes = None
+        if bank and prose:
+            try:
+                raw = layout({"title": value, "blocks": []}, bank, rng.randrange(2**30),
+                             min(30, size), style=style)[0]
+                from fontTools.pens.boundsPen import BoundsPen
+                from fontTools.pens.transformPen import TransformPen
+                from fontTools.svgLib.path import parse_path
+                bounds = BoundsPen(None)
+                for d, matrix, *_ in raw:
+                    parse_path(d, TransformPen(bounds, matrix))
+                if bounds.bounds:
+                    left, top, right, bottom = bounds.bounds
+                    scale = min(1, size*1.25/max(bottom-top, 1))
+                    transform = (scale, 0, 0, scale, px-scale*(left+align*(right-left)),
+                                 py-scale*bottom)
+                    page.extend((d, _mul(transform, matrix), ink) for d, matrix, *_ in raw)
+                    return
+            except ValueError:
+                pass
+        if bank and not prose:
+            try:
+                shapes = _ink_math(value, size, bank, rng, lambda key, options: rng.choice(options))
+            except ValueError:
+                shapes = None
+        if shapes:
+            paths, width, _, _ = shapes
+            transform = (1, rng.uniform(-.025, .025), 0, 1, px-align*width, py)
+            page.extend((d, _mul(transform, matrix), ink) for d, matrix in paths)
+            return
+        if not prose:
+            # Keep available handwritten symbols even when punctuation is missing.
+            pieces = []
+            for char in value:
+                part = None
+                if bank:
+                    try:
+                        part = _ink_math(char, size, bank, rng, lambda key, options: rng.choice(options))
+                    except ValueError:
+                        pass
+                pieces.append((char, part, part[1] if part else size*.74))
+            cursor = px-align*sum(width for _, _, width in pieces)
+            for char, part, width in pieces:
+                if part:
+                    transform = _translate(cursor, py)
+                    page.extend((d, _mul(transform, matrix), ink) for d, matrix in part[0])
+                else:
+                    _fallback_label(char, cursor, py, size, 0, stroke)
+                cursor += width
 
-    title("График системы уравнений", 58, 65, 26)
-    for i, (slope, intercept, color) in enumerate(((m, b, blue), (n, c, red))):
-        pos = 59 + 242*i
-        line(pos, 109, pos+28, 109, color, 2.6)
-        term = {1: "x", -1: "-x", 0: ""}.get(slope, f"{slope:g}x")
-        value = f"{intercept:+g}" if term and intercept else ("" if term else f"{intercept:g}")
-        label("y="+term+value, pos+39, 114, 18, color)
+    label("График системы уравнений", 58, 68, 23, prose=True)
+    label(_equation(m, b), 70, 112, 19)
+    label(_equation(n, c), 290, 112, 19)
+
     step = max(1, math.ceil(max(abs(x), max(0, b, c, y)-min(0, b, c, y))/10))
-    # Equal scales, with room for both intercepts, the origin and the intersection.
     def lower(*values):
         return math.floor((min(values)+max(values))/(2*step))-6
 
@@ -54,38 +99,93 @@ def graph(m, b, n, c):
         return 58+40*(a/step-left), 652-40*(h/step-low)
 
     ox, oy = xy(0, 0)
+    cx, cy = xy(x, y)
+    line((49, oy), (550, oy), 1.45, anchors=[(ox, oy)], roughness=1.8)
+    line((ox, 663), (ox, 161), 1.45, anchors=[(ox, oy)], roughness=1.8)
+    # Open, separately drawn arrowheads leave natural pen lifts.
+    stroke([(541, oy-4.8), (546, oy-2.5), (551, oy)], 1.35)
+    stroke([(551, oy), (546.5, oy+2), (542, oy+5.2)], 1.35)
+    stroke([(ox-4.5, 170), (ox-2.2, 165), (ox, 160)], 1.35)
+    stroke([(ox, 160), (ox+2.2, 165), (ox+4.8, 169)], 1.35)
     for i in range(13):
         px, py = 58+40*i, 652-40*i
-        line(px, 172, px, 652, "#dce4ef", .65)
-        line(58, py, 538, py, "#dce4ef", .65)
-        if i+left:
-            label(str((i+left)*step), px, oy+17, 11, grey, .5)
-        if i+low:
-            label(str((i+low)*step), ox-14, py+3, 11, grey, 1)
-    line(48, oy, 548, oy, navy, 1.25)
-    line(ox, 662, ox, 162, navy, 1.25)
-    page.extend([(f"M550 {oy}l-9 -4v8Z", IDENTITY, navy),
-                 (f"M{ox} 159l-4 9h8Z", IDENTITY, navy)])
-    label("0", ox-7, oy+15, 11, grey, 1)
-    label("x", 556, oy+4, 16)
-    label("y", ox-5, 147, 16)
-    cx, cy = xy(x, y)
-    for endx, endy in [(cx, oy), (ox, cy)]:
-        count = max(1, round(math.hypot(endx-cx, endy-cy)/8))
+        vx, vy = (i+left)*step, (i+low)*step
+        if vx:
+            stroke([(px+rng.uniform(-.8, .8), oy-rng.uniform(3.0, 4.5)),
+                    (px+rng.uniform(-.4, .4), oy+rng.uniform(3.5, 5.2))], 1.1)
+            label(str(vx), px+1, oy+19, 13, .5)
+        if vy:
+            stroke([(ox-rng.uniform(3.1, 4.5), py+rng.uniform(-.5, .5)),
+                    (ox+rng.uniform(3.5, 5.1), py+rng.uniform(-.7, .7))], 1.1)
+            label(str(vy), ox-9, py+4, 13, 1)
+    label("0", ox-7, oy+17, 13, 1)
+    label("x", 554, oy+4, 18)
+    label("y", ox+3, 153, 18)
+
+    # Projections are short pen marks, anchored to the exact intersection.
+    for a, z in [((cx, cy), (cx, oy)), ((cx, cy), (ox, cy))]:
+        length = math.dist(a, z)
+        if length < 1:
+            continue
+        count = max(1, math.ceil(length/9))
         for i in range(count):
-            line(cx+(endx-cx)*i/count, cy+(endy-cy)*i/count,
-                 cx+(endx-cx)*(i+.55)/count, cy+(endy-cy)*(i+.55)/count, grey)
-    for slope, intercept, color in [(m, b, blue), (n, c, red)]:
+            def at(t):
+                return (a[0]+t*(z[0]-a[0]), a[1]+t*(z[1]-a[1]))
+            line(at(i/count), at(min(1, (i+.53)/count)), .8, guide, roughness=.15)
+
+    for slope, intercept in [(m, b), (n, c)]:
         start, end = left*step, (left+12)*step
         if slope:
             limits = sorted(((low*step-intercept)/slope, ((low+12)*step-intercept)/slope))
             start, end = max(start, limits[0]), min(end, limits[1])
-        line(*xy(start, slope*start+intercept), *xy(end, slope*end+intercept), color, 2.3)
-    for radius, color in [(6, "#ffffff"), (4, navy)]:
-        page.append((f"M{-radius} 0 A{radius} {radius} 0 1 1 {radius} 0 "
-                     f"A{radius} {radius} 0 1 1 {-radius} 0Z", _translate(cx, cy), color))
-    label("A", cx, cy-22, 16, align=.5)
-    line(58, 702, 538, 702, "#ccd7e4")
-    title("Точка пересечения", 58, 748, 18)
-    label(f"A({x or 0:g};\\ {y or 0:g})", 538, 748, 21, align=1)
+        if start <= end:
+            line(xy(start, slope*start+intercept), xy(end, slope*end+intercept),
+                 1.8, anchors=[(cx, cy)] if start < x < end else [], roughness=1.45)
+    ring = [(cx+3.1*math.cos(t*math.tau/10), cy+2.8*math.sin(t*math.tau/10))
+            for t in range(11)]
+    stroke(ring, 1.3)
+    label("A", cx+10, cy-20, 15)
+    label("A("+_number(x)+";"+_number(y)+")", 58, 726, 19)
     return page
+
+
+def _number(value):
+    return f"{value or 0:g}"
+
+
+def _equation(slope, intercept):
+    term = {1: "x", -1: "-x", 0: ""}.get(slope, f"{slope:g}x")
+    return "y="+term+(f"{intercept:+g}" if term and intercept else
+                       ("" if term else f"{intercept:g}"))
+
+
+def _fallback_label(value, px, py, size, align, stroke):
+    # Normalized, open pen trajectories. These remain available without a personal math bank.
+    forms = {
+        "0": [[(.53,.06),(.19,.18),(.12,.62),(.27,.96),(.6,.9),(.73,.46),(.65,.12),(.45,.06)]],
+        "1": [[(.2,.3),(.48,.08),(.44,.94)]],
+        "2": [[(.12,.26),(.38,.07),(.66,.13),(.67,.35),(.43,.58),(.12,.92),(.72,.88)]],
+        "3": [[(.13,.18),(.48,.07),(.69,.17),(.57,.4),(.31,.49),(.61,.51),(.7,.69),(.52,.9),(.15,.91)]],
+        "4": [[(.55,.06),(.12,.62),(.73,.57)],[(.58,.1),(.48,.95)]],
+        "5": [[(.71,.1),(.27,.13),(.18,.48),(.47,.42),(.7,.56),(.65,.79),(.4,.94),(.13,.88)]],
+        "6": [[(.65,.09),(.35,.25),(.16,.59),(.2,.86),(.45,.94),(.68,.76),(.61,.52),(.36,.48),(.18,.63)]],
+        "7": [[(.1,.16),(.72,.1),(.51,.42),(.32,.94)]],
+        "8": [[(.45,.48),(.16,.26),(.3,.08),(.56,.09),(.68,.27),(.45,.48),(.17,.71),(.23,.91),(.52,.94),(.72,.75),(.45,.48)]],
+        "9": [[(.64,.42),(.43,.51),(.17,.4),(.19,.16),(.44,.07),(.68,.19),(.62,.57),(.36,.94)]],
+        "x": [[(.12,.35),(.32,.44),(.64,.91)],[(.66,.31),(.4,.62),(.13,.91)]],
+        "y": [[(.13,.31),(.27,.76),(.49,.69),(.69,.29),(.52,.79),(.29,1.08),(.12,1.04)]],
+        "A": [[(.08,.94),(.44,.08),(.67,.94)],[(.2,.65),(.58,.61)]],
+        "-": [[(.1,.54),(.68,.5)]], "+": [[(.1,.53),(.7,.51)],[(.43,.2),(.4,.86)]],
+        "=": [[(.11,.42),(.7,.39)],[(.12,.66),(.69,.63)]],
+        "(": [[(.56,.05),(.26,.32),(.22,.72),(.43,1)]],
+        ")": [[(.23,.05),(.51,.32),(.53,.72),(.31,1)]],
+        ";": [[(.36,.43),(.38,.46)],[(.4,.78),(.3,1)]],
+        ".": [[(.34,.88),(.38,.91)]],
+        "e": [[(.13,.62),(.53,.43),(.65,.26),(.48,.2),(.23,.41),(.14,.72),(.3,.91),(.68,.77)]],
+    }
+    advance = size*.74
+    x = px-align*advance*len(value)
+    for char in value:
+        for path in forms.get(char, []):
+            stroke([(x+a*size, py-size+b*size) for a, b in path], max(.65, size*.065))
+        x += advance

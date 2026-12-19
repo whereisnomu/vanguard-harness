@@ -1,7 +1,11 @@
 import json
 import xml.etree.ElementTree as ET
 
+import pytest
+
 from vanguard.cli import main
+
+pytest.importorskip("fontTools")
 
 
 def test_contextual_handwriting_exports_repeatable_connected_svg(tmp_path):

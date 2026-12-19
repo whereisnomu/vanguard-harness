@@ -42,8 +42,8 @@ def _number(value, label, low, high):
 def load_glyphs(path, extra=()):
     """Read an SVG sprite containing symbols with filled paths in a common coordinate system."""
     path = Path(path)
-    if path.stat().st_size > 4 * 1024 * 1024:
-        raise ValueError("glyph SVG exceeds 4 MiB")
+    if path.stat().st_size > 8 * 1024 * 1024:
+        raise ValueError("glyph SVG exceeds 8 MiB")
     root = ET.fromstring(path.read_text(encoding="utf-8-sig"))
     if root.tag != SVG_NS + "svg":
         raise ValueError("glyph bank must be an SVG")
@@ -205,16 +205,17 @@ def _ink_math(value, size, bank, rng, pick=None):
     return paths, shape.width, shape.height - shape.depth, shape.depth
 
 
-def _segments(word, keys):
-    # Prefer long groups, but backtrack when a shorter prefix covers more of the word.
+def _segments(word, keys, fragments=()):
+    # Prefer observed forms. Derived groups carry a small uncertainty penalty.
     cost = [0] * (len(word) + 1)
     chosen = [None] * len(word)
     for i in reversed(range(len(word))):
         cost[i] = 1 + cost[i+1]
         for key in keys:
-            if word.startswith(key, i) and cost[i+len(key)] < cost[i]:
+            penalty = .6 if key in fragments else 0
+            if word.startswith(key, i) and cost[i+len(key)] + penalty < cost[i]:
                 chosen[i] = key
-                cost[i] = cost[i+len(key)]
+                cost[i] = cost[i+len(key)] + penalty
                 if not cost[i]:
                     break
     i = 0
@@ -317,10 +318,10 @@ def layout(doc, bank, seed=0, size=18, text_bank=None, style=None):
         result = []
         prior_contact = None
         if style:
-            scale *= rng.uniform(.96, 1.05)
+            scale *= rng.uniform(.94, 1.07)
             lean = rng.uniform(-.095, .03)
             offset = 0
-        for key in _segments(word, keys):
+        for key in _segments(word, keys, style.get("fragment_keys", ()) if style else ()):
             if key not in text_bank:
                 raise ValueError(f"glyph bank has no entry for {key!r} in {word!r}")
             if style and prior_contact and key.islower() and not key.isascii():
@@ -345,15 +346,17 @@ def layout(doc, bank, seed=0, size=18, text_bank=None, style=None):
             if style:
                 end = stroke_contact(paths, _translate(0, -baseline), 1) if key.isalpha() else None
                 prior_contact = (end[0]-advance, end[1], end[2]) if end else None
-            sx = scale / 100 * rng.uniform(0.97, 1.03)
-            sy = scale / 100 * rng.uniform(0.95, 1.05)
-            angle = math.radians(rng.uniform(-1.3, 1.3))
+            group = style and len(key) > 1
+            sx = scale / 100 * rng.uniform(.99 if group else .97, 1.01 if group else 1.03)
+            sy = scale / 100 * rng.uniform(.99 if group else .95, 1.01 if group else 1.05)
+            angle = math.radians(rng.uniform(-.45 if group else -1.3, .45 if group else 1.3))
             skew = math.tan(math.radians(rng.uniform(-2, 2)))
             if style:
                 skew += lean
                 if key.isalpha():
-                    target = 36 * style["width"] * len(key)
-                    sx *= max(.82, min(1.25, target / advance))
+                    if len(key) == 1:
+                        target = 36 * style["width"]
+                        sx *= max(.94, min(1.06, target / advance))
                     sy *= 1.16
                 if key in ("-", "+", "="):
                     baseline += 14
@@ -361,7 +364,7 @@ def layout(doc, bank, seed=0, size=18, text_bank=None, style=None):
             shear = (1, 0, skew, 1, 0, 0)
             transform = _mul(rot, _mul(shear, _mul((sx, 0, 0, sy, 0, 0),
                                                    _translate(0, -baseline))))
-            variant = rng.randrange(32 if style else 4)
+            variant = rng.randrange(4 if group else 32) if style else rng.randrange(4)
             varied = [_warp_path(d, advance, variant) for d in paths]
             if style:
                 offset = offset*.65 + scale*rng.uniform(-.025,.025)
@@ -387,8 +390,20 @@ def layout(doc, bank, seed=0, size=18, text_bank=None, style=None):
                 if previous:
                     pair = (previous[0] + key[0]).lower()
                     probability = .35*probability + .65*style["pairs"].get(pair, probability)
-                if previous and line_used and key.islower() and rng.random() < probability:
-                    bridge = join(previous[1], stroke_contact(paths, matrix, 0), scale, rng)
+                connect = previous and line_used and key.islower() and rng.random() < min(.95, .36+.65*probability)
+                if connect:
+                    entry = stroke_contact(paths, matrix, 0)
+                    exit_point = previous[1]
+                    if entry and exit_point:
+                        dx, dy = entry[0]-exit_point[0], entry[1]-exit_point[1]
+                        # Move nearby forms slightly before drawing the connecting stroke.
+                        if -scale*.10 < dx < scale*.42 and abs(dy) < scale*.25:
+                            shift_x = max(-scale*.09, min(scale*.09, scale*.045-dx))
+                            shift_y = max(-scale*.045, min(scale*.045, -dy*.35))
+                            x += shift_x
+                            matrix = _mul(_translate(shift_x, shift_y), matrix)
+                            entry = stroke_contact(paths, matrix, 0)
+                    bridge = join(exit_point, entry, scale, rng)
                     if bridge:
                         pages[-1].append(bridge)
                 previous = (key[-1], stroke_contact(paths, matrix, 1))
@@ -554,7 +569,7 @@ def generate_handwriting(input_path, glyph_path, output_stem, formats, seed=0, s
     pages = layout(doc, bank, seed, size, text_bank, style)
     if plot:
         from .ink_plot import graph
-        pages.append(graph(*plot))
+        pages.append(graph(*plot, bank=text_bank, style=style, seed=seed))
     stem = Path(output_stem).expanduser().resolve()
     if not stem.parent.is_dir():
         raise ValueError("output directory must already exist")

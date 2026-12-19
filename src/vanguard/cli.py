@@ -370,6 +370,7 @@ def parser():
     learn = document_sub.add_parser("ink-style", help="Extract connected writing from annotated lines")
     learn.add_argument("mapping")
     learn.add_argument("--output", required=True)
+    learn.add_argument("--fragments", action="store_true", help="Extract aligned short cursive groups")
     handwriting.add_argument("--fallback-font", help="Local font for missing text characters")
     coverage_parser = document_sub.add_parser("coverage", help="List missing text and math samples")
     coverage_parser.add_argument("input")
@@ -640,7 +641,7 @@ def main(argv=None):
             if args.document_command == "ink-style":
                 from .ink_style import extract
 
-                result = extract(args.mapping, args.output)
+                result = extract(args.mapping, args.output, args.fragments)
             elif args.document_command == "coverage":
                 from .documents import parse_document
                 from .handwriting import coverage, load_glyphs
