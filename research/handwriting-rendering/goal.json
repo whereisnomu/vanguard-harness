@@ -1,0 +1,12 @@
+{
+  "objective": "Improve local SVG handwriting continuity and legibility using research and existing samples.",
+  "success_criteria": [
+    "Compare source-backed approaches and record limitations",
+    "Render connected strokes with contextual glyph selection",
+    "Inspect two example texts and a system graph",
+    "Validate research records and the focused rendering test"
+  ],
+  "status": "active",
+  "next_action": "Collect reader feedback on unfamiliar Cyrillic text before declaring visual quality improved.",
+  "source": "user-request"
+}

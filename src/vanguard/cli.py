@@ -353,6 +353,41 @@ def parser():
     sub.add_parser("doctor", help="Inspect installed tools and the local API; no inference")
     sub.add_parser("models", help="List models exposed by the selected API")
     sub.add_parser("start", help="Open the interactive local-agent launcher")
+    document = sub.add_parser("document", help="Generate local documents with LaTeX mathematics")
+    document_sub = document.add_subparsers(dest="document_command", required=True)
+    render = document_sub.add_parser("render", help="Render structured JSON to new files")
+    render.add_argument("input", help="UTF-8 document JSON")
+    render.add_argument("--output", required=True, help="Output path without extension")
+    render.add_argument("--format", nargs="+", choices=("md", "tex", "pdf", "docx"),
+                        default=("tex", "pdf"), help="Formats to generate")
+    render.add_argument("--font", help="TrueType font for PDF body text, including a handwriting font")
+    render.add_argument("--fetch", action="store_true", help="Allow Tectonic to download missing packages")
+    handwriting = document_sub.add_parser("handwriting", help="Render digitized SVG handwriting")
+    handwriting.add_argument("input", help="UTF-8 document JSON")
+    handwriting.add_argument("--glyphs", required=True, help="SVG glyph bank")
+    handwriting.add_argument("--plot", nargs=4, type=float, metavar=("M1", "B1", "M2", "B2"),
+                             help="Append a graph for y=M1*x+B1 and y=M2*x+B2")
+    learn = document_sub.add_parser("ink-style", help="Extract connected writing from annotated lines")
+    learn.add_argument("mapping")
+    learn.add_argument("--output", required=True)
+    handwriting.add_argument("--fallback-font", help="Local font for missing text characters")
+    coverage_parser = document_sub.add_parser("coverage", help="List missing text and math samples")
+    coverage_parser.add_argument("input")
+    coverage_parser.add_argument("--glyphs", required=True)
+    for ink_command in (handwriting, coverage_parser):
+        ink_command.add_argument("--style", help="Personal SVG generated with ink-style")
+        ink_command.add_argument("--extra-glyphs", action="append", default=[], help="Additional SVG bank")
+    handwriting.add_argument("--output", required=True, help="Output path without extension")
+    handwriting.add_argument("--format", nargs="+", choices=("svg", "pdf"), default=("svg", "pdf"))
+    handwriting.add_argument("--seed", type=int, default=0, help="Repeatable variation seed")
+    handwriting.add_argument("--size", type=float, default=18, help="Text size in points")
+    glyphs = document_sub.add_parser("glyph-bank", help="Trace isolated glyph images into an SVG bank")
+    glyphs.add_argument("manifest", help="JSON mapping text to cropped glyph images")
+    glyphs.add_argument("--scan", help="PDF or image with labeled regions in the manifest")
+    sheet = document_sub.add_parser("worksheet", help="Create a handwriting PDF and crop manifest")
+    sheet.add_argument("--output", required=True, help="New path without extension")
+    glyphs.add_argument("--output", required=True, help="New SVG bank path")
+    glyphs.add_argument("--threshold", type=int, default=150, help="Dark stroke threshold from 1 to 254")
     init = sub.add_parser("init", help="Write a user-level harness.toml outside the installation")
     init.add_argument("--force", action="store_true", help="Overwrite an existing configuration file")
     paths_parser = sub.add_parser("paths", help="Print resolved config, state and asset paths")
@@ -601,6 +636,39 @@ def main(argv=None):
                 return int(result["status"] == "unknown")
             if args.repo is not None or args.auto_context_operation:
                 raise ValueError("--repo and adapter operations require --auto-context")
+        if command == "document":
+            if args.document_command == "ink-style":
+                from .ink_style import extract
+
+                result = extract(args.mapping, args.output)
+            elif args.document_command == "coverage":
+                from .documents import parse_document
+                from .handwriting import coverage, load_glyphs
+
+                bank = load_glyphs(args.glyphs, args.extra_glyphs)
+                if args.style:
+                    bank.update(load_glyphs(args.style))
+                result = coverage(parse_document(args.input), bank)
+            elif args.document_command == "worksheet":
+                from .ink_sheet import worksheet
+
+                result = worksheet(args.output)
+            elif args.document_command == "glyph-bank":
+                from .glyphs import build_bank
+
+                result = {"glyphs": build_bank(args.manifest, args.output, args.threshold, args.scan)}
+            elif args.document_command == "handwriting":
+                from .handwriting import generate_handwriting
+
+                result = generate_handwriting(args.input, args.glyphs, args.output, args.format,
+                                              args.seed, args.size, args.fallback_font, args.extra_glyphs,
+                                              args.style, args.plot)
+            else:
+                from .documents import generate_document
+
+                result = generate_document(args.input, args.output, args.format, args.font, args.fetch)
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+            return 0
         if command == "reconcile":
             from .reconciliation import reconcile
 

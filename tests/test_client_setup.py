@@ -71,6 +71,24 @@ def test_connect_opencode_merges_global_stdio_server_permissions_and_skill(tmp_p
     assert result["client"] == "opencode"
 
 
+def test_connect_installs_vg_alias_without_overwriting_local_changes(tmp_path, monkeypatch):
+    root = _harness_root(tmp_path)
+    (root / "pyproject.toml").touch()
+    alias = root / ".agents" / "skills" / "vg" / "SKILL.md"
+    alias.parent.mkdir()
+    alias.write_text("---\nname: vg\ndescription: Vanguard alias\n---\n", encoding="utf-8")
+    monkeypatch.setenv("VANGUARD_INSTALL", str(root))
+    home = tmp_path / "user"
+    result = connect_opencode(root, home=home, python_executable="python-test")
+    installed = home / ".agents" / "skills" / "vg" / "SKILL.md"
+    assert result["skills"]["vg"] == "installed"
+    assert installed.read_bytes() == alias.read_bytes()
+    installed.write_text("local changes", encoding="utf-8")
+    result = connect_opencode(root, home=home, python_executable="python-test")
+    assert result["skills"]["vg"] == "conflict"
+    assert installed.read_text(encoding="utf-8") == "local changes"
+
+
 def test_connect_opencode_refuses_jsonc_instead_of_destroying_comments(tmp_path):
     root = _harness_root(tmp_path)
     home = tmp_path / "user"

@@ -1,0 +1,165 @@
+# Local document generation
+
+Vanguard can turn structured text and LaTeX mathematics into Markdown, LaTeX, PDF and Word
+documents. Start with `examples/document-generation/example.json`.
+
+```powershell
+vanguard document render examples/document-generation/example.json --output my-work --format md tex
+vanguard document render examples/document-generation/example.json --output my-pdf --format pdf tex --fetch
+vanguard document render examples/document-generation/example.json --output my-word --format docx
+```
+
+Output paths are the supplied stem plus each extension. Existing files are never replaced.
+Use a new stem for each revision. The output directory must already exist.
+
+## Input
+
+The UTF-8 JSON object has a `title` and a list of `blocks`. Each block contains exactly one field
+named `heading`, `text`, `math` or `paragraph`. A paragraph is a list of parts containing
+`text` or `math` and supports formulas within a sentence. Math contains LaTeX without dollar
+delimiters. Use standard commands such as `\frac`, `\sqrt`, `\sum`, `\left` and
+`\right`. Matrices and cases are supported. The renderer restricts commands and environments
+to the sets in `src/vanguard/documents.py`. Arbitrary TeX programs are not supported.
+
+## Dependencies
+
+Markdown and LaTeX need only Python. PDF requires Tectonic on PATH and a Unicode TrueType font.
+On Windows the renderer uses Times New Roman by default. Supply another font with
+`--font C:\path\to\font.ttf`. On other platforms it looks for DejaVu Serif or Times New Roman.
+Tectonic uses its cached packages by default. The first compilation may need `--fetch` to
+download missing TeX packages. DOCX requires Pandoc on PATH. These tools run locally. Pandoc
+converts equations to Word math where supported.
+
+The exported TeX source looks for a file named `body.ttf` beside it and otherwise uses
+Times New Roman. To reproduce a PDF made with a custom font, place that font beside the
+source under the name `body.ttf` before compiling with a Unicode TeX engine.
+
+## Handwriting
+
+For a handwritten appearance, create a TrueType font from writing you own, then pass it to
+`--font`. FontForge can be used to draw or trace glyphs from scanned samples. Collect
+several clear pages with uppercase and lowercase Cyrillic and Latin letters, digits and punctuation.
+Check the font's coverage before generating a document. The font affects body text and headings.
+Mathematics uses the TeX math font for legibility.
+
+## SVG handwriting
+
+### Профиль связного письма
+
+Для крупного письма начните с `--size 28`. Используйте `--seed` для воспроизводимой
+вёрстки. В режиме с профилем при наличии альтернатив соседние вхождения символа получают
+разные образцы. Соединения и форма двух штрихов равенства меняются при отрисовке.
+
+Чтобы добавить страницу с графиком двух прямых, передайте `--plot -1 7 1 -3` в команду
+handwriting. Аргументы идут парами из углового коэффициента и свободного члена для
+каждой прямой в форме y = mx + b. График вычисляется по аргументам, сверяйте их с
+уравнениями в документе. Нужны две непараллельные прямые с конечными коэффициентами.
+Подписи графика типографские. Один PDF включает все страницы, SVG создаётся для каждой.
+
+Команда ink-style измеряет интервалы и наклон строки по размеченным сканам. Она сохраняет
+контуры слов и сочетаний в SVG вместе с измерениями. Пример карты для страницы PNG
+
+~~~json
+{"lines":[{"image":"page.png","unit":16,"threshold":150,
+  "words":[["Решаем",49,395,192,448,439],["систему",214,414,376,477,441]]}]}
+~~~
+
+Положите изображения в каталог карты. Для каждой строки укажите высоту основной части
+строчной буквы в пикселях (unit) и порог яркости (threshold). У каждого образца укажите
+текст, левую, верхнюю, правую и нижнюю границы и высоту базовой линии от верха страницы.
+Все координаты заданы в пикселях. Перечисляйте слова в порядке письма. Для отдельных
+фрагментов используйте отдельные строки. Для измерения нужен хотя бы один ряд из нескольких
+слов с пробелами. Ограничения составляют 500 образцов и 16 символов на образец.
+
+~~~powershell
+.venv/Scripts/python.exe -m vanguard document ink-style map.json --output profile.svg
+.venv/Scripts/python.exe -m vanguard document coverage notes.json --glyphs letters.svg --style profile.svg
+.venv/Scripts/python.exe -m vanguard document handwriting notes.json --glyphs letters.svg --style profile.svg --output result --size 21 --seed 19
+~~~
+
+Профиль имеет приоритет над совпадающими образцами бланка. Для незнакомых слов
+рендерер подбирает фрагменты и соединяет близкие края. Вероятность соединения
+оценивается по белым просветам в предполагаемой области стыка двух букв.
+Разметка ручная, оценки приблизительные. Просматривайте итоговый PDF, особенно индексы
+и дроби. Для толстых штрихов в карте бланка можно задать thin от 0 до 3 пикселей.
+
+### Сканирование и пополнение набора
+
+В этом проекте запускайте локальную версию из корня. В примере папка private уже существует
+вне репозитория. Сохраните заполненный лист как scan.pdf в той же папке.
+
+~~~powershell
+.venv/Scripts/python.exe -m vanguard document worksheet --output ../private/sheet
+.venv/Scripts/python.exe -m vanguard document glyph-bank ../private/sheet.json --scan ../private/scan.pdf --output ../private/bank.svg
+.venv/Scripts/python.exe -m vanguard document coverage ../private/notes.json --glyphs ../private/bank.svg
+.venv/Scripts/python.exe -m vanguard document handwriting ../private/notes.json --glyphs ../private/bank.svg --output ../private/notes --seed 13
+~~~
+
+Для PDF нужен pdftoppm в PATH. Сканируйте обе страницы ровно, целиком и в исходном порядке.
+Для произвольного скана укажите в JSON поле canvas с шириной и высотой страницы, а в glyphs
+для каждого образца text, page (с единицы) и box [лево, верх, право, низ] от верхнего левого
+угла. Поле connected со значением true оставляет только крупнейший связный фрагмент.
+Используйте его лишь для цельных знаков. Проверьте разметку визуально, программа не распознаёт
+содержание ячеек. Для одного изображения можно передать PNG или JPEG.
+
+К coverage и handwriting можно добавить несколько параметров --extra-glyphs с другими банками.
+При нехватке букв текста укажите --fallback-font C:\Windows\Fonts\segoepr.ttf или пополните банк.
+Если хотя бы один знак формулы отсутствует, вся формула набирается MathText.
+В отчёте missing_text и missing_math перечислены пробелы в наборе, typeset_formulas показывает
+количество таких формул. Неподдерживаемые выражения требуют отдельного экспорта TeX.
+
+The SVG workflow traces cropped images of letters or connected groups. It then lays out
+text using those shapes. It selects among multiple samples of the same text and varies the
+position, scale, angle and control points. The seed makes the output repeatable. This workflow
+does not ask a model to draw letters.
+
+Install the optional tools into the project environment:
+
+~~~powershell
+uv pip install --python .venv/Scripts/python.exe -e ".[handwriting]"
+~~~
+
+Crop each letter or connected group from a clear scan onto a white background. Keep dots and
+other marks with their letters. Put the images and a manifest in one private directory. For
+example, the manifest can contain
+
+~~~json
+{
+  "glyphs": [
+    {"text": "а", "image": "a.png", "height": 55},
+    {"text": "а", "image": "a-2.png", "height": 55},
+    {"text": "ст", "image": "st.png", "height": 55},
+    {"text": "у", "image": "u.png", "height": 65, "descent": 10}
+  ]
+}
+~~~
+
+The height and descent are measured in units of a 100 unit glyph cell. The baseline is at 75.
+Use similar heights for letters of the same size. Supply several variants and common groups
+alongside individual letters. Images must be inside the manifest directory. The threshold
+controls which pixels count as ink. Adjust it for light or dark scans.
+
+~~~powershell
+vanguard document glyph-bank manifest.json --output glyphs.svg --threshold 150
+vanguard document handwriting work.json --glyphs glyphs.svg --output work --format svg pdf --seed 23
+~~~
+
+The document JSON uses the same format as document render. The renderer chooses the longest
+matching group and reports missing characters. Include uppercase letters, punctuation and digits
+if the prose needs them. Multiple pages produce numbered SVG files and one PDF. The PDF contains
+vector outlines, so its handwriting is not selectable as text. Retain the JSON for editing.
+
+SVG formulas use Matplotlib mathtext. It supports a subset of LaTeX mathematics and produces
+vector outlines. Use the TeX and Tectonic workflow when a formula needs full LaTeX support.
+The example bank and sample in examples/document-generation are synthetic. Store personal
+scans and banks outside the repository.
+
+The renderer does not automatically segment full PDF pages into letters. Crop the samples first.
+The SVG workflow varies text shapes and placement. MathText supplies glyph positions and fraction
+rules for handwritten formulas. Review the rendered pages and the correctness of each solution before
+sharing. Keep personal samples and fonts outside the repository unless you intend to distribute them.
+
+With `--style`, the renderer also weighs neighboring lowercase forms by the estimated distance
+and direction of their strokes. Short compatible gaps receive a curved connecting stroke.
+The same seed reproduces the layout. Static scans do not reveal actual pen timing or pressure.
+The research and limitations are recorded in `research/handwriting-rendering/synthesis.md`.

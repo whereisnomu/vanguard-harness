@@ -546,7 +546,7 @@ def _ensure_codex_approval(path, cfg):
 
 
 def _install_skills(root, user_home):
-    """Install every bundled ``vanguard-*`` skill; never overwrite a different one."""
+    """Install bundled Vanguard skills and the alias without overwriting local changes."""
     available = paths.vanguard_skills()
     if SKILL_NAME not in available:
         # A source checkout keeps its skills next to the code; a wheel ships them as assets.
@@ -556,7 +556,8 @@ def _install_skills(root, user_home):
                 f"Vanguard client skills are missing: {paths.skills_dir()}. "
                 "Reinstall the package or run from a checkout that has .agents/skills.")
         available = [path.name for path in source.parent.iterdir()
-                     if path.name.startswith("vanguard-") and (path / "SKILL.md").is_file()]
+                     if (path.name.startswith("vanguard-") or path.name == "vg")
+                     and (path / "SKILL.md").is_file()]
     base = paths.skills_dir()
     if SKILL_NAME not in available:
         available.append(SKILL_NAME)

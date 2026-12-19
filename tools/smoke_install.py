@@ -156,7 +156,7 @@ def smoke(wheel, *, temp_root=None, keep=False, python=None, timeout=180):
         if venv.resolve() not in package.parents:
             raise SmokeError(f"paths reports a package outside the clean venv: {package}")
         skills = described.get("skills", {}).get("available", [])
-        if "vanguard-orchestrator" not in skills or "vanguard-build" not in skills:
+        if not {"vanguard-orchestrator", "vanguard-build", "vg"}.issubset(skills):
             raise SmokeError(f"Packaged skills are missing: {skills}")
         steps.append("paths")
 
@@ -182,6 +182,8 @@ def smoke(wheel, *, temp_root=None, keep=False, python=None, timeout=180):
                                env=env, timeout=timeout))
         if not connected.get("skill_installed"):
             raise SmokeError(f"connect did not install the orchestrator skill: {connected}")
+        if not (Path(env["USERPROFILE"]) / ".agents" / "skills" / "vg" / "SKILL.md").is_file():
+            raise SmokeError("connect did not install the vg alias")
         steps.append("connect")
 
         checked = _json(_run([python, "-m", "vanguard", "connect", "check", "opencode"],
