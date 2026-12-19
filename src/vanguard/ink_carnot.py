@@ -94,7 +94,7 @@ def graph(hot, cold, gamma, *, bank=None, style=None, seed=0, expansion=3.0, nat
     """Draw a cycle with linear, normalized p and V axes and directional arrows."""
     from .handwriting import IDENTITY, _ink_math, _mul, _translate, layout
     from .ink_plot import _fallback_label
-    from .ink_strokes import bowed_line, pen_stroke, surface_ink
+    from .ink_strokes import bowed_line, handwritten_ink, pen_stroke, surface_ink
 
     cycle = CarnotCycle(hot, cold, gamma, expansion)
     rng = random.Random(seed)
@@ -104,6 +104,10 @@ def graph(hot, cold, gamma, *, bank=None, style=None, seed=0, expansion=3.0, nat
         profiles = style.get("pen_lines", []) if style else []
         length = sum(math.dist(a, b) for a, b in zip(points, points[1:]))
         detail = rng.choice(profiles).get("detail") if profiles and length > 80 else None
+        if natural_ink and length > 12:
+            page.extend((path, IDENTITY, color) for path, color in
+                        handwritten_ink(points, width*1.4, rng, detail))
+            return
         if length > 80:
             page.extend((path, IDENTITY, color) for path, color in
                         surface_ink(points, width, rng, detail))
@@ -111,7 +115,9 @@ def graph(hot, cold, gamma, *, bank=None, style=None, seed=0, expansion=3.0, nat
             page.append((pen_stroke(points, width, rng), IDENTITY))
 
     def label(value, x, y, size=15):
-        if bank:
+        # The available 1 and 4 specimens can resemble each other at diagram size.
+        # Use the open pen forms for these two state labels.
+        if bank and value not in ("1", "4"):
             aliases = dict(bank)
             if "p" not in aliases and "р" in aliases:
                 aliases["p"] = aliases["р"]
@@ -227,7 +233,7 @@ def graph(hot, cold, gamma, *, bank=None, style=None, seed=0, expansion=3.0, nat
                 (x-7*dx-3*dy, y-7*dy+3*dx)], 1.3)
 
     occupied = []
-    preferred = [(-13, -8), (7, -8), (8, -8), (-4, 31)]
+    preferred = [(-13, -8), (7, -8), (8, -8), (-24, 18)]
     for i, (v, p) in enumerate(states, 1):
         x, y = xy(v, p)
         stroke([(x-1, y), (x, y-1), (x+1, y), (x, y+1), (x-1, y)], 1.9)

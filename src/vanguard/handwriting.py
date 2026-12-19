@@ -754,7 +754,7 @@ def generate_handwriting(input_path, glyph_path, output_stem, formats, seed=0, s
              if natural_ink else layout(doc, bank, seed, size, text_bank, style, pace_variation))
     if plot:
         from .ink_plot import graph
-        pages.append(graph(*plot, bank=text_bank, style=style, seed=seed))
+        pages.append(graph(*plot, bank=text_bank, style=style, seed=seed, natural_ink=natural_ink))
     if carnot:
         from .ink_carnot import graph
         pages.append(graph(*carnot, bank=text_bank, style=style, seed=seed, natural_ink=natural_ink))

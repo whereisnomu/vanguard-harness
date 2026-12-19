@@ -3,10 +3,10 @@ import math
 import random
 
 from .handwriting import IDENTITY, _mul, _translate
-from .ink_strokes import axis_position, bowed_line, pen_stroke, surface_ink
+from .ink_strokes import axis_position, bowed_line, handwritten_ink, pen_stroke, surface_ink
 
 
-def graph(m, b, n, c, *, bank=None, style=None, seed=0):
+def graph(m, b, n, c, *, bank=None, style=None, seed=0, natural_ink=False):
     if not all(math.isfinite(v) and abs(v) <= 10000 for v in (m, b, n, c)) or m == n:
         raise ValueError("Plot requires bounded coefficients and a unique intersection")
     x = (c-b)/(m-n)
@@ -18,6 +18,10 @@ def graph(m, b, n, c, *, bank=None, style=None, seed=0):
     ink, guide = "#162858", "#354a76"
 
     def stroke(points, width=1.35, color=ink, pressure=None, sampled=False):
+        length = sum(math.dist(a, b) for a, b in zip(points, points[1:]))
+        if natural_ink and color == ink and length > 12 and pressure is None:
+            page.extend((d, IDENTITY, shade) for d, shade in handwritten_ink(points, width*1.4, rng))
+            return
         page.append((pen_stroke(points, width, rng, pressure, sampled), IDENTITY, color))
 
     def line(a, z, width=1.35, color=ink, anchors=(), roughness=.65):
@@ -30,8 +34,11 @@ def graph(m, b, n, c, *, bank=None, style=None, seed=0):
             points = bowed_line(a, z, rng, anchors, roughness, trace["offsets"] if trace else None,
                                 width if detail else None)
             if color == ink and length > 80:
-                page.extend((d, IDENTITY, shade) for d, shade in
-                            surface_ink(points, width, rng, detail, ink, "#344571"))
+                if natural_ink:
+                    paths = handwritten_ink(points, width*1.4, rng, detail)
+                else:
+                    paths = surface_ink(points, width, rng, detail, ink, "#344571")
+                page.extend((d, IDENTITY, shade) for d, shade in paths)
             else:
                 stroke(points, width, color, trace["widths"] if trace else None, bool(detail))
             return points
@@ -58,7 +65,7 @@ def graph(m, b, n, c, *, bank=None, style=None, seed=0):
         if bank and prose:
             try:
                 raw = layout({"title": value, "blocks": []}, bank, rng.randrange(2**30),
-                             min(30, size), style=style)[0]
+                             min(30, size), style=style, natural_ink=natural_ink)[0]
                 from fontTools.pens.boundsPen import BoundsPen
                 from fontTools.pens.transformPen import TransformPen
                 from fontTools.svgLib.path import parse_path
@@ -70,13 +77,23 @@ def graph(m, b, n, c, *, bank=None, style=None, seed=0):
                     scale = min(1, size*1.25/max(bottom-top, 1))
                     transform = (scale, 0, 0, scale, px-scale*(left+align*(right-left)),
                                  py-scale*bottom)
-                    page.extend((d, _mul(transform, matrix), ink) for d, matrix, *_ in raw)
+                    page.extend((d, _mul(transform, matrix), *(color or [ink]))
+                                for d, matrix, *color in raw)
                     return
             except ValueError:
                 pass
         if bank and not prose:
             try:
-                shapes = _ink_math(value, size, bank, rng, lambda key, options: rng.choice(options))
+                def pick(key, options):
+                    form = rng.choice(options)
+                    if natural_ink:
+                        from .ink_flow import pressure_outline
+
+                        return ([pressure_outline(d, rng.uniform(0, math.tau), 1.2)
+                                 for d in form[0]], *form[1:])
+                    return form
+
+                shapes = _ink_math(value, size, bank, rng, pick)
             except ValueError:
                 shapes = None
         if shapes:

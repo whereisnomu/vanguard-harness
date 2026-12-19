@@ -388,6 +388,10 @@ The texture preserves the rasterized ink edges without applying a blur. For a
 sharper raster PDF, use `--dpi 216` or `--dpi 300`. Higher resolution increases
 file size. Carnot diagram labels use available handwriting samples before
 falling back to drawn symbols.
+With `--natural-ink`, diagram lines use a varying pen width and ink tone. Long
+strokes incorporate the available pen-line samples. The Carnot state labels 1
+and 4 use open pen trajectories when the available specimens are ambiguous.
+This simulates ink appearance and does not measure physical pen pressure.
 
 `vanguard document ink-metrics page.png` measures visible ink in a local image.
 The report includes the fraction of dark pixels, ink darkness percentiles, edge

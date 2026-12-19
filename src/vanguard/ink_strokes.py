@@ -109,6 +109,45 @@ def surface_ink(points, width, rng, detail=None, dark="#162858", light="#344571"
     return [(edge, light), *ink_core(points, width*.52, rng, detail, dark, light)]
 
 
+def nib_profile(points, rng, detail=None):
+    """Model slow pressure changes along a drawn line in arc-length coordinates."""
+    distances = [0]
+    for a, b in zip(points, points[1:]):
+        distances.append(distances[-1]+math.dist(a, b))
+    total = distances[-1] or 1
+    count = max(3, min(10, math.ceil(total/65)+1))
+    knots = [rng.uniform(.72, 1.35) for _ in range(count)]
+    angle = rng.uniform(-.7, .7)
+    widths, tones = [], []
+    segment = 0
+    from bisect import bisect_right
+    for i in range(65):
+        t = i/64
+        distance = t*total
+        segment = min(len(points)-2, max(0, bisect_right(distances, distance)-1))
+        a, b = points[segment], points[segment+1]
+        direction = math.atan2(b[1]-a[1], b[0]-a[0])
+        k = min(count-2, int(t*(count-1)))
+        f = t*(count-1)-k
+        f = f*f*(3-2*f)
+        pressure = knots[k]*(1-f)+knots[k+1]*f
+        # A small directional component follows the pen angle on the page.
+        direction_factor = 1+.17*math.cos(2*(direction-angle))
+        measured = _sample(detail["widths"], t) if detail else 1
+        tone = _sample(detail["tones"], t) if detail else 1
+        widths.append(max(.52, min(1.65, pressure*direction_factor*(.65+.35*measured))))
+        tones.append(max(.75, min(1.22, tone + .13*(1-pressure))))
+    return {"widths": widths, "tones": tones}
+
+
+def handwritten_ink(points, width, rng, detail=None):
+    """Draw a diagram stroke with a pressure-varying blue ink body and core."""
+    profile = nib_profile(points, rng, detail)
+    body = pen_stroke(points, width, rng, profile["widths"], True)
+    return [(body, "#273963"), *ink_core(points, width*.48, rng, profile,
+                                      "#142349", "#415276")]
+
+
 def _measured_line(start, end, rng, anchors, roughness, profile, scale):
     vertices = [start, *anchors, end]
     spans = [math.dist(a, b) for a, b in zip(vertices, vertices[1:])]
