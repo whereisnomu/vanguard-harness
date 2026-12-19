@@ -64,7 +64,37 @@ def _contours(pixels):
     return contours
 
 
-def _trace(image_path, height, descent, threshold, connected=False, thin=0):
+def _simplify_contour(points, tolerance=.65):
+    """Reduce pixel stair steps without discarding the closed contour."""
+    if len(points) < 9:
+        return points
+
+    def reduce(line):
+        kept = {0, len(line)-1}
+        pending = [(0, len(line)-1)]
+        while pending:
+            start, end = pending.pop()
+            if end-start <= 1:
+                continue
+            a, b = line[start], line[end]
+            dx, dy = b[0]-a[0], b[1]-a[1]
+            length = dx*dx+dy*dy
+            def distance(i):
+                p = line[i]
+                t = max(0, min(1, ((p[0]-a[0])*dx+(p[1]-a[1])*dy)/length)) if length else 0
+                return math.hypot(p[0]-a[0]-t*dx, p[1]-a[1]-t*dy)
+            index = max(range(start+1, end), key=distance)
+            if distance(index) > tolerance:
+                kept.add(index)
+                pending.extend(((start, index), (index, end)))
+        return [line[i] for i in sorted(kept)]
+
+    middle = max(range(1, len(points)), key=lambda i: math.dist(points[0], points[i]))
+    result = reduce(points[:middle+1])[:-1]+reduce(points[middle:]+points[:1])[:-1]
+    return result if len(result) >= 3 else points
+
+
+def _trace(image_path, height, descent, threshold, connected=False, thin=0, preserve=False):
     try:
         from PIL import Image, ImageFilter, ImageOps
     except ImportError as exc:
@@ -105,7 +135,7 @@ def _trace(image_path, height, descent, threshold, connected=False, thin=0):
         if not bounds:
             raise ValueError(f"no dark strokes found in {image_path.name}")
         mask = mask.crop(bounds)
-        if thin:
+        if thin and not preserve:
             mask = ImageOps.expand(mask, border=thin+1).filter(ImageFilter.MinFilter(2*thin+1))
             if not mask.getbbox():
                 raise ValueError("thinning removed the whole sample")
@@ -113,6 +143,21 @@ def _trace(image_path, height, descent, threshold, connected=False, thin=0):
         mask.thumbnail((600, 240), Image.Resampling.LANCZOS)
         pixels = {(x, y) for y in range(mask.height) for x in range(mask.width)
                   if mask.getpixel((x, y)) >= 128}
+        use_thinning = False
+        if thin and preserve and pixels:
+            eroded = mask.filter(ImageFilter.MinFilter(3))
+            thick_area = sum(eroded.histogram()[128:])
+            use_thinning = thick_area / len(pixels) > .52
+        if use_thinning:
+            from .ink_thinning import thin_pixels
+            pixels = thin_pixels(pixels, thin)
+            # Smooth the traced boundary at the working resolution.
+            data = bytearray(mask.width * mask.height)
+            for x, y in pixels:
+                data[y*mask.width+x] = 255
+            smooth = Image.frombytes("L", mask.size, bytes(data)).filter(ImageFilter.GaussianBlur(.8))
+            pixels = {(x, y) for y in range(mask.height) for x in range(mask.width)
+                      if smooth.getpixel((x, y)) >= 90}
         if not pixels:
             raise ValueError(f"no usable strokes found in {image_path.name}")
         scale = height / mask.height
@@ -121,6 +166,8 @@ def _trace(image_path, height, descent, threshold, connected=False, thin=0):
             raise ValueError("glyph is too wide for the SVG bank")
         paths = []
         for contour in _contours(pixels):
+            if use_thinning:
+                contour = _simplify_contour(contour)
             points = [(4 + x * scale, 75 + descent - height + y * scale) for x, y in contour]
             # Quadratic curves soften the pixel edges while preserving the original contours.
             if len(points) < 6:
@@ -171,7 +218,9 @@ def _bank(entries, directory, output_path, threshold):
         descent = _number(entry.get("descent", 0), "descent", 0, min(height, 25))
         try:
             thin = int(_number(entry.get("thin", 0), "thin", 0, 3))
-            d, advance = _trace(image_path, height, descent, threshold, entry.get("connected") is True, thin)
+            d, advance = _trace(image_path, height, descent, threshold,
+                                entry.get("connected") is True, thin,
+                                entry.get("preserve_joins") is True)
         except ValueError as exc:
             raise ValueError(f"{text!r}: {exc}") from exc
         if len(d) > 100000:

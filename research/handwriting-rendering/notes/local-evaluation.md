@@ -33,3 +33,30 @@ placement adjustments. They do not measure writer recognition or readability.
 Graph traces now use the measured profile over the entire line, with exact anchors at the
 origin and intersection. The supplied scans did not include a comparable coordinate graph,
 so graph likeness has not been validated against a personal reference.
+
+## Joint spacing and ink density
+
+The renderer now adjusts neighboring forms jointly within bounded shifts. In a local comparison
+of eight words over 20 seeds, mean absolute vertical join gap decreased from 0.060 to 0.046
+of the writing size. Accepted bridges increased from 611 to 624. Wide gaps stayed at 17.
+The comparison is unblinded and shares the earlier holdout limitations. It does not establish
+a reader accuracy score.
+
+Graph ticks now follow the drawn axis trace. Long lines use a lighter edge and a narrow ink
+core. New profiles record normalized darkness alongside width and displacement. The original
+pages and the separate worksheet contain no comparable coordinate graph. Graph similarity to
+the writer remains unverified.
+
+## Stroke weight experiments
+
+A Windows Russian OCR check on isolated source and generated words performed poorly even on
+source scans, so it was unsuitable for measuring readability. A small blinded visual
+transcription by the assistant also produced many errors. On a later 12-word comparison,
+the unthinned and adaptively thinned profiles each yielded 3 exact transcriptions out of 12.
+The source crops yielded 5 out of 12. This is a subjective, single-reader proxy, with ambiguous
+source labels and possible sample overlap. It does not establish a readability improvement.
+
+The adaptive profile reduces broad strokes using a bounded modification of Zhang–Suen thinning
+[C-013], then smooths the contour. Some thin or disconnected marks can still be lost.
+The original profile remains available. Eight same-size visual comparisons and two complete
+pages were reviewed. Some generated joins and the graph still differ from the source style.

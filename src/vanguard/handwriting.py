@@ -363,35 +363,41 @@ def layout(doc, bank, seed=0, size=18, text_bank=None, style=None):
         width = sum(item[2] for item in items)
         if line_used and x + width > right:
             newline()
+        offsets = [(0, 0)] * len(items)
+        connections = [False] * max(0, len(items)-1)
+        if style and items:
+            from .ink_spacing import position_offsets
+            contacts = []
+            cursor = 0
+            for paths, transform, advance, jitter, key in items:
+                matrix = _mul(_translate(cursor, jitter + drift(x+cursor)), transform)
+                if key.isalpha() and not key.isascii():
+                    contacts.append((stroke_contact(paths, matrix, 0), stroke_contact(paths, matrix, 1)))
+                else:
+                    contacts.append((None, None))
+                cursor += advance
+            for i in range(len(connections)):
+                previous_key, key = items[i][4], items[i+1][4]
+                if previous_key.isalpha() and not previous_key.isascii() and key.islower() and not key.isascii():
+                    pair = (previous_key[-1] + key[0]).lower()
+                    probability = .35*(1-style["breaks"]) + .65*style["pairs"].get(pair, 1-style["breaks"])
+                    connections[i] = rng.random() < min(.97, .58+.40*probability)
+            offsets = position_offsets(contacts, connections, scale)
         previous = None
-        for paths, transform, advance, jitter, key in items:
+        for i, (paths, transform, advance, jitter, key) in enumerate(items):
             if line_used and x + advance > right:
                 newline()
+                previous = None
             room(line_height * 0.3)
-            matrix = _mul(_translate(x, y + jitter + drift(x)), transform)
+            shift_x, shift_y = offsets[i]
+            matrix = _mul(_translate(x + shift_x, y + jitter + drift(x) + shift_y), transform)
             if style and key.isalpha() and not key.isascii():
-                probability = 1 - style["breaks"]
-                if previous:
-                    pair = (previous[0] + key[0]).lower()
-                    probability = .35*probability + .65*style["pairs"].get(pair, probability)
-                connect = (previous and line_used and key.islower()
-                           and rng.random() < min(.97, .58+.40*probability))
-                if connect:
+                if previous and line_used and i and connections[i-1]:
                     entry = stroke_contact(paths, matrix, 0)
-                    exit_point = previous[1]
-                    if entry and exit_point:
-                        dx, dy = entry[0]-exit_point[0], entry[1]-exit_point[1]
-                        # Move nearby forms slightly before drawing the connecting stroke.
-                        if -scale*.10 < dx < scale*.42 and abs(dy) < scale*.25:
-                            shift_x = max(-scale*.09, min(scale*.09, scale*.045-dx))
-                            shift_y = max(-scale*.045, min(scale*.045, -dy*.35))
-                            x += shift_x
-                            matrix = _mul(_translate(shift_x, shift_y), matrix)
-                            entry = stroke_contact(paths, matrix, 0)
-                    bridge = join(exit_point, entry, scale, rng)
+                    bridge = join(previous, entry, scale, rng)
                     if bridge:
                         pages[-1].append(bridge)
-                previous = (key[-1], stroke_contact(paths, matrix, 1))
+                previous = stroke_contact(paths, matrix, 1)
             else:
                 previous = None
             pages[-1].extend((d, matrix) for d in paths)

@@ -174,8 +174,8 @@ The research and limitations are recorded in `research/handwriting-rendering/syn
 An optional `strokes` array in the ink-style map measures narrow horizontal pen marks.
 Each entry names a scan beside the map, two endpoints in pixels and a search radius.
 Use only clear strokes without neighboring text. The generated profile stores normalized
-offsets and widths. The graph renderer uses these for bounded variation while preserving
-computed anchors.
+offsets, widths and normalized darkness. The graph renderer uses these for bounded variation
+while preserving computed anchors. Tick marks follow the drawn axis trace.
 
 ~~~json
 {"strokes":[{"image":"page.png","start":[120,310],"end":[260,313],"radius":5}]}
@@ -183,3 +183,11 @@ computed anchors.
 
 If no strokes are provided, graph lines use a seeded procedural pen stroke. Keep the profile
 and source scans outside the repository. Review the labels and intersection on the PDF.
+
+### Толщина рукописных образцов
+
+При извлечении профиля можно указать `--thin 1`. Значения от 1 до 3 задают число
+проходов утончения широких штрихов. По умолчанию утончение выключено. Алгоритм
+сохраняет тонкие участки по локальным условиям связности и сглаживает контур.
+Проверяйте получившиеся буквы и точки визуально. Для мелких или слабых сканов
+начинайте без утончения.

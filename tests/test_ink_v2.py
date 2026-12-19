@@ -34,6 +34,10 @@ def test_annotated_style_can_export_connected_groups(tmp_path):
     assert len(stats["pen_lines"][0]["offsets"]) == 17
     assert any(len(s.attrib["data-text"]) in (2, 3)
                for s in ET.parse(output).iter("{http://www.w3.org/2000/svg}symbol"))
+    thinner = tmp_path / "thinner.svg"
+    assert main(["document", "ink-style", str(mapping), "--output", str(thinner),
+                 "--fragments", "--thin", "1"]) == 0
+    assert ET.parse(thinner).getroot().attrib["data-style"]
 
 
 def test_plot_exports_seeded_ink_and_rejects_parallel_lines(tmp_path):
@@ -56,3 +60,19 @@ def test_plot_exports_seeded_ink_and_rejects_parallel_lines(tmp_path):
     assert graph.count(" C") > 10
     assert main(base + ["--output", str(tmp_path / "parallel"), "--plot", "1", "2", "1", "3"]) != 0
     assert not list(tmp_path.glob("parallel*"))
+
+def test_sampled_pen_profile_tracks_density(tmp_path):
+    image = pytest.importorskip("PIL.Image")
+    from vanguard.ink_profile import sample_lines
+
+    scan = image.new("L", (200, 30), 255)
+    for x in range(10, 190):
+        shade = 20 + round(100*x/200)
+        for y in range(14, 17):
+            scan.putpixel((x, y), shade)
+    scan.save(tmp_path / "line.png")
+    profile = sample_lines([{"image": "line.png", "start": [10, 15],
+                             "end": [189, 15], "radius": 4}], tmp_path)[0]
+    assert len(profile["tones"]) == 17
+    assert profile["tones"][0] > profile["tones"][-1]
+    assert all(.75 <= value <= 1.25 for value in profile["tones"])

@@ -3,7 +3,7 @@ import math
 import random
 
 from .handwriting import IDENTITY, _mul, _translate
-from .ink_strokes import bowed_line, pen_stroke
+from .ink_strokes import axis_position, bowed_line, pen_stroke
 
 
 def graph(m, b, n, c, *, bank=None, style=None, seed=0):
@@ -26,14 +26,21 @@ def graph(m, b, n, c, *, bank=None, style=None, seed=0):
             profiles = style.get("pen_lines", []) if style else []
             profile = rng.choice(profiles) if profiles and length > 80 else None
             points = bowed_line(a, z, rng, anchors, roughness, profile["offsets"] if profile else None)
-            stroke(points, width, color, profile["widths"] if profile else None)
+            if color == ink and length > 80:
+                # A lighter edge and a narrower ink core approximate uneven deposition.
+                stroke(points, width, "#344571", profile["widths"] if profile else None)
+                tones = profile.get("tones", profile["widths"]) if profile else None
+                stroke(points, width*.46, ink, tones)
+            else:
+                stroke(points, width, color, profile["widths"] if profile else None)
+            return points
 
     def label(value, px, py, size=17, align=0, prose=False):
         # Small changes keep ticks readable while avoiding typeset alignment.
         if not prose:
-            size *= rng.uniform(.95, 1.06)
-            px += rng.uniform(-.75, .75)
-            py += rng.uniform(-.8, .8)
+            size *= rng.uniform(.92, 1.10)
+            px += rng.uniform(-1.5, 1.5)
+            py += rng.uniform(-1.8, 1.8)
         # Reuse the same writer's forms as the text and equations on the other pages.
         from .handwriting import _ink_math, layout
         shapes = None
@@ -63,7 +70,9 @@ def graph(m, b, n, c, *, bank=None, style=None, seed=0):
                 shapes = None
         if shapes:
             paths, width, _, _ = shapes
-            transform = (1, rng.uniform(-.025, .025), 0, 1, px-align*width, py)
+            angle = rng.uniform(-.045, .045)
+            transform = (math.cos(angle), math.sin(angle), -math.sin(angle), math.cos(angle),
+                         px-align*width, py)
             page.extend((d, _mul(transform, matrix), ink) for d, matrix in paths)
             return
         if not prose:
@@ -100,8 +109,8 @@ def graph(m, b, n, c, *, bank=None, style=None, seed=0):
 
     ox, oy = xy(0, 0)
     cx, cy = xy(x, y)
-    line((49, oy), (550, oy), 1.45, anchors=[(ox, oy)], roughness=3.4)
-    line((ox, 663), (ox, 161), 1.45, anchors=[(ox, oy)], roughness=3.4)
+    horizontal = line((49, oy), (550, oy), 1.45, anchors=[(ox, oy)], roughness=3.4)
+    vertical = line((ox, 663), (ox, 161), 1.45, anchors=[(ox, oy)], roughness=3.4)
     # Open, separately drawn arrowheads leave natural pen lifts.
     stroke([(541, oy-4.8), (546, oy-2.5), (551, oy)], 1.35)
     stroke([(551, oy), (546.5, oy+2), (542, oy+5.2)], 1.35)
@@ -111,13 +120,15 @@ def graph(m, b, n, c, *, bank=None, style=None, seed=0):
         px, py = 58+40*i, 652-40*i
         vx, vy = (i+left)*step, (i+low)*step
         if vx:
-            stroke([(px+rng.uniform(-.8, .8), oy-rng.uniform(3.0, 4.5)),
-                    (px+rng.uniform(-.4, .4), oy+rng.uniform(3.5, 5.2))], 1.1)
-            label(str(vx), px+1, oy+19, 13, .5)
+            _, axis_y = axis_position(horizontal, px, 0)
+            stroke([(px+rng.uniform(-.8, .8), axis_y-rng.uniform(3.0, 4.5)),
+                    (px+rng.uniform(-.4, .4), axis_y+rng.uniform(3.5, 5.2))], 1.1)
+            label(str(vx), px+1, axis_y+19, 13, .5)
         if vy:
-            stroke([(ox-rng.uniform(3.1, 4.5), py+rng.uniform(-.5, .5)),
-                    (ox+rng.uniform(3.5, 5.1), py+rng.uniform(-.7, .7))], 1.1)
-            label(str(vy), ox-9, py+4, 13, 1)
+            axis_x, _ = axis_position(vertical, py, 1)
+            stroke([(axis_x-rng.uniform(3.1, 4.5), py+rng.uniform(-.5, .5)),
+                    (axis_x+rng.uniform(3.5, 5.1), py+rng.uniform(-.7, .7))], 1.1)
+            label(str(vy), axis_x-9, py+4, 13, 1)
     label("0", ox-7, oy+17, 13, 1)
     label("x", 554, oy+4, 18)
     label("y", ox+3, 153, 18)

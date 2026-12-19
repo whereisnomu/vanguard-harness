@@ -11,9 +11,11 @@ from pathlib import Path
 from .glyphs import build_bank
 
 
-def extract(mapping, output, include_fragments=False):
+def extract(mapping, output, include_fragments=False, thin=0):
     from PIL import Image
 
+    if thin not in (0, 1, 2, 3):
+        raise ValueError("Ink thinning must be 0..3 pixels")
     mapping = Path(mapping).resolve()
     if mapping.stat().st_size > 1024 * 1024:
         raise ValueError("Style map exceeds 1 MiB")
@@ -84,6 +86,10 @@ def extract(mapping, output, include_fragments=False):
             extra = fragments(observed, folder, min(120, 500-len(entries)))
             entries.extend(extra)
             fragment_count = len(extra)
+        if thin:
+            for entry in entries:
+                entry["thin"] = thin
+                entry["preserve_joins"] = True
         fragment_keys = sorted({entry["text"] for entry in entries[-fragment_count:]}) if fragment_count else []
         manifest = folder / "manifest.json"
         manifest.write_text(json.dumps({"glyphs": entries}), "utf-8")

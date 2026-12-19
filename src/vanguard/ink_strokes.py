@@ -29,6 +29,16 @@ def _sample(values, t):
     return values[i]+(values[j]-values[i])*(position-i)
 
 
+def axis_position(points, coordinate, axis):
+    """Interpolate the drawn axis so short tick marks meet its actual trace."""
+    for a, b in zip(points, points[1:]):
+        if min(a[axis], b[axis]) <= coordinate <= max(a[axis], b[axis]):
+            span = b[axis]-a[axis]
+            t = (coordinate-a[axis])/span if span else 0
+            return tuple(a[k]+t*(b[k]-a[k]) for k in (0, 1))
+    return min(points, key=lambda p: abs(p[axis]-coordinate))
+
+
 def pen_stroke(points, width, rng, pressure=None):
     """Turn a pen trajectory into a gently varying filled outline."""
     if len(points) < 2 or width <= 0:

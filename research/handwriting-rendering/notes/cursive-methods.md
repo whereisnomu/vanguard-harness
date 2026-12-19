@@ -15,3 +15,18 @@ Prefer complete observed connected words and common letter pairs where available
 ## Alternative
 
 A community Russian diffusion prototype reports imperfect unseen-word character accuracy and word-level composition: https://github.com/Levos06/handwriting-diffusion , README sections Results and Connected text. Its metrics are self-reported, and neither its weights nor its ability to reproduce this writer were tested here. Avoid treating the prototype as a verified drop-in replacement.
+## Further evidence
+
+Haines, Mac Aodha and Brostow, My Text in Your Handwriting, sections 5–6 and
+https://doi.org/10.1145/2886099 . The authors jointly select glyphs and optimize their spacing,
+and model ligatures and ink texture. Their study includes human judgments. Its results do not
+establish similarity to the local Cyrillic samples [C-011].
+
+InkSight, section 2, https://arxiv.org/abs/2402.05804 . Geometric vectorization alone does not
+recover stroke order. The paper explores learned recovery and evaluates it with human judgments.
+No InkSight model was run here [C-012].
+
+Zhang and Suen, https://doi.org/10.1145/357994.358023 , section 3, describe two
+subiterations using local neighbor conditions [C-013]. The local implementation limits
+removal to broad regions and smooths contours. This adaptation is heuristic and requires
+visual review.

@@ -25,3 +25,54 @@ def test_pen_trace_keeps_anchors_and_stays_near_line():
     assert points[-1] == (200, 0)
     assert max(abs(y) for _, y in points) < 10
     assert any(abs(y) > .05 for _, y in points)
+
+def test_word_spacing_reduces_join_errors_with_bounded_shifts():
+    from vanguard.ink_spacing import position_offsets
+
+    contacts = [(None, (10, 0, 0)), ((13, 1, 0), (23, 1, 0)),
+                ((26, 2, 0), None)]
+    shifts = position_offsets(contacts, [True, True], 20)
+    assert shifts[0] == (0, 0)
+    assert all(abs(x) <= 1.8 and abs(y) <= 1 for x, y in shifts)
+    for i in range(2):
+        before = abs(contacts[i+1][0][0]-contacts[i][1][0]-.9)
+        after = abs(contacts[i+1][0][0]+shifts[i+1][0]
+                    - contacts[i][1][0]-shifts[i][0]-.9)
+        assert after < before
+    assert position_offsets(contacts, [False, False], 20) == [(0, 0)]*3
+
+
+def test_word_spacing_rejects_invalid_input():
+    import pytest
+    from vanguard.ink_spacing import position_offsets
+
+    with pytest.raises(ValueError):
+        position_offsets([], [True], 20)
+
+def test_axis_ticks_follow_the_drawn_trace_in_both_directions():
+    from vanguard.ink_strokes import axis_position
+
+    assert axis_position([(0, 0), (5, 2), (10, 0)], 2.5, 0) == (2.5, 1)
+    assert axis_position([(4, 10), (6, 5), (4, 0)], 2.5, 1) == (5, 2.5)
+
+def test_thinning_retains_a_narrow_join_and_a_hole():
+    from vanguard.ink_thinning import thin_pixels
+
+    left = {(x, y) for x in range(1, 7) for y in range(1, 7)
+            if x in (1, 2, 5, 6) or y in (1, 2, 5, 6)}
+    right = {(x, y) for x in range(10, 16) for y in range(1, 7)}
+    original = left | right | {(x, 3) for x in range(6, 11)}
+    result = thin_pixels(original, 1)
+    assert 0 < len(result) < len(original)
+    assert (3, 3) not in result
+    seen = {next(iter(result))}
+    pending = list(seen)
+    while pending:
+        x, y = pending.pop()
+        for dx in (-1, 0, 1):
+            for dy in (-1, 0, 1):
+                point = x+dx, y+dy
+                if point in result and point not in seen:
+                    seen.add(point)
+                    pending.append(point)
+    assert seen == result

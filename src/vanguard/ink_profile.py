@@ -27,7 +27,7 @@ def sample_lines(rows, directory):
                     and max(y0, y1)+radius < source.height):
                 raise ValueError("Pen line lies outside the scan")
             image = source.convert("L")
-        centers, widths = [], []
+        centers, widths, densities = [], [], []
         threshold = row.get("threshold", 150)
         for i in range(17):
             t = i/16
@@ -44,10 +44,12 @@ def sample_lines(rows, directory):
             if not runs:
                 centers.append(None)
                 widths.append(None)
+                densities.append(None)
                 continue
             run = min(runs, key=lambda a: abs(statistics.mean(a)-expected))
             centers.append(statistics.mean(run))
             widths.append(len(run))
+            densities.append(statistics.median(255-image.getpixel((x, y)) for y in run))
         valid = [i for i, center in enumerate(centers) if center is not None]
         if len(valid) < 12:
             continue
@@ -57,6 +59,7 @@ def sample_lines(rows, directory):
             return values[a] if a == b else values[a]+(values[b]-values[a])*(index-a)/(b-a)
         centers = [interpolate(centers, i) for i in range(17)]
         widths = [interpolate(widths, i) for i in range(17)]
+        densities = [interpolate(densities, i) for i in range(17)]
         typical = max(1, statistics.median(widths))
         offsets = [(v-(centers[0]+i/16*(centers[-1]-centers[0])))/typical
                    for i, v in enumerate(centers)]
@@ -64,6 +67,8 @@ def sample_lines(rows, directory):
         offsets = [0, *[statistics.median(offsets[i-1:i+2]) for i in range(1, 16)], 0]
         if not all(math.isfinite(v) for v in offsets):
             continue
+        density = max(1, statistics.median(densities))
         result.append({"offsets": [round(max(-2, min(2, v)), 3) for v in offsets],
-                       "widths": [round(max(.7, min(1.4, w/typical)), 3) for w in widths]})
+                       "widths": [round(max(.7, min(1.4, w/typical)), 3) for w in widths],
+                       "tones": [round(max(.75, min(1.25, d/density)), 3) for d in densities]})
     return result

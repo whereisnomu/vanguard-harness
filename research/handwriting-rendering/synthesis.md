@@ -52,3 +52,11 @@ adjusts nearby entry and exit points within bounds, and draws compatible joins. 
 handwritten labels and pen outlines with optional measured line profiles. These are geometric
 heuristics rather than a trained trajectory model. Local evaluation and limitations are in
 `notes/local-evaluation.md`.
+
+## Spacing and ink review
+
+Haines et al. separate glyph selection, spacing, ligatures and texture [C-011]. The local
+renderer now jointly adjusts neighboring positions within bounded shifts and follows the
+drawn axis when placing ticks. Line profiles can carry normalized darkness. A narrow core
+and lighter edge approximate ink deposition. Static vectorization cannot recover pen order
+[C-012]. The approximation requires visual review.
