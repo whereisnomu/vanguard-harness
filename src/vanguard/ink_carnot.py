@@ -66,11 +66,11 @@ def _pen_curve(points, trace, rng, roughness=1.3):
     return [*result, points[-1]]
 
 
-def graph(hot, cold, gamma, *, bank=None, style=None, seed=0, expansion=3.0):
+def graph(hot, cold, gamma, *, bank=None, style=None, seed=0, expansion=3.0, natural_ink=False):
     """Draw a cycle with linear, normalized p and V axes and directional arrows."""
     from .handwriting import IDENTITY, _ink_math, _mul, _translate, layout
     from .ink_plot import _fallback_label
-    from .ink_strokes import pen_stroke, surface_ink
+    from .ink_strokes import bowed_line, pen_stroke, surface_ink
 
     cycle = CarnotCycle(hot, cold, gamma, expansion)
     rng = random.Random(seed)
@@ -112,7 +112,8 @@ def graph(hot, cold, gamma, *, bank=None, style=None, seed=0, expansion=3.0):
     def prose(title, blocks, size, shift=0):
         if bank:
             try:
-                lines = layout({"title": title, "blocks": blocks}, bank, seed=seed, size=size, style=style)
+                lines = layout({"title": title, "blocks": blocks}, bank, seed=seed, size=size,
+                               style=style, natural_ink=natural_ink)
                 if len(lines) == 1:
                     page.extend((d, _mul(_translate(0, shift), matrix), *color)
                                 for d, matrix, *color in lines[0])
@@ -142,11 +143,11 @@ def graph(hot, cold, gamma, *, bank=None, style=None, seed=0, expansion=3.0):
     def xy(v, p):
         return 65+478*v/xmax, 520-365*p/1.1
 
-    # The axes have a small hand-drawn bow while the cycle stays on its equations.
+    # Keep the axis endpoints fixed while allowing a slow hand-drawn bend.
     def axis(a, b):
-        pts = [(a[0]+(b[0]-a[0])*i/8 + 1.3*math.sin(math.pi*i/8),
-                a[1]+(b[1]-a[1])*i/8 + 1.2*math.sin(math.pi*i/8)
-                + .45*math.sin(math.tau*i/8)) for i in range(9)]
+        profiles = style.get("pen_lines", []) if style else []
+        trace = rng.choice(profiles).get("offsets") if profiles else None
+        pts = bowed_line(a, b, rng, roughness=4.5, profile=trace)
         stroke(pts)
     axis((65, 520), (543, 520))
     axis((65, 520), (65, 150))
@@ -167,7 +168,7 @@ def graph(hot, cold, gamma, *, bank=None, style=None, seed=0, expansion=3.0):
         # Small, continuous pen deviations leave all four states fixed.
         profiles = style.get("pen_lines", []) if style else []
         trace = rng.choice(profiles).get("offsets") if profiles else None
-        points = _pen_curve(points, trace, rng, roughness=2.6)
+        points = _pen_curve(points, trace, rng, roughness=4.2)
         curves.append(points)
         stroke(points, 1.6)
 

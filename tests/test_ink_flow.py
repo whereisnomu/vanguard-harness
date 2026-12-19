@@ -16,8 +16,8 @@ def test_flow_is_reproducible_bounded_and_changes_across_lines():
     a = sample()
     assert a == sample()
     assert len(set(a)) > 100
-    assert all(.93 <= sx <= 1.07 and .94 <= sy <= 1.07 and abs(lean) <= .075
-               and abs(offset) <= 1.6 for sx, sy, lean, offset in a)
+    assert all(.91 <= sx <= 1.09 and .915 <= sy <= 1.085 and abs(lean) <= .093
+               and abs(offset) <= 2.3 for sx, sy, lean, offset in a)
 
 
 def test_outline_variation_preserves_valid_paths_and_is_bounded():

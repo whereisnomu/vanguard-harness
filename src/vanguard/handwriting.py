@@ -311,7 +311,7 @@ def layout(doc, bank, seed=0, size=22, text_bank=None, style=None, pace_variatio
     pace = PaceState(_number(pace_variation, "writing variation", 0, 1), random.Random(seed ^ 0x51A7))
     if natural_ink and not style:
         raise ValueError("natural ink requires a personal style")
-    from .ink_flow import InkFlow, vary_outline
+    from .ink_flow import InkFlow, pressure_outline, vary_outline
     flow = InkFlow(seed) if natural_ink else None
     text_bank = text_bank or bank
     if style:
@@ -327,11 +327,17 @@ def layout(doc, bank, seed=0, size=22, text_bank=None, style=None, pace_variatio
     recent = {}
 
     math_recent = {}
+    math_stroke = 0
 
     def pick(key, options):
+        nonlocal math_stroke
         from .ink_math_forms import select_math_form
         form = select_math_form(options, rng, math_recent.get(key))
         math_recent[key] = tuple(form[0])
+        if flow:
+            ink_phase, pressure = flow.pressure(math_stroke)
+            math_stroke += 1
+            return ([pressure_outline(d, ink_phase, pressure) for d in form[0]], *form[1:])
         return form
     slope = phase = 0
     if style:
@@ -349,7 +355,8 @@ def layout(doc, bank, seed=0, size=22, text_bank=None, style=None, pace_variatio
     def drift(pos):
         if not style:
             return 0
-        return (pos-31)*slope*.65 + size*.055*math.sin(phase + pos/(size*4))
+        return ((pos-31)*slope*.65 + size*.055*math.sin(phase + pos/(size*4))
+                + (flow.baseline(pos, size) + flow.tilt(pos) if flow else 0))
 
     def newpage():
         nonlocal x, y, line_used
@@ -396,7 +403,7 @@ def layout(doc, bank, seed=0, size=22, text_bank=None, style=None, pace_variatio
             forms = select_forms(segments, text_bank, style, recent, rng)
         else:
             forms = [rng.choice(text_bank[key]) for key in segments]
-        for key, (paths, advance, baseline) in zip(segments, forms, strict=True):
+        for index, (key, (paths, advance, baseline)) in enumerate(zip(segments, forms, strict=True)):
             group = style and len(key) > 1
             sx = scale / 100 * rng.uniform(.99 if group else .97, 1.01 if group else 1.03)
             sy = scale / 100 * rng.uniform(.99 if group else .95, 1.01 if group else 1.05)
@@ -425,13 +432,17 @@ def layout(doc, bank, seed=0, size=22, text_bank=None, style=None, pace_variatio
             if style and key == "у":
                 from .ink_letters import extend_descender
                 paths = [extend_descender(d, baseline) for d in paths]
+            if flow:
+                ink_phase, pressure = flow.pressure(index)
+                paths = [pressure_outline(d, ink_phase, pressure * (.8 if group else 1))
+                         for d in paths]
             varied = [_warp_path(d, advance, variant) for d in paths]
             if flow:
                 ink_phase = round(flow.phase, 1)
                 varied = [vary_outline(d, advance, baseline, ink_phase, .55 if group else .85)
                           for d in varied]
             if style:
-                offset = offset*.65 + scale*rng.uniform(-.025,.025)
+                offset = offset*.65 + scale*rng.uniform(-.045 if flow else -.025, .045 if flow else .025)
                 result.append((varied, transform, (advance-1)*sx, offset+motion[3], key))
             else:
                 result.append((varied, transform, advance*sx, rng.uniform(-.7,.7), key))
@@ -470,7 +481,6 @@ def layout(doc, bank, seed=0, size=22, text_bank=None, style=None, pace_variatio
                     connections[i] = rng.random() < probability
             pairs = [(items[i][4][-1] + items[i+1][4][0]).lower() for i in range(len(connections))]
             offsets = position_offsets(contacts, connections, scale, pairs)
-        word_tone = flow.tone() if flow else None
         previous = None
         previous_shape = None
         for i, (paths, transform, advance, jitter, key) in enumerate(items):
@@ -509,8 +519,8 @@ def layout(doc, bank, seed=0, size=22, text_bank=None, style=None, pace_variatio
             else:
                 previous = None
                 previous_shape = None
-            if word_tone:
-                pages[-1].extend((d, matrix, word_tone) for d in paths)
+            if flow:
+                pages[-1].extend((d, matrix, flow.tone(i)) for d in paths)
             else:
                 pages[-1].extend((d, matrix) for d in paths)
             x += advance
@@ -590,7 +600,11 @@ def layout(doc, bank, seed=0, size=22, text_bank=None, style=None, pace_variatio
         matrix = (factor, 0, 0, factor, px, y)
         if style:
             matrix = (factor, slope*factor, 0, factor, px, y+drift(px))
-        pages[-1].extend((d, _mul(matrix, transform)) for d, transform in shapes)
+        if flow:
+            pages[-1].extend((d, _mul(matrix, transform), flow.tone(i))
+                             for i, (d, transform) in enumerate(shapes))
+        else:
+            pages[-1].extend((d, _mul(matrix, transform)) for d, transform in shapes)
         if display:
             newline(max(line_height, descent + size + 8))
         else:
@@ -735,7 +749,7 @@ def generate_handwriting(input_path, glyph_path, output_stem, formats, seed=0, s
         pages.append(graph(*plot, bank=text_bank, style=style, seed=seed))
     if carnot:
         from .ink_carnot import graph
-        pages.append(graph(*carnot, bank=text_bank, style=style, seed=seed))
+        pages.append(graph(*carnot, bank=text_bank, style=style, seed=seed, natural_ink=natural_ink))
     stem = Path(output_stem).expanduser().resolve()
     if not stem.parent.is_dir():
         raise ValueError("output directory must already exist")
