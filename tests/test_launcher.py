@@ -182,6 +182,7 @@ def test_resume_prefers_the_saved_model_if_its_instance_has_unloaded(tmp_path, m
     calls = []
     monkeypatch.setattr(launcher, "ChatClient", Client)
     monkeypatch.setattr(launcher, "run", lambda argv, *a, **kw: calls.append(argv) or {"code": 0, "output": ""})
+    monkeypatch.setattr(launcher.shutil, "which", lambda name: "lms" if name == "lms" else None)
     monkeypatch.setattr(builtins, "input", lambda prompt: "")
     selected = ensure_model({"profiles": {"lmstudio": {"base_url": "http://127.0.0.1:1234/v1"}}}, root,
                             preferred="old-qwen-alias")

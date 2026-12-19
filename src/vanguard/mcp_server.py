@@ -301,7 +301,7 @@ class VanguardMCPService:
 
     def _launch(self, task_id, command, *, mode):
         job = job_directory(self.root, task_id)
-        cli_python = Path(sys.executable).resolve()
+        cli_python = Path(sys.executable).absolute()
         config_args = ["--config", str(self.config_file)] if self.config_file else []
         argv = [str(cli_python), "-m", "vanguard.cli", *config_args, *command]
         output_path = job / "worker.log"

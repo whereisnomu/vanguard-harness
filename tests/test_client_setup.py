@@ -71,6 +71,21 @@ def test_connect_opencode_merges_global_stdio_server_permissions_and_skill(tmp_p
     assert result["client"] == "opencode"
 
 
+def test_client_keeps_virtual_environment_python_symlink(tmp_path):
+    root = _harness_root(tmp_path)
+    target = tmp_path / "system-python"
+    target.touch()
+    interpreter = tmp_path / "venv-python"
+    try:
+        interpreter.symlink_to(target)
+    except OSError:
+        pytest.skip("Symlink creation is unavailable")
+    home = tmp_path / "user"
+    connect_opencode(root, home=home, python_executable=interpreter)
+    config = json.loads((home / ".config/opencode/opencode.json").read_text(encoding="utf-8"))
+    assert config["mcp"]["servers"]["vanguard"]["command"][0] == str(interpreter.absolute())
+
+
 def test_connect_installs_vg_alias_without_overwriting_local_changes(tmp_path, monkeypatch):
     root = _harness_root(tmp_path)
     (root / "pyproject.toml").touch()
