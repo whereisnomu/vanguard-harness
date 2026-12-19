@@ -209,3 +209,12 @@ def test_atlas_influence_controls_source_family():
     for influence, expected in ((0, base), (1, generated)):
         style = dict(atlas_starts={"а": 1}, atlas_influence=influence)
         assert select_forms(["а"], bank, style, {}, random.Random(42)) == [expected]
+
+
+def test_readable_atlas_enlarges_small_word_forms():
+    from vanguard.ink_proportions import readable_atlas
+
+    item = (["M4 27 L25 27 L25 75 L4 75 Z"], (.22, 0, 0, .22, 0, -16.5), 7, 0, "слово")
+    result = readable_atlas([item], 22, {"слово"})[0]
+    assert result[1][3] > item[1][3]
+    assert result[1][3]*27 + result[1][5] == pytest.approx(-22)

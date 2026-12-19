@@ -113,7 +113,7 @@ def readable_atlas(items, size, atlas_keys):
     top = min(y for _, y in points)
     letters = sum(char.isalpha() for char in key)
     sx = min(1.25, max(1, .32*size*letters/max(width, 1)))
-    sy = min(2.1, max(1, .86*size/max(-top, 1)))
+    sy = min(2.5, max(1, size/max(-top, 1)))
     return [(paths, (sx*a, sy*b, sx*c, sy*d, sx*e, sy*f), advance*sx, jitter*sy, key)]
 
 
