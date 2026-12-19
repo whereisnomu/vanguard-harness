@@ -48,11 +48,33 @@ def _distance(a, b):
     return math.hypot(a[0]-b[0], a[1]-b[1])
 
 
+def _segment_distance(point, a, b):
+    dx, dy = b[0]-a[0], b[1]-a[1]
+    squared = dx*dx + dy*dy
+    t = max(0, min(1, ((point[0]-a[0])*dx + (point[1]-a[1])*dy)/squared)) if squared else 0
+    return _distance(point, (a[0]+t*dx, a[1]+t*dy))
+
+
+def _bounded_curve(original, drawn, neighbors):
+    """Keep pen deviations small where two mathematical curves approach each other."""
+    segments = [(a, b) for curve in neighbors for a, b in zip(curve, curve[1:])]
+    if not segments:
+        return drawn
+    result = []
+    for p, q in zip(original, drawn):
+        gap = min(_segment_distance(p, a, b) for a, b in segments)
+        displacement = _distance(p, q)
+        factor = min(1, .22*gap/displacement) if displacement else 1
+        result.append((p[0]+factor*(q[0]-p[0]), p[1]+factor*(q[1]-p[1])))
+    return result
+
+
 def _pen_curve(points, trace, rng, roughness=1.3):
     """Add a small continuous pen deviation while keeping the end states fixed."""
     from .ink_strokes import _sample
 
     bow, ripple = rng.uniform(-.68, .68)*roughness, rng.uniform(-.27, .27)*roughness
+    correction = rng.uniform(-.22, .22)*roughness
     result = [points[0]]
     for i in range(1, len(points)-1):
         a, b = points[i-1], points[i+1]
@@ -60,7 +82,9 @@ def _pen_curve(points, trace, rng, roughness=1.3):
         length = math.hypot(dx, dy) or 1
         t = i/(len(points)-1)
         measured = _sample(trace, t)*roughness*.5 if trace else 0
-        offset = math.sin(math.pi*t) * max(-roughness, min(roughness, measured+bow+ripple*math.cos(math.tau*t)))
+        offset = math.sin(math.pi*t) * max(
+            -roughness, min(roughness, measured+bow+ripple*math.cos(math.tau*t)
+                            + correction*math.sin(3*math.pi*t)))
         x, y = points[i]
         result.append((x-dy/length*offset, y+dx/length*offset))
     return [*result, points[-1]]
@@ -87,6 +111,31 @@ def graph(hot, cold, gamma, *, bank=None, style=None, seed=0, expansion=3.0, nat
             page.append((pen_stroke(points, width, rng), IDENTITY))
 
     def label(value, x, y, size=15):
+        if bank:
+            aliases = dict(bank)
+            if "p" not in aliases and "р" in aliases:
+                aliases["p"] = aliases["р"]
+            try:
+                from .ink_math_forms import select_math_form
+                from .ink_flow import pressure_outline
+
+                def pick(key, options):
+                    form = select_math_form(options, rng)
+                    if natural_ink:
+                        return ([pressure_outline(d, rng.uniform(0, math.tau), 1.2)
+                                 for d in form[0]], *form[1:])
+                    return form
+
+                shape = _ink_math(value, size, aliases, rng, pick)
+            except ValueError:
+                shape = None
+            if shape:
+                angle = rng.uniform(-.045, .045)
+                transform = _mul(_translate(x, y), (math.cos(angle), math.sin(angle),
+                                 -math.sin(angle), math.cos(angle), 0, 0))
+                color = rng.choice(("#19294f", "#1e3059", "#273963")) if natural_ink else "#162858"
+                page.extend((d, _mul(transform, matrix), color) for d, matrix in shape[0])
+                return
         if value in ("1", "2", "3", "4", "p", "V"):
             # Keep short diagram labels distinguishable even with sparse digit samples.
             def varied_stroke(points, width):
@@ -95,19 +144,7 @@ def graph(hot, cold, gamma, *, bank=None, style=None, seed=0, expansion=3.0, nat
                 stroke([(px + shear*(py-y), y + stretch*(py-y)) for px, py in points], width)
             _fallback_label(value, x, y, size, 0, varied_stroke)
             return
-        shape = None
-        if bank:
-            aliases = dict(bank)
-            if "p" not in aliases and "р" in aliases:
-                aliases["p"] = aliases["р"]
-            try:
-                shape = _ink_math(value, size, aliases, rng, lambda key, options: rng.choice(options))
-            except ValueError:
-                pass
-        if shape:
-            page.extend((d, _mul(_translate(x, y), matrix)) for d, matrix in shape[0])
-        else:
-            _fallback_label(value, x, y, size, 0, stroke)
+        _fallback_label(value, x, y, size, 0, stroke)
 
     def prose(title, blocks, size, shift=0):
         if bank:
@@ -156,7 +193,7 @@ def graph(hot, cold, gamma, *, bank=None, style=None, seed=0, expansion=3.0, nat
     label("p", 49, 143, 24)
     label("V", 548, 529, 24)
 
-    curves = []
+    exact_curves = []
     for leg in range(4):
         first, _ = states[leg]
         last, _ = states[(leg+1) % 4]
@@ -165,12 +202,17 @@ def graph(hot, cold, gamma, *, bank=None, style=None, seed=0, expansion=3.0, nat
         for i in range(81):
             v = first*math.exp(math.log(last/first)*i/80)
             points.append(xy(v, cycle.pressure(leg, v)))
-        # Small, continuous pen deviations leave all four states fixed.
+        exact_curves.append(points)
+
+    curves = []
+    for leg, points in enumerate(exact_curves):
+        # Preserve the states and avoid crossing adjacent legs as the pen varies.
         profiles = style.get("pen_lines", []) if style else []
         trace = rng.choice(profiles).get("offsets") if profiles else None
-        points = _pen_curve(points, trace, rng, roughness=4.2)
+        drawn = _pen_curve(points, trace, rng, roughness=4.2)
+        points = _bounded_curve(points, drawn, [c for j, c in enumerate(exact_curves) if j != leg])
         curves.append(points)
-        stroke(points, 1.6)
+        stroke(points, rng.uniform(1.7, 1.95) if natural_ink else 1.6)
 
     for index, points in enumerate(curves):
         others = [p for j, curve in enumerate(curves) if j != index for p in curve]

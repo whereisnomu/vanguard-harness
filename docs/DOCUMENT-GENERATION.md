@@ -384,6 +384,10 @@ Use `--scan-texture --ink-report` with `document handwriting` to export a textur
 PDF/PNG and a JSON report. The PDF becomes raster-based at the selected `--dpi`
 (72–300). SVG remains vector. Without `--scan-texture`, PDF remains vector.
 The seed controls the texture. A new page uses the next seed.
+The texture preserves the rasterized ink edges without applying a blur. For a
+sharper raster PDF, use `--dpi 216` or `--dpi 300`. Higher resolution increases
+file size. Carnot diagram labels use available handwriting samples before
+falling back to drawn symbols.
 
 `vanguard document ink-metrics page.png` measures visible ink in a local image.
 The report includes the fraction of dark pixels, ink darkness percentiles, edge

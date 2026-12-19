@@ -16,7 +16,7 @@ def _image_array(image):
 def scan_texture(image, seed=0):
     """Simulate mild paper illumination and ink density variation at raster output."""
     import numpy as np
-    from PIL import Image, ImageFilter
+    from PIL import Image
 
     pixels = _image_array(image).astype(np.float32)
     height, width = pixels.shape[:2]
@@ -31,11 +31,11 @@ def scan_texture(image, seed=0):
     local = field(18)
     grain = rng.standard_normal((height, width)).astype("float32")
     light = (251.5 + 1.4*paper + (1.0+2.7*density)*grain
-             + density*(20 + 6*local))
+             + density*(12 + 5*local))
     pixels += (light-255)[:, :, None]
     pixels[:, :, 2] += .7*(1-density)
     result = Image.fromarray(np.clip(pixels, 0, 255).astype("uint8"))
-    return result.filter(ImageFilter.GaussianBlur(radius=.38))
+    return result
 
 
 def ink_metrics(image):

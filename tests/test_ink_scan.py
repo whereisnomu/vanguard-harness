@@ -17,6 +17,20 @@ def test_scan_texture_is_seeded_and_preserves_dark_ink():
     assert np.asarray(a)[10:50].mean() > 235
 
 
+def test_scan_texture_preserves_a_sharp_ink_edge():
+    np = pytest.importorskip("numpy")
+    image = pytest.importorskip("PIL.Image")
+    from vanguard.ink_scan import scan_texture
+
+    source = image.new("RGB", (160, 100), "white")
+    for x in range(20, 140):
+        for y in range(40, 50):
+            source.putpixel((x, y), (22, 40, 88))
+    result = np.asarray(scan_texture(source, 41)).astype(float).mean(axis=2)
+    assert result[44:46, 30:130].mean() < 90
+    assert result[39, 30:130].mean() - result[40, 30:130].mean() > 170
+
+
 def test_metrics_measure_ink_and_handle_blank():
     image = pytest.importorskip("PIL.Image")
     from vanguard.ink_scan import ink_metrics
