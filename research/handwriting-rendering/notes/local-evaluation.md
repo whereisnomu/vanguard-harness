@@ -60,3 +60,29 @@ The adaptive profile reduces broad strokes using a bounded modification of Zhang
 [C-013], then smooths the contour. Some thin or disconnected marks can still be lost.
 The original profile remains available. Eight same-size visual comparisons and two complete
 pages were reviewed. Some generated joins and the graph still differ from the source style.
+
+## Phrase crops and detailed stroke profiles
+
+Adjacent two- and three-word crops now retain observed spacing and shape. A comparison sheet
+places source crops beside separate-word and phrase rendering at matched display size.
+It uses training samples, so it cannot establish generalization to unseen writing.
+Some source crops are blurred and some traced letters remain fragmented. Review new text
+and the graph at normal page size before use.
+
+For five usable source lines, comparison against a 129-sample reconstruction of the same
+images reduced mean normalized offset error from 0.162 to 0.026 and width error from 0.099
+to 0.024 when increasing from 17 to 65 samples. This measures reconstruction against the
+same scan. It does not measure writer recognition or legibility.
+
+## Synthetic dataset and page images
+
+A local run generated 968 variations from observed forms, 1,089 connected pairs from 33
+available lowercase letters, and 78 document-specific phrase variants. The generated pair
+bank fills gaps in the observed bank. The phrase bank uses two- and three-word groups from
+the document and retains their vector geometry.
+
+Two renders with the same seed had identical page pixels. Changing the seed changed the
+page pixels. A solution and its coordinate graph were inspected at page size. Some forms
+remain uneven in weight, and the graph has no comparable writer-specific reference.
+These checks establish reproducibility and rendering behavior. They do not measure
+human recognition of the writer or prove legibility.

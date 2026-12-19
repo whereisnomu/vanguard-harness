@@ -60,3 +60,28 @@ renderer now jointly adjusts neighboring positions within bounded shifts and fol
 drawn axis when placing ticks. Line profiles can carry normalized darkness. A narrow core
 and lighter edge approximate ink deposition. Static vectorization cannot recover pen order
 [C-012]. The approximation requires visual review.
+
+## Current rendering review
+
+The optional phrase bank retains adjacent observed words and their spacing. The renderer uses
+a matching phrase when available and falls back to word and letter forms for other text.
+The graph uses bounded slow bends and measured cross sections. Binary width is sensitive
+to digitization [C-014]. The local comparison and its limitations are recorded in
+`notes/local-evaluation.md`.
+
+## Synthetic dataset
+
+The local workflow now stores generated outline variations, connected pairs and
+document-specific phrases in separate compressed SVG banks. Observed forms remain
+available and take priority over generated pairs. The renderer exports PNG pages using
+the same geometry as PDF. Evaluation and limitations are recorded in
+`notes/local-evaluation.md`.
+
+## Generated variations
+
+Chen et al. model neighboring characters and synthesize missing connections [C-015].
+Their examples use ASCII words. Dai et al. distinguish writer and character styles in
+online Chinese handwriting [C-016]. Neither study validates our Cyrillic results.
+The local implementation uses bounded outline deformation and geometric joins.
+It stores generated variants separately, prioritizes observed pairs, and creates phrases
+from the document. These choices preserve labels and allow repeatable rendering.

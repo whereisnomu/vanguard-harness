@@ -32,6 +32,7 @@ def test_annotated_style_can_export_connected_groups(tmp_path):
     assert stats["fragments"] > 0
     assert len(stats["pen_lines"]) == 1
     assert len(stats["pen_lines"][0]["offsets"]) == 17
+    assert len(stats["pen_lines"][0]["detail"]["offsets"]) == 65
     assert any(len(s.attrib["data-text"]) in (2, 3)
                for s in ET.parse(output).iter("{http://www.w3.org/2000/svg}symbol"))
     thinner = tmp_path / "thinner.svg"
@@ -76,3 +77,7 @@ def test_sampled_pen_profile_tracks_density(tmp_path):
     assert len(profile["tones"]) == 17
     assert profile["tones"][0] > profile["tones"][-1]
     assert all(.75 <= value <= 1.25 for value in profile["tones"])
+    detail = profile["detail"]
+    assert len(detail["offsets"]) == len(detail["widths"]) == len(detail["tones"]) == 65
+    assert detail["offsets"][0] == detail["offsets"][-1] == 0
+    assert detail["tones"][0] > detail["tones"][-1]

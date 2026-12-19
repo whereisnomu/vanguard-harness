@@ -3,7 +3,7 @@ import math
 import random
 
 from .handwriting import IDENTITY, _mul, _translate
-from .ink_strokes import axis_position, bowed_line, pen_stroke
+from .ink_strokes import axis_position, bowed_line, ink_core, pen_stroke
 
 
 def graph(m, b, n, c, *, bank=None, style=None, seed=0):
@@ -17,22 +17,29 @@ def graph(m, b, n, c, *, bank=None, style=None, seed=0):
     page = []
     ink, guide = "#162858", "#354a76"
 
-    def stroke(points, width=1.35, color=ink, pressure=None):
-        page.append((pen_stroke(points, width, rng, pressure), IDENTITY, color))
+    def stroke(points, width=1.35, color=ink, pressure=None, sampled=False):
+        page.append((pen_stroke(points, width, rng, pressure, sampled), IDENTITY, color))
 
     def line(a, z, width=1.35, color=ink, anchors=(), roughness=.65):
         length = math.dist(a, z)
         if length > .01:
             profiles = style.get("pen_lines", []) if style else []
             profile = rng.choice(profiles) if profiles and length > 80 else None
-            points = bowed_line(a, z, rng, anchors, roughness, profile["offsets"] if profile else None)
+            detail = profile.get("detail") if profile else None
+            trace = detail or profile
+            points = bowed_line(a, z, rng, anchors, roughness, trace["offsets"] if trace else None,
+                                width if detail else None)
             if color == ink and length > 80:
                 # A lighter edge and a narrower ink core approximate uneven deposition.
-                stroke(points, width, "#344571", profile["widths"] if profile else None)
-                tones = profile.get("tones", profile["widths"]) if profile else None
-                stroke(points, width*.46, ink, tones)
+                stroke(points, width, "#344571", trace["widths"] if trace else None, bool(detail))
+                if detail:
+                    page.extend((d, IDENTITY, shade) for d, shade in
+                                ink_core(points, width*.46, rng, detail, ink, "#344571"))
+                else:
+                    tones = trace.get("tones", trace["widths"]) if trace else None
+                    stroke(points, width*.46, ink, tones, False)
             else:
-                stroke(points, width, color, profile["widths"] if profile else None)
+                stroke(points, width, color, trace["widths"] if trace else None, bool(detail))
             return points
 
     def label(value, px, py, size=17, align=0, prose=False):
@@ -109,8 +116,8 @@ def graph(m, b, n, c, *, bank=None, style=None, seed=0):
 
     ox, oy = xy(0, 0)
     cx, cy = xy(x, y)
-    horizontal = line((49, oy), (550, oy), 1.45, anchors=[(ox, oy)], roughness=3.4)
-    vertical = line((ox, 663), (ox, 161), 1.45, anchors=[(ox, oy)], roughness=3.4)
+    horizontal = line((49, oy), (550, oy), 1.45, anchors=[(ox, oy)], roughness=5.2)
+    vertical = line((ox, 663), (ox, 161), 1.45, anchors=[(ox, oy)], roughness=5.2)
     # Open, separately drawn arrowheads leave natural pen lifts.
     stroke([(541, oy-4.8), (546, oy-2.5), (551, oy)], 1.35)
     stroke([(551, oy), (546.5, oy+2), (542, oy+5.2)], 1.35)
@@ -133,16 +140,22 @@ def graph(m, b, n, c, *, bank=None, style=None, seed=0):
     label("x", 554, oy+4, 18)
     label("y", ox+3, 153, 18)
 
-    # Projections are short pen marks, anchored to the exact intersection.
+    # Draw projections as separate, uneven pen marks from the intersection.
     for a, z in [((cx, cy), (cx, oy)), ((cx, cy), (ox, cy))]:
         length = math.dist(a, z)
         if length < 1:
             continue
-        count = max(1, math.ceil(length/9))
-        for i in range(count):
-            def at(t):
-                return (a[0]+t*(z[0]-a[0]), a[1]+t*(z[1]-a[1]))
-            line(at(i/count), at(min(1, (i+.53)/count)), .8, guide, roughness=.15)
+        dx, dy = (z[0]-a[0])/length, (z[1]-a[1])/length
+
+        def at(distance, offset=0):
+            return a[0]+distance*dx-dy*offset, a[1]+distance*dy+dx*offset
+
+        distance = 0
+        while distance < length:
+            end = min(length, distance+rng.uniform(3.5, 6.5))
+            stroke([at(distance), at((distance+end)/2, rng.uniform(-.35, .35)),
+                    at(end)], rng.uniform(.72, 1.02), guide)
+            distance = end+rng.uniform(2.2, 4.2)
 
     for slope, intercept in [(m, b), (n, c)]:
         start, end = left*step, (left+12)*step
@@ -151,10 +164,14 @@ def graph(m, b, n, c, *, bank=None, style=None, seed=0):
             start, end = max(start, limits[0]), min(end, limits[1])
         if start <= end:
             line(xy(start, slope*start+intercept), xy(end, slope*end+intercept),
-                 1.8, anchors=[(cx, cy)] if start < x < end else [], roughness=3.0)
-    ring = [(cx+3.1*math.cos(t*math.tau/10), cy+2.8*math.sin(t*math.tau/10))
-            for t in range(11)]
-    stroke(ring, 1.3)
+                 1.8, anchors=[(cx, cy)] if start < x < end else [], roughness=4.2)
+    phase = rng.uniform(-.6, .6)
+    ring = []
+    for i in range(15):
+        angle = phase+i*math.tau/13
+        radius = 3.1 + .35*math.sin(2*angle+phase) + .18*math.cos(3*angle)
+        ring.append((cx+radius*math.cos(angle), cy+.90*radius*math.sin(angle)))
+    stroke(ring, rng.uniform(1.15, 1.45))
     label("A", cx+10, cy-20, 15)
     label("A("+_number(x)+";"+_number(y)+")", 58, 726, 19)
     return page

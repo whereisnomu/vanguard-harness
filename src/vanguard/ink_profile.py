@@ -68,7 +68,12 @@ def sample_lines(rows, directory):
         if not all(math.isfinite(v) for v in offsets):
             continue
         density = max(1, statistics.median(densities))
-        result.append({"offsets": [round(max(-2, min(2, v)), 3) for v in offsets],
-                       "widths": [round(max(.7, min(1.4, w/typical)), 3) for w in widths],
-                       "tones": [round(max(.75, min(1.25, d/density)), 3) for d in densities]})
+        profile = {"offsets": [round(max(-2, min(2, v)), 3) for v in offsets],
+                   "widths": [round(max(.7, min(1.4, w/typical)), 3) for w in widths],
+                   "tones": [round(max(.75, min(1.25, d/density)), 3) for d in densities]}
+        from .ink_cross_section import measure_cross_sections
+        detail = measure_cross_sections(image, start, end, radius, threshold)
+        if detail:
+            profile["detail"] = detail
+        result.append(profile)
     return result

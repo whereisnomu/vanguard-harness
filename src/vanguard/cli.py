@@ -371,8 +371,30 @@ def parser():
     learn.add_argument("mapping")
     learn.add_argument("--output", required=True)
     learn.add_argument("--fragments", action="store_true", help="Extract aligned short cursive groups")
+    learn.add_argument("--phrases", action="store_true", help="Extract adjacent handwritten words")
     learn.add_argument("--thin", type=int, choices=range(4), default=0,
                        help="Limit thinning of broad strokes to 0..3 iterations")
+    augment = document_sub.add_parser("ink-augment", help="Generate synthetic handwriting variants")
+    augment.add_argument("bank", help="Observed SVG handwriting bank")
+    augment.add_argument("--extra-bank", action="append", default=[], help="Additional observed bank")
+    augment.add_argument("--output", required=True, help="New compressed .svgz bank")
+    augment.add_argument("--variants", type=int, choices=range(1, 5), default=2)
+    augment.add_argument("--seed", type=int, default=0)
+    pairs = document_sub.add_parser("ink-pairs", help="Generate connected Cyrillic letter pairs")
+    pairs.add_argument("bank", help="Observed SVG handwriting bank")
+    pairs.add_argument("--extra-bank", action="append", default=[], help="Additional observed bank")
+    pairs.add_argument("--output", required=True, help="New compressed .svgz bank")
+    pairs.add_argument("--variants", type=int, choices=range(1, 4), default=1)
+    pairs.add_argument("--seed", type=int, default=0)
+    phrases = document_sub.add_parser("ink-phrases", help="Generate phrases for a document")
+    phrases.add_argument("bank", help="Observed SVG style bank")
+    phrases.add_argument("--document", required=True, help="Local document JSON")
+    phrases.add_argument("--extra-bank", action="append", default=[], help="Additional observed bank")
+    phrases.add_argument("--pair-bank", action="append", default=[], help="Generated letter pairs")
+    phrases.add_argument("--output", required=True, help="New compressed .svgz bank")
+    phrases.add_argument("--variants", type=int, choices=range(1, 4), default=1)
+    phrases.add_argument("--limit", type=int, default=40)
+    phrases.add_argument("--seed", type=int, default=0)
     handwriting.add_argument("--fallback-font", help="Local font for missing text characters")
     coverage_parser = document_sub.add_parser("coverage", help="List missing text and math samples")
     coverage_parser.add_argument("input")
@@ -380,8 +402,10 @@ def parser():
     for ink_command in (handwriting, coverage_parser):
         ink_command.add_argument("--style", help="Personal SVG generated with ink-style")
         ink_command.add_argument("--extra-glyphs", action="append", default=[], help="Additional SVG bank")
+        ink_command.add_argument("--pair-bank", action="append", default=[], help="Generated letter pairs")
     handwriting.add_argument("--output", required=True, help="Output path without extension")
-    handwriting.add_argument("--format", nargs="+", choices=("svg", "pdf"), default=("svg", "pdf"))
+    handwriting.add_argument("--format", nargs="+", choices=("svg", "pdf", "png"), default=("svg", "pdf"))
+    handwriting.add_argument("--dpi", type=int, default=144, help="PNG resolution, 72..300 dpi")
     handwriting.add_argument("--seed", type=int, default=0, help="Repeatable variation seed")
     handwriting.add_argument("--size", type=float, default=18, help="Text size in points")
     glyphs = document_sub.add_parser("glyph-bank", help="Trace isolated glyph images into an SVG bank")
@@ -643,14 +667,27 @@ def main(argv=None):
             if args.document_command == "ink-style":
                 from .ink_style import extract
 
-                result = extract(args.mapping, args.output, args.fragments, args.thin)
+                result = extract(args.mapping, args.output, args.fragments, args.thin, args.phrases)
+            elif args.document_command == "ink-augment":
+                from .ink_augment import augment
+
+                result = augment(args.bank, args.output, args.variants, args.seed, args.extra_bank)
+            elif args.document_command == "ink-phrases":
+                from .ink_phrases_generate import generate_phrases
+
+                result = generate_phrases(args.bank, args.document, args.output, args.variants,
+                                         args.seed, args.extra_bank, args.pair_bank, args.limit)
+            elif args.document_command == "ink-pairs":
+                from .ink_pairs import make_pairs
+
+                result = make_pairs(args.bank, args.output, args.variants, args.seed, args.extra_bank)
             elif args.document_command == "coverage":
                 from .documents import parse_document
-                from .handwriting import coverage, load_glyphs
+                from .handwriting import coverage, load_ink_bank
+                from .ink_pairs import add_pairs
 
-                bank = load_glyphs(args.glyphs, args.extra_glyphs)
-                if args.style:
-                    bank.update(load_glyphs(args.style))
+                bank = load_ink_bank(args.glyphs, args.style, args.extra_glyphs)
+                add_pairs(bank, args.pair_bank)
                 result = coverage(parse_document(args.input), bank)
             elif args.document_command == "worksheet":
                 from .ink_sheet import worksheet
@@ -665,7 +702,7 @@ def main(argv=None):
 
                 result = generate_handwriting(args.input, args.glyphs, args.output, args.format,
                                               args.seed, args.size, args.fallback_font, args.extra_glyphs,
-                                              args.style, args.plot)
+                                              args.style, args.plot, args.dpi, args.pair_bank)
             else:
                 from .documents import generate_document
 

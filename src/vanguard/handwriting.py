@@ -15,6 +15,8 @@ PAGE_W, PAGE_H = 595.28, 841.89
 MARGIN = 56
 SVG_NS = "{http://www.w3.org/2000/svg}"
 IDENTITY = (1, 0, 0, 1, 0, 0)
+MAX_BANK_BYTES = 16 * 1024 * 1024
+MAX_SVGZ_EXPANDED_BYTES = 64 * 1024 * 1024
 
 
 def _mul(a, b):
@@ -42,28 +44,41 @@ def _number(value, label, low, high):
 def load_glyphs(path, extra=()):
     """Read an SVG sprite containing symbols with filled paths in a common coordinate system."""
     path = Path(path)
-    if path.stat().st_size > 8 * 1024 * 1024:
-        raise ValueError("glyph SVG exceeds 8 MiB")
-    root = ET.fromstring(path.read_text(encoding="utf-8-sig"))
+    if path.stat().st_size > MAX_BANK_BYTES:
+        raise ValueError("glyph SVG exceeds 16 MiB")
+    if path.suffix.lower() == ".svgz":
+        import gzip
+
+        with gzip.open(path, "rb") as stream:
+            data = stream.read(MAX_SVGZ_EXPANDED_BYTES + 1)
+        if len(data) > MAX_SVGZ_EXPANDED_BYTES:
+            raise ValueError("decompressed glyph SVG exceeds 64 MiB")
+        root = ET.fromstring(data.decode("utf-8-sig"))
+    else:
+        root = ET.fromstring(path.read_text(encoding="utf-8-sig"))
     if root.tag != SVG_NS + "svg":
         raise ValueError("glyph bank must be an SVG")
     bank = {}
     for symbol in root.iter(SVG_NS + "symbol"):
         text = symbol.get("data-text", "")
-        if not text or len(text) > 16 or any(c.isspace() for c in text):
+        phrase = symbol.get("data-phrase") == "true"
+        if phrase and (len(text) > 48 or not 2 <= len(text.split(" ")) <= 3
+                       or not all(word.isalpha() for word in text.split(" "))):
+            raise ValueError("invalid phrase symbol")
+        if not phrase and (not text or len(text) > 16 or any(c.isspace() for c in text)):
             raise ValueError("each symbol needs data-text with 1..16 nonspace characters")
         if symbol.get("viewBox", "0 0 100 100") != "0 0 100 100":
             raise ValueError("symbol viewBox must be 0 0 100 100")
         if symbol.get("transform"):
             raise ValueError("symbol transforms must be applied to path coordinates first")
-        advance = _number(symbol.get("data-advance", 60), "advance", 1, 400)
+        advance = _number(symbol.get("data-advance", 60), "advance", 1, 1200 if phrase else 400)
         baseline = _number(symbol.get("data-baseline", 75), "baseline", 0, 100)
         paths = []
         for child in symbol:
             if child.tag != SVG_NS + "path" or set(child.attrib) - {"d", "fill", "fill-rule"}:
                 raise ValueError("symbols must contain plain filled paths without transforms")
             d = child.get("d", "")
-            if not d or len(d) > 100_000:
+            if not d or len(d) > (300_000 if phrase else 100_000):
                 raise ValueError("invalid glyph path")
             if child.get("fill-rule", "nonzero") != "nonzero":
                 raise ValueError("paths must use the nonzero fill rule")
@@ -73,6 +88,17 @@ def load_glyphs(path, extra=()):
         bank.setdefault(text, []).append((paths, advance, baseline))
     if not bank:
         raise ValueError("glyph bank has no symbols")
+    for other in extra:
+        for key, variants in load_glyphs(other).items():
+            bank.setdefault(key, []).extend(variants)
+    return bank
+
+
+def load_ink_bank(path, style=None, extra=()):
+    """Combine the base, observed style and additional banks in that order."""
+    bank = load_glyphs(path)
+    if style:
+        bank.update(load_glyphs(style))
     for other in extra:
         for key, variants in load_glyphs(other).items():
             bank.setdefault(key, []).extend(variants)
@@ -337,7 +363,7 @@ def layout(doc, bank, seed=0, size=18, text_bank=None, style=None):
             skew = math.tan(math.radians(rng.uniform(-2, 2)))
             if style:
                 skew += lean
-                if key.isalpha():
+                if key.isalpha() or " " in key:
                     if len(key) == 1:
                         target = 36 * style["width"]
                         sx *= max(.94, min(1.06, target / advance))
@@ -407,13 +433,38 @@ def layout(doc, bank, seed=0, size=18, text_bank=None, style=None):
     def text(value, scale):
         nonlocal x
         tokens = re.findall(r"\n|[^\S\n]+|[^\s]+", value)
-        for i, token in enumerate(tokens):
+        i = 0
+        while i < len(tokens):
+            token = tokens[i]
             if token == "\n":
                 newline()
             elif token.isspace():
                 if line_used:
                     x += scale * (style["space"]*.31*rng.uniform(.78,1.22) if style else .32)
             else:
+                used_phrase = False
+                if style:
+                    for count in (3, 2):
+                        end = i+2*(count-1)
+                        if end >= len(tokens) or any(tokens[j] != " " for j in range(i+1, end, 2)):
+                            continue
+                        last = re.fullmatch(r"([^\W\d_]+)([^\w\s]*)", tokens[end])
+                        if not last:
+                            continue
+                        phrase = " ".join([*tokens[i:end:2], last[1]])
+                        if phrase not in text_bank:
+                            continue
+                        items = glyphs(phrase, scale)
+                        if sum(item[2] for item in items) > right-31:
+                            continue
+                        place_word(phrase, scale, items)
+                        if last[2]:
+                            place_word(last[2], scale)
+                        i = end+1
+                        used_phrase = True
+                        break
+                if used_phrase:
+                    continue
                 items = glyphs(token, scale)
                 if style and line_used and i+3 == len(tokens) and tokens[i+1].isspace() and '\n' not in tokens[i+1]:
                     last = tokens[i+2]
@@ -424,6 +475,7 @@ def layout(doc, bank, seed=0, size=18, text_bank=None, style=None):
                         if x + width > right and width < (right-MARGIN)*.65:
                             newline()
                 place_word(token, scale, items)
+            i += 1
 
     def formula(value, scale, display):
         nonlocal x, y, line_used
@@ -543,14 +595,17 @@ def _pdf(pages):
 
 
 def generate_handwriting(input_path, glyph_path, output_stem, formats, seed=0, size=18, fallback=None,
-                         extra=(), style=None, plot=None):
-    if not formats or set(formats) - {"svg", "pdf"}:
-        raise ValueError("formats must be svg or pdf")
-    doc, bank = parse_document(input_path), load_glyphs(glyph_path, extra)
+                         extra=(), style=None, plot=None, dpi=144, pair_banks=()):
+    if not formats or set(formats) - {"svg", "pdf", "png"}:
+        raise ValueError("formats must be svg, pdf or png")
+    doc, bank = parse_document(input_path), load_ink_bank(glyph_path, style, extra)
+    from .ink_pairs import add_pairs
+
+    synthetic_pairs = add_pairs(bank, pair_banks)
     if style:
         from .ink_style import read_style
-        bank.update(load_glyphs(style))
         style = read_style(style)
+        style["fragment_keys"].update(synthetic_pairs)
     report = coverage(doc, bank)
     text_bank = bank.copy()
     if report["missing_text"]:
@@ -571,6 +626,12 @@ def generate_handwriting(input_path, glyph_path, output_stem, formats, seed=0, s
             outputs[Path(str(stem) + suffix + ".svg")] = _svg(page)
     if "pdf" in formats:
         outputs[Path(str(stem) + ".pdf")] = _pdf(pages)
+    if "png" in formats:
+        from .ink_png import render_page
+
+        for i, page in enumerate(pages, 1):
+            suffix = f"-{i:03d}" if len(pages) > 1 else ""
+            outputs[Path(str(stem) + suffix + ".png")] = render_page(page, dpi)
     for path in outputs:
         if path.exists():
             raise FileExistsError(f"output already exists: {path}")

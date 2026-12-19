@@ -39,7 +39,7 @@ def axis_position(points, coordinate, axis):
     return min(points, key=lambda p: abs(p[axis]-coordinate))
 
 
-def pen_stroke(points, width, rng, pressure=None):
+def pen_stroke(points, width, rng, pressure=None, sampled=False, cap_start=True, cap_end=True):
     """Turn a pen trajectory into a gently varying filled outline."""
     if len(points) < 2 or width <= 0:
         raise ValueError("A pen stroke needs two points and a positive width")
@@ -50,6 +50,7 @@ def pen_stroke(points, width, rng, pressure=None):
         samples.extend(_point(segment, i/count) for i in range(count))
     samples.append(points[-1])
     phase = rng.uniform(0, 6.28)
+    total_distance = sum(math.dist(a, b) for a, b in zip(samples, samples[1:])) or 1
     left, right = [], []
     distance = 0
     for i, p in enumerate(samples):
@@ -58,10 +59,12 @@ def pen_stroke(points, width, rng, pressure=None):
         a, b = samples[max(0, i-1)], samples[min(len(samples)-1, i+1)]
         dx, dy = b[0]-a[0], b[1]-a[1]
         length = math.hypot(dx, dy) or 1
-        taper = min(1, .72+i*.14, .72+(len(samples)-1-i)*.14)
-        measured = _sample(pressure, i/max(len(samples)-1, 1)) if pressure else 1
-        radius = width/2 * taper * (1 + .10*math.sin(phase+distance/21)
-                                      + .035*math.sin(distance/7+phase)) * measured
+        taper = min(1, .72+i*.14 if cap_start else 1,
+                    .72+(len(samples)-1-i)*.14 if cap_end else 1)
+        measured = _sample(pressure, distance/total_distance) if pressure else 1
+        variation = 1 if sampled else (1 + .10*math.sin(phase+distance/21)
+                                      + .035*math.sin(distance/7+phase))
+        radius = width/2 * taper * variation * measured
         nx, ny = -dy/length*radius, dx/length*radius
         left.append((p[0]+nx, p[1]+ny))
         right.append((p[0]-nx, p[1]-ny))
@@ -72,8 +75,60 @@ def pen_stroke(points, width, rng, pressure=None):
     return " ".join(parts) + "Z"
 
 
-def bowed_line(start, end, rng, anchors=(), roughness=.65, profile=None):
+def ink_core(points, width, rng, profile, dark, light):
+    """Render a sampled ink core with small, overlapping changes in color."""
+    distances = [0]
+    for a, b in zip(points, points[1:]):
+        distances.append(distances[-1]+math.dist(a, b))
+    total = distances[-1] or 1
+    dark_rgb = bytes.fromhex(dark.lstrip("#"))
+    light_rgb = bytes.fromhex(light.lstrip("#"))
+    result = []
+    stride = max(1, math.ceil((len(points)-1)/8))
+    for start in range(0, len(points)-1, stride):
+        end = min(len(points)-1, start+stride)
+        a, b = max(0, start-1), min(len(points)-1, end+1)
+        t0, t1 = distances[a]/total, distances[b]/total
+        pressure = [_sample(profile["widths"], t0+(t1-t0)*i/4) for i in range(5)]
+        tone = _sample(profile["tones"], (t0+t1)/2)
+        blend = max(0, min(1, (1.15-tone)/.4))
+        color = "#" + "".join(f"{round(d+(light_channel-d)*blend):02x}"
+                              for d, light_channel in zip(dark_rgb, light_rgb))
+        path = pen_stroke(points[a:b+1], width, rng, pressure, True, a == 0, b == len(points)-1)
+        result.append((path, color))
+    return result
+
+
+def _measured_line(start, end, rng, anchors, roughness, profile, scale):
+    vertices = [start, *anchors, end]
+    spans = [math.dist(a, b) for a, b in zip(vertices, vertices[1:])]
+    total = sum(spans) or 1
+    result, traveled = [start], 0
+    for a, b, span in zip(vertices, vertices[1:], spans):
+        if span < 1e-8:
+            continue
+        dx, dy = b[0]-a[0], b[1]-a[1]
+        count = max(4, math.ceil(span/total*(len(profile)-1)))
+        first = _sample(profile, traveled/total)
+        last = _sample(profile, (traveled+span)/total)
+        # A slow hand movement carries across each span of the stroke.
+        bow = rng.choice((-1, 1))*rng.uniform(.42, .78)*roughness
+        asymmetry = rng.uniform(-.18, .18)*roughness
+        for i in range(1, count):
+            t = i/count
+            measured = _sample(profile, (traveled+t*span)/total) - ((1-t)*first+t*last)
+            bend = math.sin(math.pi*t)*bow + math.sin(math.tau*t)*asymmetry
+            offset = max(-roughness, min(roughness, measured*scale + bend))
+            result.append((a[0]+t*dx-dy/span*offset, a[1]+t*dy+dx/span*offset))
+        result.append(b)
+        traveled += span
+    return result
+
+
+def bowed_line(start, end, rng, anchors=(), roughness=.65, profile=None, profile_scale=None):
     """Keep anchors exact while introducing a slow, bounded bend between them."""
+    if profile and profile_scale is not None:
+        return _measured_line(start, end, rng, anchors, roughness, profile, profile_scale)
     vertices = [start, *anchors, end]
     lengths = [math.dist(a, b) for a, b in zip(vertices, vertices[1:])]
     total = sum(lengths) or 1

@@ -76,3 +76,36 @@ def test_thinning_retains_a_narrow_join_and_a_hole():
                     seen.add(point)
                     pending.append(point)
     assert seen == result
+
+def test_sampled_trace_keeps_anchors_and_uses_ink_tones():
+    from vanguard.ink_strokes import ink_core
+
+    points = bowed_line((0, 0), (200, 0), random.Random(5), anchors=[(80, 0)],
+                        roughness=3, profile=[0, 1, 0, -1, 0], profile_scale=1.5)
+    assert points[0] == (0, 0)
+    assert (80, 0) in points
+    assert points[-1] == (200, 0)
+    assert max(abs(y) for _, y in points) <= 3
+    shades = ink_core(points, .7, random.Random(4),
+                      {"widths": [1, 1, 1], "tones": [.75, 1, 1.25]},
+                      "#162858", "#344571")
+    assert len(shades) >= 2
+    assert len({color for _, color in shades}) > 1
+
+def test_measured_line_bends_smoothly_between_exact_anchors():
+    points = bowed_line((0, 0), (400, 0), random.Random(12), anchors=[(150, 0)],
+                        roughness=5, profile=[0]*65, profile_scale=1.5)
+    assert points[0] == (0, 0)
+    assert (150, 0) in points
+    assert points[-1] == (400, 0)
+    assert 1.5 < max(abs(y) for _, y in points) <= 5
+    assert all(abs(y) <= 5 for _, y in points)
+
+def test_contact_uses_outer_letter_of_a_connected_pair():
+    from vanguard.ink_style import stroke_contact
+
+    paths = ["M4 55 L30 55 L30 74 L4 74 Z",
+             "M50 55 L80 55 L80 74 L50 74 Z",
+             "M100 60 L102 60 L102 62 L100 62 Z"]
+    assert stroke_contact(paths, (1, 0, 0, 1, 0, 0), 0)[0] < 10
+    assert 74 < stroke_contact(paths, (1, 0, 0, 1, 0, 0), 1)[0] <= 80

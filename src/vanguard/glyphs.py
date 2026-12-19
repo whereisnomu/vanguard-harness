@@ -94,7 +94,8 @@ def _simplify_contour(points, tolerance=.65):
     return result if len(result) >= 3 else points
 
 
-def _trace(image_path, height, descent, threshold, connected=False, thin=0, preserve=False):
+def _trace(image_path, height, descent, threshold, connected=False, thin=0, preserve=False,
+           max_width=400):
     try:
         from PIL import Image, ImageFilter, ImageOps
     except ImportError as exc:
@@ -162,7 +163,7 @@ def _trace(image_path, height, descent, threshold, connected=False, thin=0, pres
             raise ValueError(f"no usable strokes found in {image_path.name}")
         scale = height / mask.height
         width = mask.width * scale
-        if width + 8 > 400:
+        if width + 8 > max_width:
             raise ValueError("glyph is too wide for the SVG bank")
         paths = []
         for contour in _contours(pixels):
@@ -207,27 +208,34 @@ def _bank(entries, directory, output_path, threshold):
             raise ValueError("each glyph must be an object")
         text = entry.get("text")
         image = entry.get("image")
-        if not isinstance(text, str) or not 1 <= len(text) <= 16 or any(c.isspace() for c in text):
+        phrase = entry.get("phrase") is True
+        valid_phrase = (isinstance(text, str) and 2 <= len(text.split(" ")) <= 3
+                        and all(word.isalpha() for word in text.split(" ")))
+        if phrase and (not valid_phrase or len(text) > 48):
+            raise ValueError("A phrase must contain 2..3 words and at most 48 characters")
+        if not phrase and (not isinstance(text, str) or not 1 <= len(text) <= 16
+                           or any(c.isspace() for c in text)):
             raise ValueError("glyph text must contain 1..16 nonspace characters")
         if not isinstance(image, str) or not image:
             raise ValueError("glyph image must be a relative path")
         image_path = (directory / image).resolve()
         if not image_path.is_relative_to(directory):
             raise ValueError("glyph images must be inside the manifest directory")
-        height = _number(entry.get("height", 55), "height", 10, 70)
-        descent = _number(entry.get("descent", 0), "descent", 0, min(height, 25))
+        height = _number(entry.get("height", 55), "height", 10, 140 if phrase else 70)
+        descent = _number(entry.get("descent", 0), "descent", 0, min(height, 60 if phrase else 25))
         try:
             thin = int(_number(entry.get("thin", 0), "thin", 0, 3))
             d, advance = _trace(image_path, height, descent, threshold,
                                 entry.get("connected") is True, thin,
-                                entry.get("preserve_joins") is True)
+                                entry.get("preserve_joins") is True, 1200 if phrase else 400)
         except ValueError as exc:
             raise ValueError(f"{text!r}: {exc}") from exc
-        if len(d) > 100000:
+        if len(d) > (300000 if phrase else 100000):
             raise ValueError(f"Too many contours for {text!r}, clean the crop")
         if not d:
             raise ValueError(f"no contours found in {image_path.name}")
-        lines.append(f'<symbol data-text="{html.escape(text, quote=True)}" viewBox="0 0 100 100" '
+        marker = ' data-phrase="true"' if phrase else ''
+        lines.append(f'<symbol data-text="{html.escape(text, quote=True)}"{marker} viewBox="0 0 100 100" '
                      f'data-advance="{advance}" data-baseline="75"><path d="{d}"/></symbol>')
     lines.extend(["</defs>", "</svg>"])
     destination = Path(output_path).expanduser().resolve()

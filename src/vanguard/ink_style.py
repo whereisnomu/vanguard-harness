@@ -11,7 +11,7 @@ from pathlib import Path
 from .glyphs import build_bank
 
 
-def extract(mapping, output, include_fragments=False, thin=0):
+def extract(mapping, output, include_fragments=False, thin=0, include_phrases=False):
     from PIL import Image
 
     if thin not in (0, 1, 2, 3):
@@ -25,6 +25,7 @@ def extract(mapping, output, include_fragments=False, thin=0):
     pairs = defaultdict(list)
     entries, gaps, widths, slopes, breaks = [], [], [], [], []
     observed = []
+    phrase_candidates = []
     from .ink_profile import sample_lines
     pen_lines = sample_lines(data.get("strokes", []), mapping.parent)
     with tempfile.TemporaryDirectory() as tmp:
@@ -74,6 +75,9 @@ def extract(mapping, output, include_fragments=False, thin=0):
                 entries.append(dict(text=key, image=name,
                                     height=min(70, max(10, 31*(bottom-top)/(2*unit))),
                                     descent=min(23, max(0, 31*(bottom/2+y-baseline)/unit))))
+            if include_phrases:
+                from .ink_phrases import phrase_samples
+                phrase_candidates.extend(phrase_samples(image, row, folder, len(phrase_candidates)))
             if len(centers) >= 2:
                 distance = centers[-1][0] - centers[0][0]
                 if distance > 5 * unit:
@@ -86,26 +90,35 @@ def extract(mapping, output, include_fragments=False, thin=0):
             extra = fragments(observed, folder, min(120, 500-len(entries)))
             entries.extend(extra)
             fragment_count = len(extra)
+        fragment_keys = sorted({entry["text"] for entry in entries[-fragment_count:]}) if fragment_count else []
+        phrase_count = 0
+        if include_phrases:
+            from .ink_phrases import choose_phrases
+            phrases = choose_phrases(phrase_candidates, min(100, 500-len(entries)))
+            entries.extend(phrases)
+            phrase_count = len(phrases)
         if thin:
             for entry in entries:
                 entry["thin"] = thin
                 entry["preserve_joins"] = True
-        fragment_keys = sorted({entry["text"] for entry in entries[-fragment_count:]}) if fragment_count else []
         manifest = folder / "manifest.json"
         manifest.write_text(json.dumps({"glyphs": entries}), "utf-8")
         svg = folder / "style.svg"
         build_bank(manifest, svg)
         stats = dict(width=statistics.median(widths), space=statistics.median(gaps),
                      slopes=slopes, breaks=statistics.mean(breaks), samples=len(entries),
-                     fragments=fragment_count, fragment_keys=fragment_keys, pen_lines=pen_lines,
+                     fragments=fragment_count, phrases=phrase_count, fragment_keys=fragment_keys, pen_lines=pen_lines,
                      pairs={key: round(statistics.mean(v), 3) for key, v in pairs.items()})
         root = ET.parse(svg)
         root.getroot().set("data-style", json.dumps(stats))
-        if svg.stat().st_size > 8_000_000:
-            raise ValueError("Split the style into smaller maps")
+        from .handwriting import MAX_BANK_BYTES
+
         ET.register_namespace("", "http://www.w3.org/2000/svg")
+        serialized = ET.tostring(root.getroot(), encoding="utf-8")
+        if len(serialized) > MAX_BANK_BYTES:
+            raise ValueError("Split the style into smaller maps")
         with Path(output).open("xb") as stream:
-            root.write(stream, encoding="utf-8")
+            stream.write(serialized)
     return {**stats, "pairs": len(pairs)}
 
 
@@ -172,17 +185,22 @@ def contact(path, matrix, side):
 
 
 def stroke_contact(paths, matrix, side):
-    """Use the main writing stroke when a glyph also contains dots or separate marks."""
+    """Find the outer writing stroke while ignoring small detached marks."""
     candidates = []
     for path in paths:
         pair = edges(path)
         if pair:
             span = pair[1][0] - pair[0][0]
-            candidates.append((span, path))
+            candidates.append((span, path, pair))
     if not candidates:
         return None
-    _, main = max(candidates, key=lambda item: item[0])
-    return contact(main, matrix, side)
+    largest = max(item[0] for item in candidates)
+    writing = [item for item in candidates if item[0] >= max(2, largest*.35)]
+    if not writing:
+        writing = candidates
+    _, outer, _ = (min(writing, key=lambda item: item[2][0][0]) if side == 0 else
+                   max(writing, key=lambda item: item[2][1][0]))
+    return contact(outer, matrix, side)
 
 
 def join(start, end, size, rng):

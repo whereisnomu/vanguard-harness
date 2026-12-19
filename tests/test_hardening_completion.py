@@ -100,8 +100,11 @@ def test_project_status_and_handshake_advertise_version_and_schema(tmp_path):
     from mcp.client.stdio import stdio_client
 
     async def handshake():
+        # The SDK filters inherited environment variables for the child process.
+        # Point it at this checkout even when the interpreter has another editable install.
         params = StdioServerParameters(command=sys.executable, args=["-m", "vanguard.mcp_server"],
-                                       cwd=str(tmp_path))
+                                       cwd=str(tmp_path),
+                                       env={"PYTHONPATH": str(Path(__file__).resolve().parents[1] / "src")})
         async with stdio_client(params) as (reader, writer):
             async with ClientSession(reader, writer) as session:
                 initialized = await session.initialize()
