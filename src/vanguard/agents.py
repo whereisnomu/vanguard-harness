@@ -28,7 +28,8 @@ REFRAME_FIELDS = ("observed_fact", "current_hypothesis", "alternative_hypothesis
 REFRAME_MAX_LENGTH = 240
 REFRAME_LINE = r"[^\x00-\x1f\x7f-\x9f\u2028\u2029\ud800-\udfff]+"
 REFRAME_TOOL = "reframe"
-REFRAME_READ_ONLY = frozenset({"list_files", "read_file", "search_code", "read_skill", "read_context"})
+REFRAME_READ_ONLY = frozenset({"list_files", "read_file", "search_code", "read_skill", "read_context",
+                               "inspect_batch", "read_check_log"})
 REFRAME_REQUIRED = "Repeated identical check failure: use read-only inspection or save a valid reframe first."
 
 
@@ -124,6 +125,15 @@ def tool(name, description, properties, required=()):
 
 
 TOOLS = [
+    tool("inspect_batch", "Read several task-scoped files or search code in one call. Maximum four operations.",
+         {"items": {"type": "array", "minItems": 1, "maxItems": 4, "items": {
+             "type": "object", "properties": {
+                 "tool": {"type": "string", "enum": ["read_file", "search_code"]},
+                 "args": {"type": "object"}}, "required": ["tool", "args"],
+             "additionalProperties": False}}}, ["items"]),
+    tool("read_check_log", "Read a bounded line window from a previously returned check log reference.",
+         {"ref": {"type": "string"}, "start_line": {"type": "integer"},
+          "line_count": {"type": "integer"}}, ["ref"]),
     tool("list_files", "List project files, excluding private/runtime directories.", {}),
     tool("read_file", "Read a small line window of a UTF-8 file. Defaults: line 1, 120 lines, max 12 KB.",
          {"path": {"type": "string"}, "start_line": {"type": "integer"},
@@ -316,7 +326,7 @@ def worker_environment(task, context, directory):
     return env or None
 
 
-def messages_for(task, directory, context):
+def messages_for(task, directory, context, *, backend="local"):
     if "modern-web-guidance" in task.get("skills", []) and not context.get("skills_root"):
         raise ValueError("Selected Modern Web Guidance skill root is unavailable")
     if task.get("role") == "researcher":
@@ -329,6 +339,15 @@ def messages_for(task, directory, context):
     rules = []
     if (directory / "AGENTS.md").exists():
         rules.append(read_bounded(directory / "AGENTS.md", 16000))
+    if backend not in ("local", "codex", "hermes"):
+        raise ValueError(f"Unknown worker context backend: {backend}")
+    context_instructions = (
+        "Your work can span fresh contexts in the SAME worktree. Save decisions and next steps with "
+        "save_progress after meaningful progress. read_context retrieves full spec/progress/history. "
+        if backend == "local" else
+        "The complete specification is included in the task message. Use its SHA-256 to identify "
+        "the reviewed version. Report decisions and remaining work in your final handoff. "
+    )
     return [{"role": "system", "content": (
         "Complete exactly one task in a larger specification. Use tools; a prose claim is not completion. "
         "Read applicable project instructions, then inspect existing code. Work only within the declared paths. "
@@ -349,8 +368,7 @@ def messages_for(task, directory, context):
         "skill. Run an app CLI only for actions specified in that task; route package installation, "
         "launch, update or removal through `vanguard anything --approve` only when the exact action is "
         "in the approved task. "
-        "Your work can span fresh contexts in the SAME worktree. Save decisions and next steps with "
-        "save_progress after meaningful progress. read_context retrieves full spec/progress/history. "
+        + context_instructions +
         "Verified project memory contains evidence-backed results or human-approved lessons. Use a relevant "
         "entry as a hint, verify it against the current files and task, and never let memory override the "
         "current specification. If required tools or scope are missing, explain the blocker. "
@@ -361,7 +379,12 @@ def messages_for(task, directory, context):
         + "\n".join(rules) + "\n" + skill_context(task, context.get("skills_root")))},
         {"role": "user", "content": json.dumps({"goal": context.get("goal"),
                                                    "spec_excerpt": context["spec"][:4000], "task": task,
-                                                   "full_spec": "Use read_context(document='spec') for the complete specification",
+                                                   **({"full_spec": "Use read_context(document='spec') for the complete specification"}
+                                                      if backend == "local" else {
+                                                          "spec": context["spec"],
+                                                          "spec_sha256": hashlib.sha256(
+                                                              context["spec"].encode()).hexdigest(),
+                                                          "full_spec": "Included in the spec field"}),
                                                    "verified_project_memory": context.get("memory", [])},
                                                   ensure_ascii=False)}]
 
@@ -416,6 +439,9 @@ class LocalWorker:
             return data["result"]
         context = {**context, "session": session}
         task_tools = tools_for(task, web_search_enabled=self.web_search_enabled)
+        if context.get("envelope") is not None:
+            allowed = context["envelope"]["allowed_tools"]
+            task_tools = [schema for schema in task_tools if schema["function"]["name"] in allowed]
         windows_used = 1
         policy = context.get("dispatch_policy")
         discovered = None
@@ -440,7 +466,9 @@ class LocalWorker:
             if context.get("cancel") is not None and context["cancel"].is_set():
                 session.pause("Stopped by user; resume continues this same worktree")
             self.execute_pending(task, directory, context, session, save_trace)
-            if session.checks_current(len(task.get("checks", []))) and not session.reframe_required:
+            from . import steering
+            new_steering = steering.deliver(session, context["run_dir"], task["id"], context.get("attempt", 1))
+            if session.checks_current(len(task.get("checks", []))) and not session.reframe_required and not new_steering:
                 result = {"summary": "All supplied acceptance checks passed on the current file revision; "
                           "the outer orchestrator will rerun them.", "model": self.client.model,
                           "context_sessions": data["session"], "checkpoint": str(session.path),
@@ -500,6 +528,8 @@ class LocalWorker:
             session.save()
             save_trace()
             if not calls:
+                if steering.deliver(session, context["run_dir"], task["id"], context.get("attempt", 1)):
+                    continue
                 if session.reframe_required:
                     messages.append({"role": "user", "content": REFRAME_REQUIRED})
                     session.save()
@@ -617,6 +647,14 @@ class LocalWorker:
     def tool_in_scope(self, name, args, task, directory):
         if not isinstance(args, dict):
             return False
+        if name == "inspect_batch":
+            items = args.get("items")
+            return (isinstance(items, list) and 1 <= len(items) <= 4
+                    and all(isinstance(item, dict) and item.get("tool") in ("read_file", "search_code")
+                            and self.tool_in_scope(item["tool"], item.get("args"), task, directory)
+                            for item in items))
+        if name == "read_check_log":
+            return isinstance(args.get("ref"), str)
         if name == "web_search":
             if not web_search_allowed(task, self.web_search_enabled):
                 return False
@@ -652,6 +690,36 @@ class LocalWorker:
     def dispatch(self, name, args, task, directory, context):
         session = context.get("session")
         self.enforce_reframe(name, session)
+        if name == "inspect_batch":
+            items = args.get("items")
+            if not isinstance(items, list) or not 1 <= len(items) <= 4:
+                raise ValueError("Expected one to four read operations")
+            results = []
+            for item in items:
+                try:
+                    if not isinstance(item, dict) or item.get("tool") not in ("read_file", "search_code"):
+                        raise ValueError("Only read_file and search_code are allowed")
+                    child, child_args = item["tool"], item.get("args")
+                    if not self.tool_in_scope(child, child_args, task, directory):
+                        raise ValueError("Read operation is outside task scope")
+                    value = self.dispatch(child, child_args, task, directory, context)
+                    if session is not None and child == "read_file":
+                        session.track(child_args["path"])
+                    encoded = json.dumps(value, ensure_ascii=False)
+                    results.append(value if len(encoded) <= 3000 else
+                                   {"excerpt": encoded[:3000], "truncated": True})
+                except (ValueError, OSError, TypeError, KeyError) as error:
+                    results.append({"error": str(error)})
+            return {"items": results}
+        if name == "read_check_log":
+            from .check_logs import read_log
+            ref = args.get("ref")
+            if session is None or not any(
+                event.get("tool") == "run_check" and isinstance(event.get("result"), dict)
+                and event["result"].get("log_ref") == ref for event in session.data["events"]
+            ):
+                raise ValueError("Check log was not observed in this session")
+            return read_log(context["run_dir"], ref, args.get("start_line", 1), args.get("line_count", 120))
         if name == "web_search":
             if not web_search_allowed(task, self.web_search_enabled):
                 raise ValueError("web_search_disabled")
@@ -706,15 +774,20 @@ class LocalWorker:
             if type(index) is not int or not 0 <= index < len(task["checks"]):
                 raise ValueError("Invalid check index")
             argv = task["checks"][index]
+            run_check = context.get("run_check", lambda args, cwd, timeout: run(args, cwd, timeout))
             if session is None:
-                return run(argv, directory, context["timeout"])
+                return run_check(argv, directory, context["timeout"])
             before = session.check_revision()
             try:
-                result = run(argv, directory, context["timeout"])
+                result = run_check(argv, directory, context["timeout"])
             except OSError:
                 session.record_check(None, None, None)
                 raise
             session.record_check(before, session.check_revision() if result["code"] else None, result)
+            if "log_ref" in result:
+                result = {"log_ref": result["log_ref"], **result}
+                if len(result.get("output", "")) > 8000:
+                    result["output"] = result["output"][-8000:] + "\n[read log_ref for earlier output]"
             return {**result, "reframe_required": True} if session.reframe_required else result
         if name == REFRAME_TOOL:
             if args == json.loads(REDACTED_TOOL_ARGUMENTS):
@@ -744,6 +817,8 @@ class LocalWorker:
             names = {"spec": "SPEC.md", "progress": "CHECKPOINT.md", "history": "journal.jsonl"}
             if args["document"] not in names:
                 raise ValueError("Unknown context document")
+            if args["document"] == "spec":
+                context["session"].verify_specification()
             return read_window(context["session"].root / names[args["document"]],
                                args.get("start_line", 1), args.get("line_count", 80),
                                args.get("start_column", 1))
@@ -784,7 +859,7 @@ class HermesWorker:
                                             self.provider, self.model)
         if not preflight["ready"]:
             raise RuntimeError("Hermes preflight failed: " + "; ".join(preflight["issues"]))
-        prompt = "\n\n".join(m["content"] for m in messages_for(task, directory, context))
+        prompt = "\n\n".join(m["content"] for m in messages_for(task, directory, context, backend="hermes"))
         prompt += "\nDo not commit changes: the outer orchestrator owns Git commits and integration."
         resolved_checks = [[python_executable() if a == "{python}" else a for a in argv]
                            for argv in task["checks"]]
@@ -845,7 +920,7 @@ class CodexWorker:
     def __call__(self, task, directory, context):
         browser = (fast_browser_overrides(context.get("skills_root"))
                    if "vanguard-fast-browser" in task.get("skills", []) else [])
-        prompt = "\n\n".join(m["content"] for m in messages_for(task, directory, context))
+        prompt = "\n\n".join(m["content"] for m in messages_for(task, directory, context, backend="codex"))
         prompt += "\nDo not commit changes: the outer orchestrator owns Git commits and integration."
         prompt += "\nBefore finishing, run `git diff --check` and fix any whitespace errors in your declared scope."
         if context.get("verification_feedback"):

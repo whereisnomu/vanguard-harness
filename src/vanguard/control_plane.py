@@ -587,7 +587,17 @@ class RunEnvelopes:
             saved_hash = digest(saved)
         except (OSError, ValueError) as error:
             raise ValueError("Invalid or missing control plane envelope") from error
-        if saved_hash != state["envelope_sha256"] or saved_hash != digest(self.build(state)):
+        expected = self.build(state)
+        # Older enabled runs keep their original tool permissions on resume.
+        # Only the two newly introduced read tools may be absent.
+        if isinstance(saved, dict) and isinstance(saved.get("tasks"), dict):
+            for tid, task in expected["tasks"].items():
+                previous = saved["tasks"].get(tid, {})
+                old_tools = previous.get("allowed_tools", []) if isinstance(previous, dict) else []
+                new_tools = {"inspect_batch", "read_check_log"}
+                if isinstance(old_tools, list) and not new_tools.intersection(old_tools):
+                    task["allowed_tools"] = [name for name in task["allowed_tools"] if name not in new_tools]
+        if saved_hash != state["envelope_sha256"] or saved_hash != digest(expected):
             raise ValueError("Control plane envelope does not match run identity, scope or metadata")
         if digest(self.routes) != state.get("envelope_routes_sha256"):
             raise ValueError("Control plane envelope requires the original worker routes")

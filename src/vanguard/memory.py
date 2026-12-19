@@ -1,6 +1,7 @@
 """Local verified-result memory; Honcho synchronization is an explicit operation."""
 
 import json
+import math
 import os
 import re
 import sqlite3
@@ -20,6 +21,18 @@ _PRIVATE_KEY = re.compile(r"-----BEGIN [^\r\n]*PRIVATE KEY-----.*?(?:-----END [^
 
 def _cue_tokens(value):
     return set(re.findall(r"[\w-]+", value.casefold(), flags=re.UNICODE))
+
+
+def _fuse_rankings(semantic, lexical, limit):
+    """Combine verified references using reciprocal rank fusion."""
+    scores = {}
+    rows = {}
+    for ranking, weight in ((semantic, 2), (lexical, 1)):
+        for rank, row in enumerate(ranking, 1):
+            key = row["id"]
+            rows[key] = row
+            scores[key] = scores.get(key, 0) + weight / (60 + rank)
+    return [rows[key] for key in sorted(scores, key=lambda key: -scores[key])[:limit]]
 
 
 class Memory:
@@ -84,27 +97,33 @@ class Memory:
         return self.recall(project, query, limit)["facts"]
 
     def _local_search(self, project, query="", limit=5):
-        # Keep exact substring retrieval, then allow order-independent contextual cues.
-        # Matching is deterministic and remains project-scoped; it is not semantic search.
+        # BM25 over this project's corpus keeps document frequencies project-local.
         with self.connect() as db:
             db.row_factory = sqlite3.Row
-            rows = db.execute("SELECT * FROM facts WHERE project=? ORDER BY created DESC", (project,))
-            query_folded = query.casefold()
-            query_tokens = _cue_tokens(query)
-            matches = []
-            for position, row in enumerate(rows):
-                content = row["content"]
-                if not query:
-                    score = 1
-                elif query_folded in content.casefold():
-                    score = 2
-                elif query_tokens and query_tokens.issubset(_cue_tokens(content)):
-                    score = 1
-                else:
-                    continue
-                matches.append((score, position, dict(row)))
-            matches.sort(key=lambda item: (-item[0], item[1]))
-            return [item[2] for item in matches[:limit]]
+            rows = [dict(row) for row in db.execute(
+                "SELECT * FROM facts WHERE project=? ORDER BY created DESC, id", (project,))]
+        if not query.strip():
+            return rows[:limit]
+        terms = _cue_tokens(query)
+        if not rows or not terms:
+            return []
+        from collections import Counter
+        documents = [Counter(re.findall(r"[\w-]+", row["content"].casefold())) for row in rows]
+        lengths = [sum(document.values()) for document in documents]
+        average = sum(lengths) / len(lengths) or 1
+        frequency = {term: sum(term in document for document in documents) for term in terms}
+        ranked = []
+        for position, (row, document, length) in enumerate(zip(rows, documents, lengths)):
+            score = 0.0
+            for term in sorted(terms):
+                count = document[term]
+                if count:
+                    inverse = math.log(1 + (len(rows) - frequency[term] + 0.5) / (frequency[term] + 0.5))
+                    score += inverse * count * 2.2 / (count + 1.2 * (0.25 + 0.75 * length / average))
+            if score:
+                ranked.append((score, position, row))
+        ranked.sort(key=lambda item: (-item[0], item[1]))
+        return [item[2] for item in ranked[:limit]]
 
     def export(self, project, path):
         rows = self._local_search(project, limit=100)
@@ -348,4 +367,6 @@ class Memory:
         if not ranked:
             ranked = self._local_search(project, query, limit)
             source = "sqlite"
+        else:
+            ranked = _fuse_rankings(ranked, self._local_search(project, query, remote_limit), limit)
         return {"status": status, "source": source, "facts": ranked[:limit]}

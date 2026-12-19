@@ -1,0 +1,180 @@
+"""Measure annotated lines and keep their original connected shapes."""
+import json
+import math
+from collections import defaultdict
+import statistics
+import tempfile
+import xml.etree.ElementTree as ET
+from functools import lru_cache
+from pathlib import Path
+
+from .glyphs import build_bank
+
+
+def extract(mapping, output):
+    from PIL import Image
+
+    mapping = Path(mapping).resolve()
+    if mapping.stat().st_size > 1024 * 1024:
+        raise ValueError("Style map exceeds 1 MiB")
+    data = json.loads(mapping.read_text("utf-8-sig"))
+    if not 1 <= sum(len(row["words"]) for row in data["lines"]) <= 500:
+        raise ValueError("Expected 1..500 labeled samples")
+    pairs = defaultdict(list)
+    entries, gaps, widths, slopes, breaks = [], [], [], [], []
+    with tempfile.TemporaryDirectory() as tmp:
+        folder = Path(tmp)
+        for row in data["lines"]:
+            path = (mapping.parent / row["image"]).resolve()
+            if not path.is_relative_to(mapping.parent):
+                raise ValueError("Keep scans beside the map")
+            unit = row["unit"]
+            if not 4 <= unit <= 500:
+                raise ValueError("Expected lowercase height in pixels")
+            centers = []
+            last = None
+            with Image.open(path) as source:
+                if source.width * source.height > 40000000:
+                    raise ValueError("Scan exceeds 40 megapixels")
+                image = source.convert("L")
+            for key, x, y, r, b, baseline in row["words"]:
+                if not (0 <= x < r <= image.width and 0 <= y < b <= image.height):
+                    raise ValueError(f"Bad crop for {key}")
+                crop = image.crop((x, y, r, b))
+                threshold = row.get("threshold", 160)
+                crop = crop.resize((crop.width*2, crop.height*2), Image.Resampling.BICUBIC)
+                crop = crop.point(lambda c: 0 if c < threshold else 255)
+                bounds = crop.point(lambda c: 255-c).getbbox()
+                if not bounds:
+                    raise ValueError(f"No ink for {key}")
+                left, top, right, bottom = bounds
+                if last is not None and x + left/2 > last:
+                    gaps.append((x + left/2 - last) / unit)
+                last = x + right/2
+                centers.append((x + (left+right)/4, baseline))
+                if len(key) >= 3:
+                    widths.append((right-left) / (2 * unit * len(key)))
+                    occupied = crop.point(lambda c: 255-c).getprojection()[0][left:right]
+                    # Approximate letter boundaries from the pitch of this particular word.
+                    pitch = len(occupied) / len(key)
+                    for i in range(1, len(key)):
+                        window = occupied[round((i-.38)*pitch):round((i+.38)*pitch)]
+                        pairs[key[i-1:i+1].lower()].append(bool(window) and all(window))
+                    breaks.append(min(1, sum(a and not b for a, b in zip(occupied, occupied[1:]))
+                                      / (len(key)-1)))
+                name = f"{len(entries)}.png"
+                crop.save(folder / name)
+                entries.append(dict(text=key, image=name,
+                                    height=min(70, max(10, 31*(bottom-top)/(2*unit))),
+                                    descent=min(23, max(0, 31*(bottom/2+y-baseline)/unit))))
+            if len(centers) >= 2:
+                distance = centers[-1][0] - centers[0][0]
+                if distance > 5 * unit:
+                    slopes.append((centers[-1][1]-centers[0][1])/distance)
+        if not widths or not gaps or not slopes:
+            raise ValueError("Mark at least one line with several spaced words")
+        manifest = folder / "manifest.json"
+        manifest.write_text(json.dumps({"glyphs": entries}), "utf-8")
+        svg = folder / "style.svg"
+        build_bank(manifest, svg)
+        stats = dict(width=statistics.median(widths), space=statistics.median(gaps),
+                     slopes=slopes, breaks=statistics.mean(breaks), samples=len(entries),
+                     pairs={key: round(statistics.mean(v), 3) for key, v in pairs.items()})
+        root = ET.parse(svg)
+        root.getroot().set("data-style", json.dumps(stats))
+        if svg.stat().st_size > 4_000_000:
+            raise ValueError("Split the style into smaller maps")
+        ET.register_namespace("", "http://www.w3.org/2000/svg")
+        with Path(output).open("xb") as stream:
+            root.write(stream, encoding="utf-8")
+    return {**stats, "pairs": len(pairs)}
+
+
+def read_style(path):
+    stats = json.loads(ET.parse(path).getroot().attrib["data-style"])
+    return dict(width=max(.6, min(1.35, stats["width"])), space=max(.5, min(1.8, stats["space"])),
+                slopes=[max(-.04, min(.04, s)) for s in stats["slopes"]] or [0],
+                breaks=max(.1, min(.65, stats["breaks"])), pairs=stats.get("pairs", {}))
+
+
+@lru_cache(maxsize=1024)
+def edges(path):
+    from fontTools.pens.recordingPen import RecordingPen
+    from fontTools.svgLib.path import parse_path
+
+    pen = RecordingPen()
+    parse_path(path, pen)
+    points = []
+    current = origin = None
+    for op, args in pen.value:
+        if op == "moveTo":
+            current = origin = args[0]
+            continue
+        if current is None:
+            continue
+        if op == "closePath":
+            controls = [current, origin]
+        elif op in ("lineTo", "qCurveTo", "curveTo"):
+            controls = [current, *args]
+        else:
+            continue
+        degree = len(controls) - 1
+        samples = 1 if degree == 1 else 4
+        for i in range(1, samples + 1):
+            t = i / samples
+            x, y = (sum(math.comb(degree, j) * (1-t)**(degree-j) * t**j * p[k]
+                        for j, p in enumerate(controls)) for k in (0, 1))
+            tx, ty = (degree * sum(math.comb(degree-1, j) * (1-t)**(degree-1-j) * t**j *
+                                   (controls[j+1][k]-controls[j][k])
+                                   for j in range(degree)) for k in (0, 1))
+            if 52 <= y <= 75 and abs(tx) > 1e-5:
+                points.append((x, y, tx, ty))
+        current = controls[-1]
+    if not points:
+        return None
+    contacts = []
+    for side in (-1, 1):
+        extreme = min(p[0] for p in points) if side == -1 else max(p[0] for p in points)
+        candidates = [p for p in points if abs(p[0]-extreme) <= 6]
+        contacts.append(min(candidates, key=lambda p: abs(p[0]-extreme) + 3*abs(p[3]/p[2])))
+    return tuple(contacts)
+
+
+def contact(path, matrix, side):
+    pair = edges(path)
+    if not pair:
+        return None
+    x, y, tx, ty = pair[side]
+    a, b, c, d, e, f = matrix
+    dx, dy = a*tx+c*ty, b*tx+d*ty
+    slope = max(-0.9, min(0.9, dy/dx)) if abs(dx) > 1e-6 else 0
+    return a*x+c*y+e, b*x+d*y+f, slope
+
+
+def stroke_contact(paths, matrix, side):
+    """Use the main writing stroke when a glyph also contains dots or separate marks."""
+    candidates = []
+    for path in paths:
+        pair = edges(path)
+        if pair:
+            span = pair[1][0] - pair[0][0]
+            candidates.append((span, path))
+    if not candidates:
+        return None
+    _, main = max(candidates, key=lambda item: item[0])
+    return contact(main, matrix, side)
+
+
+def join(start, end, size, rng):
+    if not start or not end:
+        return None
+    x, y, m1 = start
+    dx, dy = end[0]-x, end[1]-y
+    if not 0 < dx < size*.26 or abs(dy) > size*.20:
+        return None
+    t = size*rng.uniform(.018, .032)
+    a, b = dx*rng.uniform(.23,.36), dx*rng.uniform(.23,.36)
+    h, k = m1*a, dy-end[2]*b
+    return (f"M0 {-t*.6} C{a} {h-t*.4} {dx-b} {k-t*.45} {dx} {dy-t*.55} "
+            f"L{dx} {dy+t*.55} C{dx-b} {k+t*.65} {a} {h+t*.4} 0 {t*.6}Z",
+            (1, 0, 0, 1, x, y))

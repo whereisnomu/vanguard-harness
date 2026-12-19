@@ -9,6 +9,7 @@ from copy import deepcopy
 from datetime import datetime, timezone
 from pathlib import Path
 
+from .check_runtime import check_policy, run_container_check
 from .contracts import overlap, owns, validate
 from .coordination import CoordinationConflict, CoordinationError, FileLock, ProjectCoordinator
 from .control_plane import (ControlPlaneLog, POLICY_VERSION, RunEnvelopes, digest,
@@ -51,7 +52,10 @@ def failed_check_feedback(task, checks, limit=12000):
                          "code": check["code"], "timeout": bool(check.get("timeout"))})
         output = check.get("output") or ""
         if output and len(diagnostics) < 3:
-            diagnostics.append({"index": index, "output": str(output)[-1200:]})
+            diagnostic = {"index": index, "output": str(output)[-1200:]}
+            if check.get("log_ref"):
+                diagnostic["log_ref"] = check["log_ref"]
+            diagnostics.append(diagnostic)
     feedback = {"failed_check_count": len(failed_indexes), "failed_check_indexes": failed_indexes[:64],
                 "omitted_check_indexes": max(0, len(failed_indexes) - 64),
                 "failed_checks": failures, "diagnostics": diagnostics}
@@ -74,7 +78,8 @@ class Orchestrator:
                  resume=False, retry_failed=False, skills_root=None, runtime=None, on_event=None,
                  coordination_wait_seconds=0, coordination_poll_seconds=2,
                  coordination_lease_seconds=300, worker_routes=None, memory_settings=None, memory_path=None,
-                 web_search_enabled=False, checks_inherit_env=False, checks_redact_output=True):
+                 web_search_enabled=False, checks_inherit_env=False, checks_redact_output=True,
+                 check_settings=None):
         self.repo = Path(repo).resolve()
         self.plan = validate(plan)
         self.root = Path(run_dir).resolve()
@@ -83,6 +88,9 @@ class Orchestrator:
             raise ValueError("max_workers must be 1..8 (start at 1 for a local model)")
         self.max_workers, self.timeout = max_workers, timeout
         self.checks_inherit_env = bool(checks_inherit_env)
+        self.check_settings = dict(check_settings or {})
+        self.check_policy = check_policy(self.check_settings, self.checks_inherit_env)
+        self.check_backend = self.check_policy["backend"]
         self.redaction_secrets = secrets_from_environ() if checks_redact_output else ()
         self.resume, self.retry_failed = resume, retry_failed
         self.skills_root = skills_root
@@ -293,6 +301,9 @@ class Orchestrator:
             self.state = json.loads(state_file.read_text(encoding="utf-8"))
             if self.state["plan_hash"] != self.fingerprint or self.state["repo"] != str(self.repo):
                 raise ValueError("Resume requires the original repository and unchanged plan")
+            saved_policy = self.state.get("check_policy", {"backend": "native", "image": None, "inherit_env": False})
+            if saved_policy != self.check_policy:
+                raise ValueError("Resume requires the original check execution policy")
             self.envelopes.initialize(self.state, resume=True)
             integration = Path(self.state["integration_path"])
             if git(integration, "status", "--porcelain"):
@@ -339,7 +350,7 @@ class Orchestrator:
         self.state = {"run_id": run_id, "repo": str(self.repo), "base": base,
                       "plan_hash": self.fingerprint, "integration_branch": branch,
                       "integration_path": str(integration), "integration_head": base,
-                      "status": "running", "goal": goal,
+                      "status": "running", "goal": goal, "check_policy": self.check_policy,
                       "control_plane": {"version": 1, "envelope": "run-envelope.json",
                                         "log": "control-plane.jsonl"},
                       "tasks": {t["id"]: {"status": "pending", "attempt": 0}
@@ -400,9 +411,15 @@ class Orchestrator:
             lambda: assert_scope(directory, task["paths"], base), base=base, stable=True,
         )
 
+    def run_check_command(self, argv, directory, timeout):
+        logs = {"log_root": self.root, "log_secrets": secrets_from_environ()}
+        if self.check_backend == "container":
+            return run_container_check(argv, directory, timeout, self.check_settings, **logs)
+        return run(argv, directory, timeout, inherit_env=self.checks_inherit_env, **logs)
+
     def observe_check(self, key, phase, index, argv, directory, *, links=None, expected=None):
         def execute():
-            result = run(argv, directory, self.timeout, inherit_env=self.checks_inherit_env)
+            result = self.run_check_command(argv, directory, self.timeout)
             if self.redaction_secrets:
                 result["output"] = redact(result["output"], self.redaction_secrets)
             return result
@@ -446,7 +463,7 @@ class Orchestrator:
                    "cancel": self.cancel,
                    "report": lambda event, **fields: self.event(event, task=task["id"], **fields),
                    "skills_root": str(self.skills_root) if self.skills_root else None,
-                   "timeout": self.timeout,
+                   "timeout": self.timeout, "run_check": self.run_check_command,
                    "memory": recall["facts"]}
         if envelope is not None:
             context["envelope"] = deepcopy(envelope)

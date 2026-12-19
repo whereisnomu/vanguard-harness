@@ -80,12 +80,17 @@ def dry_run_plan(plan, repo, run_dir, cfg, *, resume=False):
         if "red" in task:
             entry["red"] = task["red"]
         tasks.append(entry)
-    inherit = bool(cfg.get("checks", {}).get("inherit_env", False))
+    from .check_runtime import validate_check_settings
+
+    check_settings = cfg.get("checks", {})
+    check_backend = validate_check_settings(check_settings)
+    inherit = bool(check_settings.get("inherit_env", False))
     return {"status": "dry-run", "resume": resume, "repo": str(Path(repo).resolve()),
             "run_dir": str(Path(run_dir).resolve()), "would_dispatch": False,
             "tasks": tasks, "integration_checks": resolved(plan.get("integration_checks", [])),
             "writable_paths": sorted(writable),
-            "environment": {"checks_inherit_env": inherit,
+            "environment": {"checks_backend": check_backend,
+                            "checks_inherit_env": inherit,
                             "allowlist": [] if inherit else sorted(CHECK_ENV_ALLOWLIST)},
             "approval": evaluate_gate(plan),
             "note": "Nothing was started; no worktree, run directory, worker or check was created."}
@@ -353,6 +358,41 @@ def parser():
     sub.add_parser("doctor", help="Inspect installed tools and the local API; no inference")
     sub.add_parser("models", help="List models exposed by the selected API")
     sub.add_parser("start", help="Open the interactive local-agent launcher")
+    document = sub.add_parser("document", help="Generate local documents with LaTeX mathematics")
+    document_sub = document.add_subparsers(dest="document_command", required=True)
+    render = document_sub.add_parser("render", help="Render structured JSON to new files")
+    render.add_argument("input", help="UTF-8 document JSON")
+    render.add_argument("--output", required=True, help="Output path without extension")
+    render.add_argument("--format", nargs="+", choices=("md", "tex", "pdf", "docx"),
+                        default=("tex", "pdf"), help="Formats to generate")
+    render.add_argument("--font", help="TrueType font for PDF body text, including a handwriting font")
+    render.add_argument("--fetch", action="store_true", help="Allow Tectonic to download missing packages")
+    handwriting = document_sub.add_parser("handwriting", help="Render digitized SVG handwriting")
+    handwriting.add_argument("input", help="UTF-8 document JSON")
+    handwriting.add_argument("--glyphs", required=True, help="SVG glyph bank")
+    handwriting.add_argument("--plot", nargs=4, type=float, metavar=("M1", "B1", "M2", "B2"),
+                             help="Append a graph for y=M1*x+B1 and y=M2*x+B2")
+    learn = document_sub.add_parser("ink-style", help="Extract connected writing from annotated lines")
+    learn.add_argument("mapping")
+    learn.add_argument("--output", required=True)
+    handwriting.add_argument("--fallback-font", help="Local font for missing text characters")
+    coverage_parser = document_sub.add_parser("coverage", help="List missing text and math samples")
+    coverage_parser.add_argument("input")
+    coverage_parser.add_argument("--glyphs", required=True)
+    for ink_command in (handwriting, coverage_parser):
+        ink_command.add_argument("--style", help="Personal SVG generated with ink-style")
+        ink_command.add_argument("--extra-glyphs", action="append", default=[], help="Additional SVG bank")
+    handwriting.add_argument("--output", required=True, help="Output path without extension")
+    handwriting.add_argument("--format", nargs="+", choices=("svg", "pdf"), default=("svg", "pdf"))
+    handwriting.add_argument("--seed", type=int, default=0, help="Repeatable variation seed")
+    handwriting.add_argument("--size", type=float, default=18, help="Text size in points")
+    glyphs = document_sub.add_parser("glyph-bank", help="Trace isolated glyph images into an SVG bank")
+    glyphs.add_argument("manifest", help="JSON mapping text to cropped glyph images")
+    glyphs.add_argument("--scan", help="PDF or image with labeled regions in the manifest")
+    sheet = document_sub.add_parser("worksheet", help="Create a handwriting PDF and crop manifest")
+    sheet.add_argument("--output", required=True, help="New path without extension")
+    glyphs.add_argument("--output", required=True, help="New SVG bank path")
+    glyphs.add_argument("--threshold", type=int, default=150, help="Dark stroke threshold from 1 to 254")
     init = sub.add_parser("init", help="Write a user-level harness.toml outside the installation")
     init.add_argument("--force", action="store_true", help="Overwrite an existing configuration file")
     paths_parser = sub.add_parser("paths", help="Print resolved config, state and asset paths")
@@ -452,6 +492,23 @@ def parser():
                        help="Print resolved checks, paths and environment without executing")
     s = sub.add_parser("status")
     s.add_argument("run_dir")
+    log = sub.add_parser("check-log", help="Read a bounded window of a saved check log")
+    log.add_argument("run_dir")
+    log.add_argument("ref")
+    log.add_argument("--start-line", type=int, default=1)
+    log.add_argument("--line-count", type=int, default=120)
+    steer = sub.add_parser("steer", help="Queue a clarification for a running built-in worker")
+    steer.add_argument("run_dir")
+    steer.add_argument("--task", required=True)
+    message = steer.add_mutually_exclusive_group(required=True)
+    message.add_argument("--message")
+    message.add_argument("--message-file", help="Read UTF-8 clarification from a file")
+    monitor = sub.add_parser("monitor", help="Emit project run heartbeats as JSON lines")
+    monitor.add_argument("--repo", required=True)
+    monitor.add_argument("--runs-root")
+    monitor.add_argument("--interval", type=int, default=10)
+    monitor.add_argument("--count", type=int, default=1, help="Number of heartbeats, 0 to watch continuously")
+    monitor.add_argument("--refresh-learning", action="store_true", help="Refresh review-only learning proposals")
     evidence = sub.add_parser("evidence", help="Show metadata-only evaluation evidence for a run")
     evidence.add_argument("run_dir")
     evidence.add_argument("--task")
@@ -461,6 +518,8 @@ def parser():
     replay.add_argument("check", choices=SAFE_CHECKS)
     u = sub.add_parser("usage", help="Summarize observed worker calls and API usage; no model call")
     u.add_argument("run_dir")
+    comparison = sub.add_parser("compare-runs", help="Compare saved run outcomes without invoking models")
+    comparison.add_argument("run_dirs", nargs="+")
     reconcile_parser = sub.add_parser("reconcile", help="Inspect saved run evidence without resuming")
     reconcile_parser.add_argument("run_dir")
     m = sub.add_parser("memory")
@@ -601,6 +660,39 @@ def main(argv=None):
                 return int(result["status"] == "unknown")
             if args.repo is not None or args.auto_context_operation:
                 raise ValueError("--repo and adapter operations require --auto-context")
+        if command == "document":
+            if args.document_command == "ink-style":
+                from .ink_style import extract
+
+                result = extract(args.mapping, args.output)
+            elif args.document_command == "coverage":
+                from .documents import parse_document
+                from .handwriting import coverage, load_glyphs
+
+                bank = load_glyphs(args.glyphs, args.extra_glyphs)
+                if args.style:
+                    bank.update(load_glyphs(args.style))
+                result = coverage(parse_document(args.input), bank)
+            elif args.document_command == "worksheet":
+                from .ink_sheet import worksheet
+
+                result = worksheet(args.output)
+            elif args.document_command == "glyph-bank":
+                from .glyphs import build_bank
+
+                result = {"glyphs": build_bank(args.manifest, args.output, args.threshold, args.scan)}
+            elif args.document_command == "handwriting":
+                from .handwriting import generate_handwriting
+
+                result = generate_handwriting(args.input, args.glyphs, args.output, args.format,
+                                              args.seed, args.size, args.fallback_font, args.extra_glyphs,
+                                              args.style, args.plot)
+            else:
+                from .documents import generate_document
+
+                result = generate_document(args.input, args.output, args.format, args.font, args.fetch)
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+            return 0
         if command == "reconcile":
             from .reconciliation import reconcile
 
@@ -751,6 +843,7 @@ def main(argv=None):
                 for role, route in routes.items():
                     route = selected if override_route else route
                     effective_routes[role] = {**route, "api_timeout": cfg.get("api_timeout", 120)}
+            runtime["worker_backends"] = {role: route["backend"] for role, route in effective_routes.items()}
             for role in {task.get("role", "implementer") for task in plan["tasks"]}:
                 authorize_codex(effective_routes[role], root, codex_account_status)
 
@@ -787,6 +880,7 @@ def main(argv=None):
                                   web_search_enabled=web_search_settings(cfg).get("enabled", False),
                                   checks_inherit_env=cfg.get("checks", {}).get("inherit_env", False),
                                   checks_redact_output=cfg.get("checks", {}).get("redact_output", True),
+                                  check_settings=cfg.get("checks", {}),
                                   memory_path=(root / ".vanguard/memory.sqlite3"
                                                if cfg.get("memory", {}).get("backend") == "honcho" else None))
             result = runner.execute()
@@ -814,6 +908,10 @@ def main(argv=None):
             result = replay_evidence(args.run_dir, args.check)
         elif command == "usage":
             result = usage_report(args.run_dir)
+        elif command == "compare-runs":
+            from .run_comparison import compare_runs
+
+            result = compare_runs(args.run_dirs, usage_reader=usage_report)
         elif command == "memory":
             if not args.repo:
                 raise ValueError("memory requires --repo")
@@ -839,6 +937,23 @@ def main(argv=None):
             else:
                 recall = memory.recall(project, args.query)
                 result = recall if memory.backend == "honcho" else recall["facts"]
+        elif command == "check-log":
+            from .check_logs import read_log
+
+            result = read_log(args.run_dir, args.ref, args.start_line, args.line_count)
+        elif command == "steer":
+            from .steering import enqueue
+
+            message = Path(args.message_file).read_text(encoding="utf-8") if args.message_file else args.message
+            result = enqueue(args.run_dir, args.task, message)
+            result = {"id": result["id"], "at": result["at"], "status": "queued"}
+        elif command == "monitor":
+            from .monitor import watch
+
+            watch(args.runs_root or root / ".vanguard/runs", args.repo, root / ".vanguard/learning",
+                  interval=args.interval, count=args.count, refresh_learning=args.refresh_learning,
+                  emit=lambda line: print(line, flush=True))
+            return 0
         elif command == "learn":
             learning_root = root / ".vanguard/learning"
             if args.learn_command == "status":

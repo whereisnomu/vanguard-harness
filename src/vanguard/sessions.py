@@ -54,12 +54,14 @@ class Session:
         self.directory = Path(directory).resolve()
         self.path = checkpoint_path(context["run_dir"], task["id"], context.get("attempt", 1))
         self.root = self.path.parent
+        self.spec_sha256 = hashlib.sha256(context["spec"].encode()).hexdigest()
         signature = hashlib.sha256(json.dumps({"task": task, "spec": context["spec"]},
                                               sort_keys=True, ensure_ascii=False).encode()).hexdigest()
         if self.path.exists():
             self.data = json.loads(self.path.read_text(encoding="utf-8"))
             if self.data["fingerprint"] != signature or self.data["directory"] != str(self.directory):
                 raise ValueError("Checkpoint does not belong to this task/worktree")
+            self.verify_specification()
         else:
             self.data = {"version": 1, "fingerprint": signature, "directory": str(self.directory),
                          "task_id": task["id"], "phase": "active", "session": 1, "window_turns": 0,
@@ -68,6 +70,11 @@ class Session:
                          "generation": 0, "tool_failures": 0, "preflight_failures": 0, "result": None}
             write_bytes(self.root / "SPEC.md", context["spec"].encode())
             self.save()
+
+    def verify_specification(self):
+        path = self.root / "SPEC.md"
+        if not path.is_file() or digest(path) != self.spec_sha256:
+            raise ValueError("Checkpoint specification is missing or changed")
 
     def save(self):
         self.save_state(self.data)
@@ -218,6 +225,15 @@ class Session:
                 failures.append({"tool": e["tool"], "args": args,
                                  "error": str(e["result"])[:500]})
         return {"context_session": self.data["session"], "notes": self.data["notes"],
+                "immutable_facts": {
+                    "spec_sha256": self.spec_sha256,
+                    "spec_ref": "read_context(document='spec')",
+                    "observed_files": [
+                        {"path": path, "observation_sha256": fingerprint(observed)}
+                        for path, observed in list(self.data["files"].items())[-24:]
+                    ],
+                    "evidence_ref": "journal.jsonl",
+                },
                 **({"reframe_required": True} if self.reframe_required else {}),
                 "assigned_task": {"id": self.task["id"], "title": self.task["title"],
                                   "writable_paths": self.task["paths"]},
@@ -251,6 +267,8 @@ class Session:
         self.data["messages"] = seed + [{"role": "user", "content":
             "Durable handoff (observations; original task remains authoritative):\n"
             + json.dumps(self.handoff(), ensure_ascii=False)}]
+        from .steering import restore
+        restore(self)
         self.data["last_rollover_reason"] = reason
         self.save()
         self.journal({"phase": "context_rollover", "session": self.data["session"], "reason": reason})

@@ -161,7 +161,7 @@ def process_alive(pid, creation_time=None):
         kernel32.CloseHandle(handle)
 
 
-def run(argv, cwd, timeout=120, env=None, input_text=None, inherit_env=True):
+def run(argv, cwd, timeout=120, env=None, input_text=None, inherit_env=True, log_root=None, log_secrets=()):
     argv = [python_executable() if a == "{python}" else a for a in argv]
     if inherit_env:
         variables = dict(os.environ)
@@ -209,10 +209,20 @@ def run(argv, cwd, timeout=120, env=None, input_text=None, inherit_env=True):
                     pass
         log.seek(0, 2)
         length = log.tell()
-        log.seek(max(0, length - 32000))
+        padding = max((len(secret.encode("utf-8")) for secret in log_secrets), default=0) + 512 if log_root else 0
+        log.seek(max(0, length - 32000 - padding))
         output = log.read().decode("utf-8", errors="replace")
-    return {"argv": argv, "code": 124 if timed_out else p.returncode, "output": output,
-            "timeout": timed_out, "seconds": round(time.monotonic() - started, 3)}
+        ref = None
+        if log_root is not None:
+            from .check_logs import store_log
+            from .redact import redact
+            output = redact(output, log_secrets)[-32000:]
+            ref = store_log(log_root, log, log_secrets)
+    result = {"argv": argv, "code": 124 if timed_out else p.returncode, "output": output,
+              "timeout": timed_out, "seconds": round(time.monotonic() - started, 3)}
+    if ref:
+        result["log_ref"] = ref
+    return result
 
 
 def git(repo, *args):

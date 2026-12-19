@@ -80,6 +80,21 @@ another orchestrator inside a Hermes task.
    Keep full sources and evidence in the project Git repository; the chat carries a short progress
    summary only. Move findings into a shared knowledge base only as a separate human-reviewed step.
 
+## Local document generation
+
+- For requested document files, prepare a UTF-8 JSON document with text, headings and LaTeX
+  formulas. Use `vanguard document render` and consult `docs/DOCUMENT-GENERATION.md` in the
+  harness checkout for the format and dependencies.
+- Choose Markdown or TeX for editable source, PDF with Tectonic, and Word with Pandoc.
+  Supply a user owned TrueType font with `--font` when a handwritten appearance is requested.
+  Scans alone do not provide a complete font. Review the rendered pages and the solution.
+- For SVG handwriting, trace cropped letters and connected groups with
+  `vanguard document glyph-bank`, then use `vanguard document handwriting`. Supply a private
+  glyph bank and retain the JSON source. Use worksheet for new samples and glyph-bank --scan
+  for labeled page regions. Run document coverage before rendering. Report missing characters
+  and typeset formulas. Combine banks with --extra-glyphs. Inspect the final page images.
+- Keep personal samples outside the repository. Package downloads require `--fetch`.
+
 ## Client and context rules
 
 - Use the client-native chat, voice input, file picker, and approvals. Vanguard consumes the text

@@ -96,6 +96,12 @@ checkpoint для следующего этапа. Один исполнител
 CLI-Hub и выбранные инструменты хранятся в отдельном окружении текущего Git-проекта; доступен также
 upstream skill для создания новых CLI harness. Подробно: [CLI-Anything integration](docs/CLI-ANYTHING.md).
 
+## Генерация документов
+
+Команда `vanguard document` создаёт Markdown, LaTeX, PDF и DOCX. Для рукописного оформления
+можно оцифровать буквы и сочетания в SVG и собрать страницы с вариациями.
+Формат входных данных и команды описаны в [инструкции](docs/DOCUMENT-GENERATION.md).
+
 ## Профили моделей
 
 Новые задачи по умолчанию выполняет Codex CLI через профиль `codex_luna_max`: GPT-6 Luna с
@@ -146,6 +152,7 @@ vanguard connect opencode
 - `vanguard reconcile <run-dir>` — сверка локальных артефактов и integration HEAD перед
   восстановлением остановленного запуска. [Интерпретация отчёта и restore drill](docs/CONTROL-PLANE.md#reconcile-before-recovery).
 - [System Design](docs/ARCHITECTURE.md) — модули, хранение и восстановление.
+- [Возможности harness](docs/HARNESS-CAPABILITIES.md) — журналы, уточнения, память и мониторинг.
 - [Software lifecycle](docs/SOFTWARE-LIFECYCLE.md) — от discovery до поддержки.
 - [Workflow](docs/WORKFLOW.md) — SDD, TDD, декомпозиция и приёмка.
 - [Git for agents](docs/GIT-FOR-AGENTS.md) — worktree, ownership, evidence, recovery и remote gates.

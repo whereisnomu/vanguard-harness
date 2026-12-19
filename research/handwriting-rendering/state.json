@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "id": "handwriting-rendering",
+  "repo": "C:\\Users\\admin\\Desktop\\projects\\vanguard-harness",
+  "question": "How can connected handwriting rendering improve legibility and natural variation?",
+  "phase": "review",
+  "created_at": "2026-12-19T00:13:33.599544+00:00",
+  "updated_at": "2026-12-19T00:30:00+00:00",
+  "next_action": "Review visual comparison and collect feedback on legibility.",
+  "done": [
+    "Reviewed four sources",
+    "Updated local stroke joins",
+    "Rendered two private examples"
+  ],
+  "open_questions": [
+    "How do readers rate legibility on unseen Cyrillic text?"
+  ],
+  "budget": {
+    "max_sessions": null,
+    "max_minutes": null,
+    "max_model_calls": null
+  }
+}
