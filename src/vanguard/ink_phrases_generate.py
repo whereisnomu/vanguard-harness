@@ -58,7 +58,7 @@ def generate_phrases(source, document, output, variants=1, seed=0, extra=(), pai
     bank = load_ink_bank(source, None, extra)
     added = add_pairs(bank, pairs)
     style = read_style(source)
-    style["fragment_keys"].update(added)
+    style["synthetic_pairs"] = added
     doc = parse_document(document)
     candidates = _phrases(doc)
     rng = random.Random(seed)

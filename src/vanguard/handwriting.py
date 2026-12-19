@@ -231,14 +231,14 @@ def _ink_math(value, size, bank, rng, pick=None):
     return paths, shape.width, shape.height - shape.depth, shape.depth
 
 
-def _segments(word, keys, fragments=()):
+def _segments(word, keys, fragments=(), synthetic=()):
     # Prefer observed forms. Derived groups carry a small uncertainty penalty.
     cost = [0] * (len(word) + 1)
     chosen = [None] * len(word)
     for i in reversed(range(len(word))):
         cost[i] = 1 + cost[i+1]
         for key in keys:
-            penalty = .6 if key in fragments else 0
+            penalty = .9 if key in synthetic else .6 if key in fragments else 0
             if word.startswith(key, i) and cost[i+len(key)] + penalty < cost[i]:
                 chosen[i] = key
                 cost[i] = cost[i+len(key)] + penalty
@@ -309,7 +309,9 @@ def layout(doc, bank, seed=0, size=18, text_bank=None, style=None):
         return options[index]
     slope = phase = 0
     if style:
+        from .ink_connections import ConnectionModel
         from .ink_style import join, stroke_contact
+        style = {**style, "connection_model": ConnectionModel(style)}
         x, y = 31, 44
         right, bottom = PAGE_W - 32, PAGE_H - 45
         line_height = size * 1.19
@@ -346,7 +348,8 @@ def layout(doc, bank, seed=0, size=18, text_bank=None, style=None):
             scale *= rng.uniform(.94, 1.07)
             lean = rng.uniform(-.095, .03)
             offset = 0
-        segments = list(_segments(word, keys, style.get("fragment_keys", ()) if style else ()))
+        segments = list(_segments(word, keys, style.get("fragment_keys", ()) if style else (),
+                                  style.get("synthetic_pairs", ()) if style else ()))
         if any(key not in text_bank for key in segments):
             missing = next(key for key in segments if key not in text_bank)
             raise ValueError(f"glyph bank has no entry for {missing!r} in {word!r}")
@@ -406,8 +409,8 @@ def layout(doc, bank, seed=0, size=18, text_bank=None, style=None):
                 previous_key, key = items[i][4], items[i+1][4]
                 if previous_key.isalpha() and not previous_key.isascii() and key.islower() and not key.isascii():
                     pair = (previous_key[-1] + key[0]).lower()
-                    probability = .35*(1-style["breaks"]) + .65*style["pairs"].get(pair, 1-style["breaks"])
-                    connections[i] = rng.random() < min(.97, .58+.40*probability)
+                    probability = style["connection_model"].probability(pair)
+                    connections[i] = rng.random() < probability
             offsets = position_offsets(contacts, connections, scale)
         previous = None
         for i, (paths, transform, advance, jitter, key) in enumerate(items):
@@ -595,17 +598,25 @@ def _pdf(pages):
 
 
 def generate_handwriting(input_path, glyph_path, output_stem, formats, seed=0, size=18, fallback=None,
-                         extra=(), style=None, plot=None, dpi=144, pair_banks=()):
+                         extra=(), style=None, plot=None, dpi=144, pair_banks=(), reference_banks=()):
     if not formats or set(formats) - {"svg", "pdf", "png"}:
         raise ValueError("formats must be svg, pdf or png")
     doc, bank = parse_document(input_path), load_ink_bank(glyph_path, style, extra)
     from .ink_pairs import add_pairs
 
     synthetic_pairs = add_pairs(bank, pair_banks)
+    if reference_banks and not style:
+        raise ValueError("reference letters require a personal style")
+    reference_starts = {}
+    if reference_banks:
+        from .ink_reference import add_references
+
+        reference_starts = add_references(bank, reference_banks)
     if style:
         from .ink_style import read_style
         style = read_style(style)
-        style["fragment_keys"].update(synthetic_pairs)
+        style["synthetic_pairs"] = synthetic_pairs
+        style["reference_starts"] = reference_starts
     report = coverage(doc, bank)
     text_bank = bank.copy()
     if report["missing_text"]:

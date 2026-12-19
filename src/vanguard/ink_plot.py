@@ -116,8 +116,8 @@ def graph(m, b, n, c, *, bank=None, style=None, seed=0):
 
     ox, oy = xy(0, 0)
     cx, cy = xy(x, y)
-    horizontal = line((49, oy), (550, oy), 1.45, anchors=[(ox, oy)], roughness=5.2)
-    vertical = line((ox, 663), (ox, 161), 1.45, anchors=[(ox, oy)], roughness=5.2)
+    horizontal = line((49, oy), (550, oy), 1.45, anchors=[(ox, oy)], roughness=2.1)
+    vertical = line((ox, 663), (ox, 161), 1.45, anchors=[(ox, oy)], roughness=2.1)
     # Open, separately drawn arrowheads leave natural pen lifts.
     stroke([(541, oy-4.8), (546, oy-2.5), (551, oy)], 1.35)
     stroke([(551, oy), (546.5, oy+2), (542, oy+5.2)], 1.35)
@@ -164,7 +164,7 @@ def graph(m, b, n, c, *, bank=None, style=None, seed=0):
             start, end = max(start, limits[0]), min(end, limits[1])
         if start <= end:
             line(xy(start, slope*start+intercept), xy(end, slope*end+intercept),
-                 1.8, anchors=[(cx, cy)] if start < x < end else [], roughness=4.2)
+                 1.8, anchors=[(cx, cy)] if start < x < end else [], roughness=2.2)
     phase = rng.uniform(-.6, .6)
     ring = []
     for i in range(15):

@@ -86,3 +86,20 @@ page pixels. A solution and its coordinate graph were inspected at page size. So
 remain uneven in weight, and the graph has no comparable writer-specific reference.
 These checks establish reproducibility and rendering behavior. They do not measure
 human recognition of the writer or prove legibility.
+
+## Open references and connection review
+
+Three OFL fonts were compared with local Cyrillic samples using normalized boundary
+distance. Marck Script, Bad Script and Caveat each differ visibly from the writer.
+The best per-letter distances at a 3.5-pixel threshold selected 28 of 66 cases.
+The supplemental bank retains licenses and source hashes. The comparison uses the same
+samples for selection and scoring. It provides no independent evidence of writer likeness.
+
+An approximate ink-projection test used 705 boundary windows from 11 images in three
+filename groups. Leave-image-out Brier scores were 0.17060 for the global rate and
+0.16522 for a hierarchical estimate with strength 20. Leave-group-out scores were
+0.25459 and 0.25323 respectively. Filename groups do not identify writers.
+The proxy cannot distinguish pen lifts from segmentation errors. The new renderer
+uses conservative geometry and allows separate letters. A full two-page example was
+inspected at page size. Some forms remain uneven and the graph is unverified against
+a comparable personal graph. Private examples and banks remain outside Git.

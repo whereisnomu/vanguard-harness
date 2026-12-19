@@ -85,3 +85,15 @@ online Chinese handwriting [C-016]. Neither study validates our Cyrillic results
 The local implementation uses bounded outline deformation and geometric joins.
 It stores generated variants separately, prioritizes observed pairs, and creates phrases
 from the document. These choices preserve labels and allow repeatable rendering.
+
+## Licensed reference supplements
+
+Marck Script, Bad Script and Caveat provide varied Cyrillic forms under the SIL OFL.
+A local contour comparison selects close forms as low-priority alternatives. They remain
+separate from observed forms and carry provenance and license text. The comparison
+is in-sample and cannot establish writer identity. Boundary observations now inform
+whether to attempt a join, and geometry can reject it. See `notes/local-evaluation.md`.
+
+Izvod describes context buckets with broader fallback and entry/exit classes [C-017].
+Its compiled font was not available in the repository tree inspected, so no shapes from
+it were added. The project warns against publishing identifiable schoolwork samples.

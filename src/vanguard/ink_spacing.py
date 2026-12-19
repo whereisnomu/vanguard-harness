@@ -34,4 +34,4 @@ def position_offsets(contacts, connections, size):
                     shifts[i] = max(-limit, min(limit, sum(wanted)/(len(wanted)+.7)))
         return shifts
 
-    return list(zip(solve(0, size*.09), solve(1, size*.05), strict=True))
+    return list(zip(solve(0, size*.06), solve(1, size*.035), strict=True))

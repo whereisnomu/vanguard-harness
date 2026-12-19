@@ -385,7 +385,13 @@ def parser():
     augment.add_argument("--output", required=True, help="New compressed .svgz bank")
     augment.add_argument("--variants", type=int, choices=range(1, 5), default=2)
     augment.add_argument("--seed", type=int, default=0)
-    pairs = document_sub.add_parser("ink-pairs", help="Generate connected Cyrillic letter pairs")
+    reference = document_sub.add_parser("ink-reference", help="Fit licensed reference letters to observed forms")
+    reference.add_argument("bank", help="Observed SVG handwriting bank")
+    reference.add_argument("manifest", help="JSON manifest of licensed fonts and their licenses")
+    reference.add_argument("--extra-bank", action="append", default=[], help="Additional observed bank")
+    reference.add_argument("--output", required=True, help="New compressed .svgz bank")
+    reference.add_argument("--max-distance", type=float, default=3.5)
+    pairs = document_sub.add_parser("ink-pairs", help="Generate Cyrillic letter pairs with optional joins")
     pairs.add_argument("bank", help="Observed SVG handwriting bank")
     pairs.add_argument("--extra-bank", action="append", default=[], help="Additional observed bank")
     pairs.add_argument("--output", required=True, help="New compressed .svgz bank")
@@ -407,6 +413,7 @@ def parser():
     for ink_command in (handwriting, coverage_parser):
         ink_command.add_argument("--style", help="Personal SVG generated with ink-style")
         ink_command.add_argument("--extra-glyphs", action="append", default=[], help="Additional SVG bank")
+        ink_command.add_argument("--reference-glyphs", action="append", default=[], help="Low-priority licensed letters")
         ink_command.add_argument("--pair-bank", action="append", default=[], help="Generated letter pairs")
     handwriting.add_argument("--output", required=True, help="Output path without extension")
     handwriting.add_argument("--format", nargs="+", choices=("svg", "pdf", "png"), default=("svg", "pdf"))
@@ -692,6 +699,10 @@ def main(argv=None):
                 from .ink_style import extract
 
                 result = extract(args.mapping, args.output, args.fragments, args.thin, args.phrases)
+            elif args.document_command == "ink-reference":
+                from .ink_reference import build_reference
+
+                result = build_reference(args.bank, args.manifest, args.output, args.extra_bank, args.max_distance)
             elif args.document_command == "ink-augment":
                 from .ink_augment import augment
 
@@ -712,6 +723,12 @@ def main(argv=None):
 
                 bank = load_ink_bank(args.glyphs, args.style, args.extra_glyphs)
                 add_pairs(bank, args.pair_bank)
+                if args.reference_glyphs:
+                    from .ink_reference import add_references
+
+                    if not args.style:
+                        raise ValueError("--reference-glyphs requires --style")
+                    add_references(bank, args.reference_glyphs)
                 result = coverage(parse_document(args.input), bank)
             elif args.document_command == "worksheet":
                 from .ink_sheet import worksheet
@@ -726,7 +743,7 @@ def main(argv=None):
 
                 result = generate_handwriting(args.input, args.glyphs, args.output, args.format,
                                               args.seed, args.size, args.fallback_font, args.extra_glyphs,
-                                              args.style, args.plot, args.dpi, args.pair_bank)
+                                              args.style, args.plot, args.dpi, args.pair_bank, args.reference_glyphs)
             else:
                 from .documents import generate_document
 

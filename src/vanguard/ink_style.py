@@ -61,11 +61,9 @@ def extract(mapping, output, include_fragments=False, thin=0, include_phrases=Fa
                 if len(key) >= 3:
                     widths.append((right-left) / (2 * unit * len(key)))
                     occupied = crop.point(lambda c: 255-c).getprojection()[0][left:right]
-                    # Approximate letter boundaries from the pitch of this particular word.
-                    pitch = len(occupied) / len(key)
-                    for i in range(1, len(key)):
-                        window = occupied[round((i-.38)*pitch):round((i+.38)*pitch)]
-                        pairs[key[i-1:i+1].lower()].append(bool(window) and all(window))
+                    from .ink_connections import boundary_observations
+                    for pair, joined in boundary_observations(key, occupied):
+                        pairs[pair].append(joined)
                     breaks.append(min(1, sum(a and not b for a, b in zip(occupied, occupied[1:]))
                                       / (len(key)-1)))
                 name = f"{len(entries)}.png"
@@ -108,7 +106,8 @@ def extract(mapping, output, include_fragments=False, thin=0, include_phrases=Fa
         stats = dict(width=statistics.median(widths), space=statistics.median(gaps),
                      slopes=slopes, breaks=statistics.mean(breaks), samples=len(entries),
                      fragments=fragment_count, phrases=phrase_count, fragment_keys=fragment_keys, pen_lines=pen_lines,
-                     pairs={key: round(statistics.mean(v), 3) for key, v in pairs.items()})
+                     pairs={key: round(statistics.mean(v), 3) for key, v in pairs.items()},
+                     pair_counts={key: [sum(v), len(v)] for key, v in pairs.items()})
         root = ET.parse(svg)
         root.getroot().set("data-style", json.dumps(stats))
         from .handwriting import MAX_BANK_BYTES
@@ -127,7 +126,8 @@ def read_style(path):
     return dict(width=max(.6, min(1.35, stats["width"])), space=max(.5, min(1.8, stats["space"])),
                 slopes=[max(-.04, min(.04, s)) for s in stats["slopes"]] or [0],
                 breaks=max(.1, min(.65, stats["breaks"])), pairs=stats.get("pairs", {}),
-                fragment_keys=set(stats.get("fragment_keys", [])), pen_lines=stats.get("pen_lines", []))
+                pair_counts=stats.get("pair_counts"), fragment_keys=set(stats.get("fragment_keys", [])),
+                pen_lines=stats.get("pen_lines", []))
 
 
 @lru_cache(maxsize=1024)
@@ -208,9 +208,15 @@ def join(start, end, size, rng):
         return None
     x, y, m1 = start
     dx, dy = end[0]-x, end[1]-y
-    if not 0 < dx < size*.36 or abs(dy) > size*.24:
+    if (not 0 < dx < size*.25 or abs(dy) > min(size*.13, max(size*.06, dx*.75))
+            or abs(m1-end[2]) > 1.2):
         return None
-    t = size*rng.uniform(.043, .062)
+    overlap = min(size*.012, dx*.22)
+    x -= overlap
+    y -= m1*overlap
+    dx += 2*overlap
+    dy += (m1+end[2])*overlap
+    t = size*rng.uniform(.035, .049)
     a, b = dx*rng.uniform(.23,.36), dx*rng.uniform(.23,.36)
     h, k = m1*a, dy-end[2]*b
     return (f"M0 {-t*.6} C{a} {h-t*.4} {dx-b} {k-t*.45} {dx} {dy-t*.55} "

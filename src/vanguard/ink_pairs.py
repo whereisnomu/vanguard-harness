@@ -1,4 +1,4 @@
-"""Build connected letter pairs from local handwriting outlines."""
+"""Build joined and separate letter pairs from local handwriting outlines."""
 
 import gzip
 import hashlib
@@ -21,8 +21,15 @@ def _translated(path, x, y):
 
 
 def make_pairs(source, output, variants=1, seed=0, extra=()):
-    from .ink_style import join, stroke_contact
+    import xml.etree.ElementTree as ET
 
+    from .ink_connections import ConnectionModel
+    from .ink_style import join, read_style, stroke_contact
+
+    style = None
+    if Path(source).suffix.lower() == ".svg" and ET.parse(source).getroot().get("data-style"):
+        style = read_style(source)
+    model = ConnectionModel(style)
     if not 1 <= variants <= 3:
         raise ValueError("pair variants must be between 1 and 3")
     destination = Path(output)
@@ -39,7 +46,7 @@ def make_pairs(source, output, variants=1, seed=0, extra=()):
     for path in (source, *extra):
         digest.update(hashlib.sha256(Path(path).read_bytes()).digest())
     data = io.BytesIO()
-    size = count = skipped = 0
+    size = count = skipped = connected = 0
     with gzip.GzipFile(filename="", fileobj=data, mode="wb", mtime=0) as stream:
         def write(value):
             nonlocal size
@@ -62,36 +69,44 @@ def make_pairs(source, output, variants=1, seed=0, extra=()):
                     if not tail or not head:
                         skipped += 1
                         continue
-                    shift_x = tail[0]+rng.uniform(3.2, 6.0)-head[0]
-                    shift_y = max(-4, min(4, tail[1]-head[1]+rng.uniform(-1.1, 1.1)))
-                    end = (head[0]+shift_x, head[1]+shift_y, head[2])
-                    bridge = join(tail, end, 100, rng)
+                    bridge = None
+                    if rng.random() < model.probability(first+second):
+                        shift_x = tail[0]+rng.uniform(3.2, 6.0)-head[0]
+                        shift_y = max(-4, min(4, tail[1]-head[1]+rng.uniform(-1.1, 1.1)))
+                        end = (head[0]+shift_x, head[1]+shift_y, head[2])
+                        bridge = join(tail, end, 100, rng)
+                    if not bridge:
+                        shift_x, shift_y = a1+rng.uniform(-.6, 2), rng.uniform(-1, 1)
                     advance = max(a1, shift_x+a2)
-                    if not bridge or not 1 <= advance <= 400:
+                    if not 1 <= advance <= 400:
                         skipped += 1
                         continue
-                    bridge_path, transform = bridge
                     paths = [_translated(p, 0, y1) for p in p1]
                     paths += [_translated(p, shift_x, y2+shift_y) for p in p2]
-                    paths.append(_translated(bridge_path, transform[4], transform[5]))
+                    if bridge:
+                        bridge_path, transform = bridge
+                        paths.append(_translated(bridge_path, transform[4], transform[5]))
                     if any(len(p) > 100_000 for p in paths):
                         skipped += 1
                         continue
                     write(f'<symbol data-text="{html.escape(first+second, quote=True)}" '
-                          f'data-origin="synthetic-pair" data-advance="{advance:.2f}" data-baseline="75">')
+                          f'data-origin="synthetic-pair" data-connection="{"joined" if bridge else "separate"}" '
+                          f'data-advance="{advance:.2f}" data-baseline="75">')
                     for path in paths:
                         write(f'<path d="{path}"/>')
                     write("</symbol>")
                     count += 1
+                    connected += bool(bridge)
         write("</defs></svg>")
     if not count:
-        raise ValueError("no connected pairs could be generated")
+        raise ValueError("no letter pairs could be generated")
     compressed = data.getvalue()
     if len(compressed) > MAX_BANK_BYTES:
         raise ValueError("compressed pair bank exceeds file size limit")
     with destination.open("xb") as stream:
         stream.write(compressed)
-    return dict(pairs=count, skipped=skipped, letters=len(letters), uncompressed_bytes=size,
+    return dict(pairs=count, joined=connected, separate=count-connected, skipped=skipped,
+                letters=len(letters), uncompressed_bytes=size,
                 compressed_bytes=len(compressed), seed=seed, output=str(destination.resolve()))
 
 
