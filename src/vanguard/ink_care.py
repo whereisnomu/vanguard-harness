@@ -26,15 +26,15 @@ class CareStyle:
 
     @property
     def width(self):
-        return 1.14 - .22 * self.care
+        return 1
 
     @property
     def height(self):
-        return .92 + .14 * self.care
+        return 1
 
     @property
     def lean(self):
-        return .14 - .18 * self.care
+        return 0
 
     @property
     def outline(self):

@@ -427,10 +427,10 @@ separate pen-stroke model.
 ### Writing care scale
 
 With `--natural-ink` and a style profile, `--care-level` sets a constant
-level from 0 to 100. Lower levels allow wider variation in letter proportions,
-slant and outline motion. Higher levels favor the common proportions of the
-available samples. The scale adjusts the existing glyphs during rendering and
-does not install a system font. Formulas retain their separate layout rules.
+level from 0 to 100. It changes outline curvature, variation and selection of
+available forms. The scale no longer deliberately stretches the glyph width or
+height. Formulas retain their separate layout rules. Use `--roundness` to
+control curvature independently, or `--shape-map` to vary curvature and joins.
 
 ```text
 vanguard document handwriting solution.json --glyphs bank.svg --style style.svg --natural-ink --care-level 75 --output notes --format pdf png
@@ -443,6 +443,9 @@ Add `--extra-glyphs` and `--pair-bank` to use
 additional local samples. Existing output files are preserved. For changes
 within a document, use `--mood-map` with `care` values from 0 to 1.
 The constant level and timeline options are mutually exclusive.
+
+For photo samples, synthetic Cyrillic letter constructions, and writing scenarios,
+see [Handwriting shape generation](specs/handwriting-shape-generation.md).
 
 ### Direction by text section
 

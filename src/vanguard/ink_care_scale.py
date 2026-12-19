@@ -4,7 +4,8 @@ import io
 from pathlib import Path
 
 
-def generate_care_scale(text, glyphs, style_path, output, *, extra=(), pairs=(), seed=0, size=24, dpi=144):
+def generate_care_scale(text, glyphs, style_path, output, *, extra=(), pairs=(), seed=0, size=24, dpi=144,
+                        shape_scale=False, stroke_bank=None):
     """Write PNG and PDF previews using the same sample and seed at five care levels."""
     from PIL import Image, ImageChops, ImageDraw, ImageFont
     from matplotlib.font_manager import FontProperties, findfont
@@ -37,9 +38,25 @@ def generate_care_scale(text, glyphs, style_path, output, *, extra=(), pairs=(),
         raise ValueError(f"Missing text samples: {missing}")
 
     samples, measurements = [], []
-    for level in (0, 25, 50, 75, 100):
-        pages = layout(doc, bank, seed=seed, size=size, style=style, natural_ink=True,
-                       mood_map=MoodMap.constant_care(level))
+    first_mask = None
+    levels = ["observed", "cursive", "print", "mixed"] if stroke_bank else [0, 25, 50, 75, 100]
+    for level in levels:
+        render_bank = bank
+        render_style = style
+        if stroke_bank:
+            from .ink_strokes_bank import apply_stroke_bank
+
+            render_bank = {key: list(forms) for key, forms in bank.items()}
+            if level == "mixed":
+                render_style = dict(style, stroke_starts={key: len(forms) for key, forms in bank.items()})
+            if level != "observed":
+                apply_stroke_bank(render_bank, stroke_bank, level)
+            if level in ("print", "cursive"):
+                render_style = dict(style, join_probability=.05 if level == "print" else .9)
+        shape_options = ({"roundness": .75} if stroke_bank else
+                         {"roundness": level/100} if shape_scale else {})
+        pages = layout(doc, render_bank, seed=seed, size=size, style=render_style, natural_ink=True,
+                       mood_map=MoodMap.constant_care(50 if shape_scale or stroke_bank else level), **shape_options)
         if len(pages) != 1:
             raise ValueError("care scale sample exceeds one page")
         with Image.open(io.BytesIO(render_page(pages[0], dpi))) as rendered:
@@ -49,6 +66,14 @@ def generate_care_scale(text, glyphs, style_path, output, *, extra=(), pairs=(),
             raise ValueError("care scale sample contains no visible ink")
         measurements.append({"level": level, "ink_width_px": bounds[2]-bounds[0],
                              "ink_height_px": bounds[3]-bounds[1]})
+        if shape_scale:
+            mask = ImageChops.difference(image, Image.new("RGB", image.size, "white")).convert("L")
+            mask = mask.point(lambda p: 255 if p > 32 else 0)
+            if first_mask is None:
+                first_mask = mask
+            intersection = ImageChops.darker(first_mask, mask).histogram()[255]
+            union = ImageChops.lighter(first_mask, mask).histogram()[255]
+            measurements[-1]["ink_iou_vs_level_0"] = round(intersection/max(1, union), 4)
         samples.append((level, image.crop((0, 0, min(image.width, bounds[2]+12),
                                            min(image.height, bounds[3]+12)))))
 
@@ -61,10 +86,11 @@ def generate_care_scale(text, glyphs, style_path, output, *, extra=(), pairs=(),
     draw = ImageDraw.Draw(sheet)
     y = margin
     for level, image in samples:
-        draw.text((margin, y + round(20*scale)), f"{level} / 100", font=font, fill="#34445c")
+        label = level if stroke_bank else f"{level} / 100"
+        draw.text((margin, y + round(20*scale)), label, font=font, fill="#34445c")
         sheet.paste(image, (margin+label_width, y))
         y += image.height + gap
-        if level != 100:
+        if level != levels[-1]:
             draw.line((margin, y-gap//2, width-margin, y-gap//2), fill="#dce1ea", width=1)
 
     buffers = []
@@ -82,5 +108,6 @@ def generate_care_scale(text, glyphs, style_path, output, *, extra=(), pairs=(),
         for target in created:
             target.unlink(missing_ok=True)
         raise
-    return {"files": [str(path) for path in targets], "levels": [0, 25, 50, 75, 100],
-            "seed": seed, "measurements": measurements}
+    return {"files": [str(path) for path in targets], "levels": levels,
+            "seed": seed, "scale": "letterform" if stroke_bank else "roundness" if shape_scale else "care",
+            "measurements": measurements}

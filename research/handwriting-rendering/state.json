@@ -5,13 +5,13 @@
   "question": "How can connected handwriting rendering improve legibility and natural variation?",
   "phase": "review",
   "created_at": "2026-12-19T03:13:33.599544+03:00",
-  "updated_at": "2026-12-19T07:19:43.648600+00:00",
-  "next_action": "Review CarnotScanV32 with the writer and calibrate metrics on more pages.",
+  "updated_at": "2026-12-19T16:04:54.822132+00:00",
+  "next_action": "Review the comparison sheets with the writer and collect more labeled samples for poorly matched letters.",
   "done": [
-    "Added bounded word height correction, alternate math T forms, seeded scan texture and descriptive raster metrics."
+    "Added photo tracing, synthetic Cyrillic constructions, explicit state maps and geometric reports. Rendered local comparisons."
   ],
   "open_questions": [
-    "Do the new word heights and T forms improve readability for the writer?"
+    "Which synthetic forms and state presets remain legible and resemble the writer?"
   ],
   "budget": {
     "max_sessions": null,

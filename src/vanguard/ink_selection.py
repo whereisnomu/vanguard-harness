@@ -68,6 +68,15 @@ def select_forms(keys, bank, style, recent, rng, care=None):
                   - (specimen_penalty if specimen_start <= f[0] < start else 0)
                   - (variant_penalty if variant_start <= f[0] < specimen_start else 0))/temperature
                  for v, f in zip(local, forms, strict=True)]
+        # In mixed mode synthetic constructions supplement available source forms.
+        # Give each source family a total prior independent of its sample count.
+        stroke_start = style.get("stroke_starts", {}).get(key, len(options))
+        original_count = sum(index < stroke_start for index, *_ in forms)
+        synthetic_count = len(forms) - original_count
+        if original_count and synthetic_count:
+            penalty = math.log(4 * synthetic_count / original_count)
+            local = [weight - penalty if form[0] >= stroke_start else weight
+                     for weight, form in zip(local, forms, strict=True)]
         if care is not None and len(key) == 1 and key.isalpha() and not key.isascii() and len(forms) > 1:
             from .ink_care import form_dispersion
 

@@ -10,9 +10,9 @@ def test_care_scale_is_bounded_and_round_trips(level):
 
     style = CareStyle.from_percent(level)
     assert style.care == pytest.approx(level / 100)
-    assert .92 - 1e-9 <= style.width <= 1.14 + 1e-9
-    assert .92 <= style.height <= 1.06
-    assert abs(style.lean) <= .14
+    assert style.width == 1
+    assert style.height == 1
+    assert style.lean == 0
     assert .15 <= style.outline <= 2.4
     mood = MoodMap.constant_care(level)
     assert mood.at(.4) == pytest.approx((level / 100, .65))
@@ -67,7 +67,7 @@ def test_scale_changes_contour_and_preserves_baseline_contact():
     loose = care_outline(path, 40, 75, 0, .7)
     assert loose != path
     assert loose == care_outline(path, 40, 75, 0, .7)
-    assert CareStyle.from_percent(0).width / CareStyle.from_percent(100).width > 1.2
+    assert CareStyle.from_percent(0).width == CareStyle.from_percent(100).width
 
 
 def test_care_level_requires_natural_ink_and_excludes_map():

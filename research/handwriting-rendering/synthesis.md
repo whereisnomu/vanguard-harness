@@ -1,5 +1,28 @@
 # Findings
 
+## Shape and writing scenarios, 2026-12-19
+
+The writer asked for changes to letter construction and transitions with less
+dependence on text width. Local photo regions were manually labeled and traced.
+Only generic headings, digits and selected letters were included. The photo
+provided six distinct letter labels for conservative proportion calibration.
+The resulting synthetic bank has separate cursive and print constructions.
+The source photo and private banks remain outside the repository.
+
+The renderer changes curvature and corners without deliberate horizontal
+scaling and exposes a separate join timeline. The writing scenarios are
+explicit simulations. A static image cannot establish pressure or timing, and
+graphological personality inference lacks support in the reviewed study [C-029].
+Separate modeling of letters and joins motivates the design [C-030].
+DiffusionPen is a possible image-based research alternative [C-028]; it has not
+been run or validated on this writer's Cyrillic samples. BoundInk is also a
+research proposal, with a revised title on arXiv [S-030].
+
+The fixed-seed comparison shows observed, synthetic cursive, print and mixed
+forms. Human evaluation of legibility and personal similarity remains open.
+Capitals share one synthetic construction across families. The local SVG
+implementation is geometric.
+
 ## Options
 
 * Contextual glyphs and ligatures can select forms based on adjacent letters. OpenType GPOS

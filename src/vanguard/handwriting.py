@@ -304,7 +304,7 @@ def _supplement(bank, missing, font):
 
 
 def layout(doc, bank, seed=0, size=22, text_bank=None, style=None, pace_variation=.35, natural_ink=False,
-           mood_map=None, direction_map=None):
+           mood_map=None, direction_map=None, roundness=None, shape_map=None):
     """Return pages of paths and transforms in top down PDF points."""
     size = _number(size, "size", 8, 36)
     rng = random.Random(seed)
@@ -314,6 +314,14 @@ def layout(doc, bank, seed=0, size=22, text_bank=None, style=None, pace_variatio
         raise ValueError("natural ink requires a personal style")
     if mood_map is not None and not natural_ink:
         raise ValueError("mood map requires natural ink")
+    from .ink_shape import shape_outline, unit_value
+
+    if (roundness is not None or shape_map is not None) and not natural_ink:
+        raise ValueError("shape controls require natural ink")
+    if roundness is not None:
+        unit_value(roundness, "roundness")
+    if roundness is not None and shape_map is not None:
+        raise ValueError("roundness and shape map are mutually exclusive")
     mood_map = (mood_map or MoodMap.generated(seed)) if natural_ink else None
     from .ink_flow import InkFlow, pressure_outline, vary_outline
     flow = InkFlow(seed) if natural_ink else None
@@ -331,14 +339,20 @@ def layout(doc, bank, seed=0, size=22, text_bank=None, style=None, pace_variatio
     total_units = max(1, units(doc["title"]) + units(doc["blocks"]))
     mood_cursor = 0
     current_direction = 0
+    current_roundness = .5
+    current_joins = None
 
     def advance_mood():
-        nonlocal mood_cursor, current_direction
+        nonlocal mood_cursor, current_direction, current_roundness, current_joins
         progress = (mood_cursor+.5)/total_units
         if flow:
             flow.set_mood(*mood_map.at(progress))
         if direction_map:
             current_direction = direction_map.at(progress)
+        if flow:
+            current_roundness = flow.care if roundness is None else roundness
+            if shape_map:
+                current_roundness, current_joins = shape_map.at(progress)
         if flow or direction_map:
             mood_cursor += 1
     text_bank = text_bank or bank
@@ -347,6 +361,11 @@ def layout(doc, bank, seed=0, size=22, text_bank=None, style=None, pace_variatio
         keys = sorted(readable_keys(text_bank), key=len, reverse=True)
     else:
         keys = sorted(text_bank, key=len, reverse=True)
+    if natural_ink:
+        # Shape individual letters when possible; retain whole forms as a fallback
+        # for characters absent from the bank.
+        keys = [key for key in keys if len(key) == 1 or not key.isalpha()
+                or any(char not in text_bank for char in key)]
     pages = [[]]
     x, y = MARGIN, MARGIN + size
     right, bottom = PAGE_W - MARGIN, PAGE_H - MARGIN
@@ -485,6 +504,8 @@ def layout(doc, bank, seed=0, size=22, text_bank=None, style=None, pace_variatio
             if flow:
                 from .ink_care import care_outline
 
+                paths = [shape_outline(d, round(current_roundness, 2), len(key) == 1 and key.isalpha())
+                         for d in paths]
                 paths = [care_outline(d, advance, baseline, round(flow.care, 2), round(flow.phase, 1))
                          for d in paths]
                 ink_phase, pressure = flow.pressure(index)
@@ -535,6 +556,10 @@ def layout(doc, bank, seed=0, size=22, text_bank=None, style=None, pace_variatio
                     probability = style["connection_model"].probability(pair)
                     if pair in ("ля", "аз"):
                         probability = 1
+                    if "join_probability" in style:
+                        probability = style["join_probability"]
+                    if current_joins is not None:
+                        probability = current_joins
                     connections[i] = rng.random() < probability
             pairs = [(items[i][4][-1] + items[i+1][4][0]).lower() for i in range(len(connections))]
             offsets = position_offsets(contacts, connections, scale, pairs)
@@ -760,13 +785,24 @@ def _pdf(pages):
 def generate_handwriting(input_path, glyph_path, output_stem, formats, seed=0, size=22, fallback=None,
                          extra=(), style=None, plot=None, dpi=144, pair_banks=(), reference_banks=(), carnot=None,
                          letter_banks=(), pace_variation=.35, careful_joins=False, specimen_banks=(), natural_ink=False,
-                         scan_texture=False, ink_report=False, mood_map=None, care_level=None, slant_map=None):
+                         scan_texture=False, ink_report=False, mood_map=None, care_level=None, slant_map=None,
+                         roundness=None, shape_map=None, stroke_bank=None, letterform=None):
     from .ink_pace import MoodMap
 
     if care_level is not None and mood_map is not None:
         raise ValueError("--care-level and --mood-map are mutually exclusive")
     if care_level is not None and not natural_ink:
         raise ValueError("--care-level requires --natural-ink")
+    if (roundness is not None or shape_map) and not natural_ink:
+        raise ValueError("shape controls require --natural-ink")
+    if roundness is not None and shape_map:
+        raise ValueError("--roundness and --shape-map are mutually exclusive")
+    if letterform and not stroke_bank:
+        raise ValueError("--letterform requires --stroke-bank")
+    if roundness is not None:
+        from .ink_care import CareStyle
+
+        roundness = CareStyle.from_percent(roundness).care
     fixed_mood = MoodMap.constant_care(care_level) if care_level is not None else None
     if careful_joins and not style:
         raise ValueError("--careful-joins requires --style")
@@ -777,6 +813,13 @@ def generate_handwriting(input_path, glyph_path, output_stem, formats, seed=0, s
     if scan_texture and not set(formats) & {"pdf", "png"}:
         raise ValueError("--scan-texture requires PDF or PNG output")
     doc, bank = parse_document(input_path), load_ink_bank(glyph_path, style, extra)
+    stroke_starts = {}
+    if stroke_bank:
+        from .ink_strokes_bank import apply_stroke_bank
+
+        if (letterform or "mixed") == "mixed":
+            stroke_starts = {key: len(forms) for key, forms in bank.items()}
+        apply_stroke_bank(bank, stroke_bank, letterform or "mixed")
     from .ink_pairs import add_pairs
 
     synthetic_pairs = add_pairs(bank, pair_banks)
@@ -807,6 +850,9 @@ def generate_handwriting(input_path, glyph_path, output_stem, formats, seed=0, s
         style["reference_starts"] = reference_starts
         style["variant_starts"] = variant_starts
         style["specimen_starts"] = specimen_starts
+        style["stroke_starts"] = stroke_starts
+        if stroke_bank and letterform in ("print", "cursive"):
+            style["join_probability"] = .05 if letterform == "print" else .9
         if careful_joins:
             style.update(forward_contacts=True, bridge_guard=True)
     report = coverage(doc, bank)
@@ -822,6 +868,13 @@ def generate_handwriting(input_path, glyph_path, output_stem, formats, seed=0, s
     options = {"natural_ink": True, "mood_map": mood} if natural_ink else {}
     if direction:
         options["direction_map"] = direction
+    if roundness is not None:
+        options["roundness"] = roundness
+    if shape_map:
+        from .ink_shape import ShapeMap
+
+        shape_map = ShapeMap.read(shape_map)
+        options["shape_map"] = shape_map
     pages = layout(doc, bank, seed, size, text_bank, style, pace_variation, **options)
     if plot:
         from .ink_plot import graph
@@ -872,6 +925,12 @@ def generate_handwriting(input_path, glyph_path, output_stem, formats, seed=0, s
         report = dict(seed=seed, dpi=dpi, scan_texture=scan_texture, pages=[ink_metrics(r) for r in rasters])
         if direction:
             report["letter_slant_offsets"] = direction.as_dict()
+        if shape_map:
+            report["letter_shape_timeline"] = shape_map.as_dict()
+        if roundness is not None:
+            report["letter_roundness"] = roundness
+        if stroke_bank:
+            report["letterform"] = letterform or "mixed"
         if mood:
             report["writing_mood"] = mood.as_dict()
             outputs[Path(str(stem) + "-mood-map.json")] = json.dumps(
