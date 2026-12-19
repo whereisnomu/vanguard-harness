@@ -192,14 +192,25 @@ def _equals(em, x, y, rng):
 def _ink_math(value, size, bank, rng, pick=None):
     """Keep MathText positions and fraction rules when every symbol has an ink sample."""
     shape, symbols = _math_symbols(value, size)
-    if not symbols or any(key not in bank for key, *_ in symbols):
+    if not symbols or any(key not in bank and not (pick and key == "⋅") for key, *_ in symbols):
         return None
     paths = []
     for key, em, x, y in symbols:
+        if pick and key == "⋅":
+            # A centered multiplication dot stays handwritten even with a sparse bank.
+            radius = em * rng.uniform(.040, .052)
+            dot = (f"M{-radius:.3f} 0 Q{-radius:.3f} {-radius:.3f} 0 {-radius:.3f} "
+                   f"Q{radius:.3f} {-radius:.3f} {radius:.3f} 0 "
+                   f"Q{radius:.3f} {radius:.3f} 0 {radius:.3f} "
+                   f"Q{-radius:.3f} {radius:.3f} {-radius:.3f} 0 Z")
+            paths.append((dot, _translate(x + em*.14, -y - em*.26)))
+            continue
         if pick and key == "=":
             paths.extend(_equals(em, x, y, rng))
             continue
-        strokes, advance, _ = pick(key, bank[key]) if pick else rng.choice(bank[key])
+        from .ink_math_forms import math_forms
+        options = math_forms(key, bank[key])
+        strokes, advance, _ = pick(key, options) if pick else rng.choice(options)
         variant = rng.randrange(32 if pick else 4)
         height = {"-": .085, "=": .31, "+": .59, "x": .55, "z": .53, "y": .72,
                   "(": .93, ")": .93, ".": .1, ",": .18}.get(key, .73)
@@ -231,14 +242,16 @@ def _ink_math(value, size, bank, rng, pick=None):
     return paths, shape.width, shape.height - shape.depth, shape.depth
 
 
-def _segments(word, keys, fragments=(), synthetic=()):
+def _segments(word, keys, fragments=(), synthetic=(), preferred=()):
     # Prefer observed forms. Derived groups carry a small uncertainty penalty.
     cost = [0] * (len(word) + 1)
     chosen = [None] * len(word)
     for i in reversed(range(len(word))):
         cost[i] = 1 + cost[i+1]
         for key in keys:
-            penalty = .9 if key in synthetic else .6 if key in fragments else 0
+            if key in synthetic and key not in preferred and (key in ("ля", "дж") or "у" in key) and all(c in keys for c in key):
+                continue
+            penalty = 0 if key in preferred else .9 if key in synthetic else .6 if key in fragments else 0
             if word.startswith(key, i) and cost[i+len(key)] + penalty < cost[i]:
                 chosen[i] = key
                 cost[i] = cost[i+len(key)] + penalty
@@ -258,6 +271,8 @@ def coverage(doc, bank):
     for block in [{"text": doc["title"]}, *doc["blocks"]]:
         for part in block.get("paragraph", [block]):
             kind, value = next(iter(part.items()))
+            if kind == "page_break":
+                continue
             if kind == "math":
                 _, symbols = _math_symbols(value, 18)
                 absent = {s[0] for s in symbols} - bank.keys()
@@ -288,12 +303,22 @@ def _supplement(bank, missing, font):
             bank[key] = [([pen.getCommands()], glyph.width * scale, 75)]
 
 
-def layout(doc, bank, seed=0, size=18, text_bank=None, style=None):
+def layout(doc, bank, seed=0, size=22, text_bank=None, style=None, pace_variation=.35, natural_ink=False):
     """Return pages of paths and transforms in top down PDF points."""
     size = _number(size, "size", 8, 36)
     rng = random.Random(seed)
+    from .ink_pace import PaceState
+    pace = PaceState(_number(pace_variation, "writing variation", 0, 1), random.Random(seed ^ 0x51A7))
+    if natural_ink and not style:
+        raise ValueError("natural ink requires a personal style")
+    from .ink_flow import InkFlow, vary_outline
+    flow = InkFlow(seed) if natural_ink else None
     text_bank = text_bank or bank
-    keys = sorted(text_bank, key=len, reverse=True)
+    if style:
+        from .ink_proportions import readable_keys
+        keys = sorted(readable_keys(text_bank), key=len, reverse=True)
+    else:
+        keys = sorted(text_bank, key=len, reverse=True)
     pages = [[]]
     x, y = MARGIN, MARGIN + size
     right, bottom = PAGE_W - MARGIN, PAGE_H - MARGIN
@@ -301,12 +326,13 @@ def layout(doc, bank, seed=0, size=18, text_bank=None, style=None):
     line_used = False
     recent = {}
 
+    math_recent = {}
+
     def pick(key, options):
-        index = rng.randrange(len(options))
-        if len(options) > 1 and index == recent.get(key):
-            index = (index + rng.randrange(1, len(options))) % len(options)
-        recent[key] = index
-        return options[index]
+        from .ink_math_forms import select_math_form
+        form = select_math_form(options, rng, math_recent.get(key))
+        math_recent[key] = tuple(form[0])
+        return form
     slope = phase = 0
     if style:
         from .ink_connections import ConnectionModel
@@ -315,6 +341,8 @@ def layout(doc, bank, seed=0, size=18, text_bank=None, style=None):
         x, y = 31, 44
         right, bottom = PAGE_W - 32, PAGE_H - 45
         line_height = size * 1.19
+        forward = bool(style.get("forward_contacts"))
+        guard = bool(style.get("bridge_guard"))
         slope = rng.choice(style["slopes"])
         phase = rng.random() * 6
 
@@ -323,13 +351,17 @@ def layout(doc, bank, seed=0, size=18, text_bank=None, style=None):
             return 0
         return (pos-31)*slope*.65 + size*.055*math.sin(phase + pos/(size*4))
 
-    def room(height):
+    def newpage():
         nonlocal x, y, line_used
+        pages.append([])
+        x, y, line_used = MARGIN, MARGIN + size, False
+        if style:
+            x, y = 31, 44
+            pace.value = 0
+
+    def room(height):
         if y + height > bottom:
-            pages.append([])
-            x, y, line_used = MARGIN, MARGIN + size, False
-            if style:
-                x, y = 31, 44
+            newpage()
 
     def newline(height=None):
         nonlocal x, y, line_used, slope, phase
@@ -339,17 +371,23 @@ def layout(doc, bank, seed=0, size=18, text_bank=None, style=None):
             x = rng.uniform(24, 38)
             slope = .28*slope + .72*rng.choice(style["slopes"])
             phase += rng.uniform(.7, 2.4)
+            pace.next_line()
+            if flow:
+                flow.next_line()
             y += rng.uniform(-.11, .11)*size
         line_used = False
 
     def glyphs(word, scale):
         result = []
+        motion = flow.word() if flow else (1, 1, 0, 0)
         if style:
-            scale *= rng.uniform(.94, 1.07)
-            lean = rng.uniform(-.095, .03)
+            pace_at_word = pace.at(x, phase)
+            scale *= rng.uniform(.94, 1.07) * (1 + .035*pace_at_word)
+            lean = rng.uniform(-.095, .03) + .035*pace_at_word + motion[2]
             offset = 0
         segments = list(_segments(word, keys, style.get("fragment_keys", ()) if style else (),
-                                  style.get("synthetic_pairs", ()) if style else ()))
+                                  style.get("synthetic_pairs", ()) if style else (),
+                                  style.get("specimen_starts", ()) if style else ()))
         if any(key not in text_bank for key in segments):
             missing = next(key for key in segments if key not in text_bank)
             raise ValueError(f"glyph bank has no entry for {missing!r} in {word!r}")
@@ -363,6 +401,8 @@ def layout(doc, bank, seed=0, size=18, text_bank=None, style=None):
             sx = scale / 100 * rng.uniform(.99 if group else .97, 1.01 if group else 1.03)
             sy = scale / 100 * rng.uniform(.99 if group else .95, 1.01 if group else 1.05)
             angle = math.radians(rng.uniform(-.45 if group else -1.3, .45 if group else 1.3))
+            sx *= motion[0]
+            sy *= motion[1]
             skew = math.tan(math.radians(rng.uniform(-2, 2)))
             if style:
                 skew += lean
@@ -370,7 +410,11 @@ def layout(doc, bank, seed=0, size=18, text_bank=None, style=None):
                     if len(key) == 1:
                         target = 36 * style["width"]
                         sx *= max(.94, min(1.06, target / advance))
-                    sy *= 1.16
+                    if key == "у":
+                        sx *= 1.04
+                        sy *= 1.24
+                    else:
+                        sy *= 1.16
                 if key in ("-", "+", "="):
                     baseline += 14
             rot = (math.cos(angle), math.sin(angle), -math.sin(angle), math.cos(angle), 0, 0)
@@ -378,10 +422,17 @@ def layout(doc, bank, seed=0, size=18, text_bank=None, style=None):
             transform = _mul(rot, _mul(shear, _mul((sx, 0, 0, sy, 0, 0),
                                                    _translate(0, -baseline))))
             variant = rng.randrange(4 if group else 32) if style else rng.randrange(4)
+            if style and key == "у":
+                from .ink_letters import extend_descender
+                paths = [extend_descender(d, baseline) for d in paths]
             varied = [_warp_path(d, advance, variant) for d in paths]
+            if flow:
+                ink_phase = round(flow.phase, 1)
+                varied = [vary_outline(d, advance, baseline, ink_phase, .55 if group else .85)
+                          for d in varied]
             if style:
                 offset = offset*.65 + scale*rng.uniform(-.025,.025)
-                result.append((varied, transform, (advance-1)*sx, offset, key))
+                result.append((varied, transform, (advance-1)*sx, offset+motion[3], key))
             else:
                 result.append((varied, transform, advance*sx, rng.uniform(-.7,.7), key))
         return result
@@ -389,6 +440,9 @@ def layout(doc, bank, seed=0, size=18, text_bank=None, style=None):
     def place_word(word, scale, items=None):
         nonlocal x, line_used
         items = items if items is not None else glyphs(word, scale)
+        if style and style.get("letter_widths"):
+            from .ink_proportions import correct_word
+            items = correct_word(items, word, scale, style["letter_widths"])
         width = sum(item[2] for item in items)
         if line_used and x + width > right:
             newline()
@@ -401,7 +455,8 @@ def layout(doc, bank, seed=0, size=18, text_bank=None, style=None):
             for paths, transform, advance, jitter, key in items:
                 matrix = _mul(_translate(cursor, jitter + drift(x+cursor)), transform)
                 if key.isalpha() and not key.isascii():
-                    contacts.append((stroke_contact(paths, matrix, 0), stroke_contact(paths, matrix, 1)))
+                    contacts.append((stroke_contact(paths, matrix, 0, forward),
+                                     stroke_contact(paths, matrix, 1, forward)))
                 else:
                     contacts.append((None, None))
                 cursor += advance
@@ -410,26 +465,54 @@ def layout(doc, bank, seed=0, size=18, text_bank=None, style=None):
                 if previous_key.isalpha() and not previous_key.isascii() and key.islower() and not key.isascii():
                     pair = (previous_key[-1] + key[0]).lower()
                     probability = style["connection_model"].probability(pair)
+                    if pair in ("ля", "аз"):
+                        probability = 1
                     connections[i] = rng.random() < probability
-            offsets = position_offsets(contacts, connections, scale)
+            pairs = [(items[i][4][-1] + items[i+1][4][0]).lower() for i in range(len(connections))]
+            offsets = position_offsets(contacts, connections, scale, pairs)
+        word_tone = flow.tone() if flow else None
         previous = None
+        previous_shape = None
         for i, (paths, transform, advance, jitter, key) in enumerate(items):
             if line_used and x + advance > right:
                 newline()
                 previous = None
+                previous_shape = None
             room(line_height * 0.3)
             shift_x, shift_y = offsets[i]
             matrix = _mul(_translate(x + shift_x, y + jitter + drift(x) + shift_y), transform)
             if style and key.isalpha() and not key.isascii():
                 if previous and line_used and i and connections[i-1]:
-                    entry = stroke_contact(paths, matrix, 0)
-                    bridge = join(previous, entry, scale, rng)
+                    entry = stroke_contact(paths, matrix, 0, forward)
+                    pair = (items[i-1][4][-1] + key[0]).lower()
+                    blocked = None
+                    if guard and previous_shape:
+                        from .ink_geometry import bridge_blocked
+                        def blocked(a, b, p=previous_shape):
+                            return bridge_blocked(a, b, (p, (paths, matrix)))
+                    bridge = join(previous, entry, scale, rng,
+                                  max_gap=.16 if pair in ("ля", "аз") else .20, blocked=blocked)
+                    if not bridge and previous_shape:
+                        from .ink_contacts import short_contacts
+                        contacts = short_contacts(previous_shape, (paths, matrix), scale)
+                        if contacts:
+                            from .ink_geometry import bridge_blocked
+                            def fallback_blocked(a, b):
+                                return bridge_blocked(a, b, (previous_shape, (paths, matrix)))
+                            bridge = join(*contacts, scale, rng,
+                                          max_gap=.16 if pair in ("ля", "аз") else .20,
+                                          blocked=blocked or fallback_blocked)
                     if bridge:
                         pages[-1].append(bridge)
-                previous = stroke_contact(paths, matrix, 1)
+                previous = stroke_contact(paths, matrix, 1, forward)
+                previous_shape = (paths, matrix)
             else:
                 previous = None
-            pages[-1].extend((d, matrix) for d in paths)
+                previous_shape = None
+            if word_tone:
+                pages[-1].extend((d, matrix, word_tone) for d in paths)
+            else:
+                pages[-1].extend((d, matrix) for d in paths)
             x += advance
             line_used = True
 
@@ -518,7 +601,9 @@ def layout(doc, bank, seed=0, size=18, text_bank=None, style=None):
     newline(line_height * 1.4)
     for block in doc["blocks"]:
         kind, value = next(iter(block.items()))
-        if kind == "math":
+        if kind == "page_break":
+            newpage()
+        elif kind == "math":
             formula(value, size * (1.04 if style else 1.1), True)
         elif kind == "paragraph":
             for part in value:
@@ -597,8 +682,11 @@ def _pdf(pages):
     return data.getvalue()
 
 
-def generate_handwriting(input_path, glyph_path, output_stem, formats, seed=0, size=18, fallback=None,
-                         extra=(), style=None, plot=None, dpi=144, pair_banks=(), reference_banks=()):
+def generate_handwriting(input_path, glyph_path, output_stem, formats, seed=0, size=22, fallback=None,
+                         extra=(), style=None, plot=None, dpi=144, pair_banks=(), reference_banks=(), carnot=None,
+                         letter_banks=(), pace_variation=.35, careful_joins=False, specimen_banks=(), natural_ink=False):
+    if careful_joins and not style:
+        raise ValueError("--careful-joins requires --style")
     if not formats or set(formats) - {"svg", "pdf", "png"}:
         raise ValueError("formats must be svg, pdf or png")
     doc, bank = parse_document(input_path), load_ink_bank(glyph_path, style, extra)
@@ -607,6 +695,19 @@ def generate_handwriting(input_path, glyph_path, output_stem, formats, seed=0, s
     synthetic_pairs = add_pairs(bank, pair_banks)
     if reference_banks and not style:
         raise ValueError("reference letters require a personal style")
+    if letter_banks and not style:
+        raise ValueError("letter variants require a personal style")
+    variant_starts = {}
+    if letter_banks:
+        from .ink_letters import add_letter_variants
+
+        variant_starts = add_letter_variants(bank, letter_banks)
+    specimen_starts = {}
+    if specimen_banks:
+        if not style:
+            raise ValueError("specimen banks require a personal style")
+        from .ink_specimens import add_specimens
+        specimen_starts = add_specimens(bank, specimen_banks)
     reference_starts = {}
     if reference_banks:
         from .ink_reference import add_references
@@ -617,16 +718,24 @@ def generate_handwriting(input_path, glyph_path, output_stem, formats, seed=0, s
         style = read_style(style)
         style["synthetic_pairs"] = synthetic_pairs
         style["reference_starts"] = reference_starts
+        style["variant_starts"] = variant_starts
+        style["specimen_starts"] = specimen_starts
+        if careful_joins:
+            style.update(forward_contacts=True, bridge_guard=True)
     report = coverage(doc, bank)
     text_bank = bank.copy()
     if report["missing_text"]:
         if not fallback:
             raise ValueError(f"Missing text samples: {report['missing_text']}. Supply --fallback-font")
         _supplement(text_bank, report["missing_text"], fallback)
-    pages = layout(doc, bank, seed, size, text_bank, style)
+    pages = (layout(doc, bank, seed, size, text_bank, style, pace_variation, natural_ink=True)
+             if natural_ink else layout(doc, bank, seed, size, text_bank, style, pace_variation))
     if plot:
         from .ink_plot import graph
         pages.append(graph(*plot, bank=text_bank, style=style, seed=seed))
+    if carnot:
+        from .ink_carnot import graph
+        pages.append(graph(*carnot, bank=text_bank, style=style, seed=seed))
     stem = Path(output_stem).expanduser().resolve()
     if not stem.parent.is_dir():
         raise ValueError("output directory must already exist")

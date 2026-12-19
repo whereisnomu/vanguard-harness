@@ -193,16 +193,20 @@ def build_bank(manifest_path, output_path, threshold=150, scan=None):
     entries = manifest.get("glyphs") if isinstance(manifest, dict) else None
     if not isinstance(entries, list) or not 1 <= len(entries) <= 500:
         raise ValueError("manifest must contain 1..500 glyphs")
+    origin = manifest.get("origin")
+    if origin not in (None, "imagegen-synthetic"):
+        raise ValueError("unsupported glyph origin")
     if scan:
         from .ink_sheet import scan_regions
         with tempfile.TemporaryDirectory() as tmp:
             scan_regions(scan, manifest, entries, Path(tmp))
-            return _bank(entries, Path(tmp), output_path, threshold)
-    return _bank(entries, manifest_path.parent, output_path, threshold)
+            return _bank(entries, Path(tmp), output_path, threshold, origin)
+    return _bank(entries, manifest_path.parent, output_path, threshold, origin)
 
 
-def _bank(entries, directory, output_path, threshold):
-    lines = ['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">', "<defs>"]
+def _bank(entries, directory, output_path, threshold, origin=None):
+    marker = f' data-origin="{origin}"' if origin else ""
+    lines = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"{marker}>', "<defs>"]
     for entry in entries:
         if not isinstance(entry, dict):
             raise ValueError("each glyph must be an object")

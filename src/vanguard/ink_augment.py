@@ -43,8 +43,13 @@ def _variant(recorded, advance, baseline, rng, phrase):
     return output_paths, advance*sx
 
 
-def augment(source, output, variants=2, seed=0, extra=()):
+def augment(source, output, variants=2, seed=0, extra=(), letters_only=False, references=(), printed=()):
     """Write synthetic SVG outlines to a new compressed bank without modifying the source."""
+    if letters_only:
+        from .ink_letters import generate_letters
+        return generate_letters(source, output, variants, seed, extra, references, printed)
+    if references or printed:
+        raise ValueError("letter reference banks require letters-only mode")
     if not 1 <= variants <= 4:
         raise ValueError("variants must be between 1 and 4")
     destination = Path(output)

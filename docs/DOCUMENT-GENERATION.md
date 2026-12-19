@@ -15,11 +15,17 @@ Use a new stem for each revision. The output directory must already exist.
 ## Input
 
 The UTF-8 JSON object has a `title` and a list of `blocks`. Each block contains exactly one field
-named `heading`, `text`, `math` or `paragraph`. A paragraph is a list of parts containing
+named `heading`, `text`, `math`, `paragraph` or `page_break`. A paragraph is a list of parts containing
 `text` or `math` and supports formulas within a sentence. Math contains LaTeX without dollar
 delimiters. Use standard commands such as `\frac`, `\sqrt`, `\sum`, `\left` and
 `\right`. Matrices and cases are supported. The renderer restricts commands and environments
 to the sets in `src/vanguard/documents.py`. Arbitrary TeX programs are not supported.
+
+Use `{"page_break": true}` as a block to start the next page. A leading break creates
+a title page. Trailing and consecutive breaks are rejected. Handwriting layout and
+LaTeX honor the break directly. Markdown includes a print-oriented HTML marker
+whose behavior depends on the viewer. DOCX conversion supplies a Pandoc OpenXML
+page break.
 
 ## Dependencies
 
@@ -263,3 +269,106 @@ vanguard document handwriting solution.json --glyphs glyphs.svg --style style.sv
 При генерации учитываются частоты соседних букв и общая частота. На редких парах
 оценка опирается на более общие наблюдения. Данные из сканов не определяют порядок
 движения пера. Если траектории не согласуются, соединение пропускается.
+
+### Диаграмма цикла Карно
+
+Команда добавляет отдельную страницу с p–V диаграммой идеального газа.
+
+~~~powershell
+vanguard document handwriting solution.json --glyphs glyphs.svg --style style.svg `
+  --carnot 588 323.4 1.333333 --output solution --format pdf png --seed 41
+~~~
+
+Первые два числа задают температуры нагревателя и холодильника в кельвинах.
+Третье число задаёт отношение теплоёмкостей γ = C_P/C_V. Требуется
+T_1 > T_2 > 0 и γ > 1. Оси нормированы по давлению и объёму в первой точке.
+Масштаб промежуточного расширения выбран для читаемости схемы. Изотермы и
+адиабаты вычисляются по уравнениям идеального газа. Стрелки показывают направление
+прямого цикла. Диаграмма иллюстрирует процессы и не задаёт абсолютные значения p и V.
+Если в профиле не хватает букв для легенды, используется читаемый запасной контур.
+
+### Ограничитель мостиков
+
+В метаданных профиля можно включить необязательный флаг `bridge_guard`. Тогда
+синтетическое соединение не рисуется, если оно пересекает контур буквы или закрывает
+просвет. Для команды handwriting включите оба механизма параметром `--careful-joins`
+вместе с `--style`. По умолчанию флаг выключен, старые профили работают без изменений. Флаг
+`forward_contacts` включает выбор точек входа и выхода по направлению штриха; он
+оставлен экспериментальным. Синтетическую проверку и сравнение выполняет
+`tools/handwriting-benchmark.py`, описание — в
+`research/handwriting-rendering/notes/synthetic-benchmark.md`.
+
+### Варианты букв и изменение темпа по строкам
+
+Команда создаёт до десяти вариантов каждой имеющейся в исходном банке кириллической
+буквы. Варианты строятся из контуров с небольшими изменениями формы, ширины и наклона.
+При наличии дополнительных банков часть вариантов берётся из подобранных
+рукописных и печатноподобных форм. Источник каждого варианта отмечен в SVGZ.
+
+~~~powershell
+vanguard document ink-augment glyphs.svg --extra-bank style.svg `
+  --letter-reference cursive.svgz --letter-print print.svgz `
+  --letters-only --variants 10 --output letters.svgz --seed 41
+vanguard document handwriting solution.json --glyphs glyphs.svg --style style.svg `
+  --letter-variants letters.svgz --size 24 --pace-variation .35 `
+  --output solution --format pdf png --seed 41
+~~~
+
+Оба дополнительных банка необязательны. При отсутствии формы для конкретной буквы
+используется исходный контур. Подобранные формы должны иметь подходящую лицензию.
+Синтетические варианты не являются новыми записями почерка автора. Исходные формы
+имеют приоритет при выборе. Параметр размера задаётся в пунктах, по умолчанию 22.
+Для учёта пропорций слов создайте профиль заново командой ink-style. Старые профили
+продолжают работать без этой поправки.
+
+Параметр pace-variation принимает значения от 0 до 1. При 0 изменения темпа отключены.
+При положительном значении небольшой сдвиг размера и наклона плавно меняется между
+строками. Это модель вариативности, она не определяет реальную усталость автора.
+Одинаковый seed воспроизводит результат. Для проверки покрытия используйте
+vanguard document coverage с теми же --glyphs, --style и --letter-variants.
+
+### Проверка читаемости
+
+При выборе форм для связного письма рендерер сравнивает ширину цельного
+кириллического слова с суммой типичных ширин его букв. Слишком узкие или широкие
+фрагменты пропускаются, если доступны отдельные буквы. Для сочетаний ля и аз
+используется более короткий допустимый переход. Геометрическая проверка может
+оставить разрыв, если безопасное соединение построить не удалось.
+
+Проверяйте страницы при обычном масштабе и в увеличении. Особое внимание уделяйте
+малым словам, нижним выносам букв, индексам, единицам и численным подстановкам.
+Размер текста можно увеличить параметром `--size`. Метрики соединений не измеряют
+разборчивость и требуют визуальной проверки.
+
+### Handwritten math forms
+
+When a digit 3 has both open and closed-loop variants, the renderer prefers the open
+variants to reduce confusion with 8. The check uses enclosed vector contours and
+keeps the available forms when no open variant exists. It cannot recognize every
+ambiguous handwritten shape, so inspect numerical answers in the rendered pages.
+
+### Синтетические образцы из изображений
+
+Для локально проверенных сгенерированных образцов укажите `origin: "imagegen-synthetic"`
+в манифесте `glyph-bank`. У каждой записи остаются обычные поля `text`, `image`,
+`height`, `descent`. Изображения и банк храните вне Git. Проверяйте подписи вручную
+перед трассировкой, особенно для похожих букв и математических знаков.
+
+~~~powershell
+vanguard document glyph-bank manifest.json --output specimens.svg --threshold 175
+vanguard document handwriting solution.json --glyphs fine.svg --style personal.svg `
+  --specimen-bank specimens.svg --output solution --format pdf png --seed 57
+~~~
+
+Банк подключается отдельно от наблюдённых форм. Группы подгоняются к пропорциям
+исходного профиля в ограниченном диапазоне. При повторном выборе формы рендерер
+избегает немедленного повтора, когда есть альтернативы. Сгенерированные формы
+могут отличаться от почерка автора. Для проверки используйте масштаб страницы.
+
+### Плавное изменение пера
+
+Флаг `--natural-ink` включает небольшие связанные изменения наклона, размера,
+базовой линии и оттенка по словам и строкам. Он требует `--style`. Контуры меняются
+плавно, после чего рендерер рассчитывает соединения. Параметр воспроизводим при
+одинаковом `--seed`. Цвет и движение моделируются приблизительно и требуют
+визуальной проверки на странице.

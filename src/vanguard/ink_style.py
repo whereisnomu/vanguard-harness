@@ -24,6 +24,7 @@ def extract(mapping, output, include_fragments=False, thin=0, include_phrases=Fa
         raise ValueError("Expected 1..500 labeled samples")
     pairs = defaultdict(list)
     entries, gaps, widths, slopes, breaks = [], [], [], [], []
+    letter_samples = []
     observed = []
     phrase_candidates = []
     from .ink_profile import sample_lines
@@ -60,6 +61,8 @@ def extract(mapping, output, include_fragments=False, thin=0, include_phrases=Fa
                 centers.append((x + (left+right)/4, baseline))
                 if len(key) >= 3:
                     widths.append((right-left) / (2 * unit * len(key)))
+                    if key.islower() and all("а" <= c <= "я" or c == "ё" for c in key):
+                        letter_samples.append((key, (right-left)/(2*unit)))
                     occupied = crop.point(lambda c: 255-c).getprojection()[0][left:right]
                     from .ink_connections import boundary_observations
                     for pair, joined in boundary_observations(key, occupied):
@@ -108,6 +111,10 @@ def extract(mapping, output, include_fragments=False, thin=0, include_phrases=Fa
                      fragments=fragment_count, phrases=phrase_count, fragment_keys=fragment_keys, pen_lines=pen_lines,
                      pairs={key: round(statistics.mean(v), 3) for key, v in pairs.items()},
                      pair_counts={key: [sum(v), len(v)] for key, v in pairs.items()})
+        if len({word for word, _ in letter_samples}) >= 8:
+            from .ink_fragments import width_model
+
+            stats["letter_widths"] = width_model(letter_samples)
         root = ET.parse(svg)
         root.getroot().set("data-style", json.dumps(stats))
         from .handwriting import MAX_BANK_BYTES
@@ -127,11 +134,13 @@ def read_style(path):
                 slopes=[max(-.04, min(.04, s)) for s in stats["slopes"]] or [0],
                 breaks=max(.1, min(.65, stats["breaks"])), pairs=stats.get("pairs", {}),
                 pair_counts=stats.get("pair_counts"), fragment_keys=set(stats.get("fragment_keys", [])),
-                pen_lines=stats.get("pen_lines", []))
+                pen_lines=stats.get("pen_lines", []), letter_widths=stats.get("letter_widths", {}),
+                forward_contacts=bool(stats.get("forward_contacts", False)),
+                bridge_guard=bool(stats.get("bridge_guard", False)))
 
 
-@lru_cache(maxsize=1024)
-def edges(path):
+@lru_cache(maxsize=2048)
+def edges(path, forward=False):
     from fontTools.pens.recordingPen import RecordingPen
     from fontTools.svgLib.path import parse_path
 
@@ -165,16 +174,22 @@ def edges(path):
         current = controls[-1]
     if not points:
         return None
+    pool = points
+    if forward:
+        # Prefer the branch where the pen travels in the writing direction.
+        rightward = [p for p in points if p[2] > 0]
+        if rightward:
+            pool = rightward
     contacts = []
     for side in (-1, 1):
-        extreme = min(p[0] for p in points) if side == -1 else max(p[0] for p in points)
-        candidates = [p for p in points if abs(p[0]-extreme) <= 6]
+        extreme = min(p[0] for p in pool) if side == -1 else max(p[0] for p in pool)
+        candidates = [p for p in pool if abs(p[0]-extreme) <= 6]
         contacts.append(min(candidates, key=lambda p: abs(p[0]-extreme) + 3*abs(p[3]/p[2])))
     return tuple(contacts)
 
 
-def contact(path, matrix, side):
-    pair = edges(path)
+def contact(path, matrix, side, forward=False):
+    pair = edges(path, forward)
     if not pair:
         return None
     x, y, tx, ty = pair[side]
@@ -184,11 +199,11 @@ def contact(path, matrix, side):
     return a*x+c*y+e, b*x+d*y+f, slope
 
 
-def stroke_contact(paths, matrix, side):
+def stroke_contact(paths, matrix, side, forward=False):
     """Find the outer writing stroke while ignoring small detached marks."""
     candidates = []
     for path in paths:
-        pair = edges(path)
+        pair = edges(path, forward)
         if pair:
             span = pair[1][0] - pair[0][0]
             candidates.append((span, path, pair))
@@ -200,16 +215,18 @@ def stroke_contact(paths, matrix, side):
         writing = candidates
     _, outer, _ = (min(writing, key=lambda item: item[2][0][0]) if side == 0 else
                    max(writing, key=lambda item: item[2][1][0]))
-    return contact(outer, matrix, side)
+    return contact(outer, matrix, side, forward)
 
 
-def join(start, end, size, rng):
+def join(start, end, size, rng, max_gap=.25, blocked=None):
     if not start or not end:
         return None
     x, y, m1 = start
     dx, dy = end[0]-x, end[1]-y
-    if (not 0 < dx < size*.25 or abs(dy) > min(size*.13, max(size*.06, dx*.75))
+    if (not 0 < dx < size*max_gap or abs(dy) > min(size*.13, max(size*.06, dx*.75))
             or abs(m1-end[2]) > 1.2):
+        return None
+    if blocked is not None and blocked(start, end):
         return None
     overlap = min(size*.012, dx*.22)
     x -= overlap

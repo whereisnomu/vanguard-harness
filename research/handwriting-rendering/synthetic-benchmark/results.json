@@ -1,0 +1,165 @@
+{
+  "seed": 20261219,
+  "seeds_evaluated": [
+    3,
+    11,
+    19,
+    27,
+    41
+  ],
+  "split": {
+    "train_pages": [
+      "train-page.png"
+    ],
+    "holdout_pages": [
+      "holdout-page.png"
+    ],
+    "train_words": [
+      "мама",
+      "каша",
+      "луна",
+      "кот",
+      "лес",
+      "день",
+      "чум",
+      "зной",
+      "пар",
+      "тир",
+      "мина",
+      "пила"
+    ],
+    "holdout_words": [
+      "шило",
+      "нос",
+      "щука",
+      "мир",
+      "сон",
+      "тень",
+      "роща",
+      "ёж"
+    ],
+    "rule": "holdout page excluded from extraction before profile creation"
+  },
+  "samples": {
+    "letters": 22,
+    "train_cells": 56,
+    "holdout_words": 8
+  },
+  "holdout_leaks_in_bank": [],
+  "derived_holdout_keys_in_bank": [],
+  "bridges": {
+    "pairs": 21,
+    "seeds": 5,
+    "attempts": 105,
+    "forward_contacts_changed": 95,
+    "modes": {
+      "baseline": {
+        "accepted": 60,
+        "collisions": 10,
+        "clean_joins_retained": 50
+      },
+      "guard_only": {
+        "accepted": 50,
+        "collisions": 0,
+        "clean_joins_retained": 50
+      },
+      "forward_only": {
+        "accepted": 35,
+        "collisions": 10,
+        "clean_joins_retained": 10
+      },
+      "forward_and_guard": {
+        "accepted": 25,
+        "collisions": 0,
+        "clean_joins_retained": 10
+      }
+    }
+  },
+  "adopted_candidate": "guard_only",
+  "words": {
+    "baseline": {
+      "contour_distance_mean": 1.2793,
+      "contour_distance_median": 1.2521,
+      "contour_distance_min": 0.8055,
+      "contour_distance_max": 2.3193,
+      "word_width_mean": 29.1,
+      "word_width_std": 6.37,
+      "samples": 40
+    },
+    "guard_only": {
+      "contour_distance_mean": 1.2793,
+      "contour_distance_median": 1.2521,
+      "contour_distance_min": 0.8055,
+      "contour_distance_max": 2.3193,
+      "word_width_mean": 29.1,
+      "word_width_std": 6.37,
+      "samples": 40
+    },
+    "both": {
+      "contour_distance_mean": 1.2758,
+      "contour_distance_median": 1.2524,
+      "contour_distance_min": 0.8055,
+      "contour_distance_max": 2.3193,
+      "word_width_mean": 29.16,
+      "word_width_std": 6.41,
+      "samples": 40
+    }
+  },
+  "letters": {
+    "baseline": {
+      "accuracy": 0.6818,
+      "correct": 75,
+      "total": 110,
+      "confusions": {
+        "и->й": 4,
+        "к->й": 4,
+        "е->д": 3,
+        "л->й": 3,
+        "о->д": 3,
+        "а->д": 2,
+        "ж->т": 2,
+        "з->ё": 2,
+        "н->т": 2,
+        "ь->д": 2
+      }
+    },
+    "guard_only": {
+      "accuracy": 0.6818,
+      "correct": 75,
+      "total": 110,
+      "confusions": {
+        "и->й": 4,
+        "к->й": 4,
+        "е->д": 3,
+        "л->й": 3,
+        "о->д": 3,
+        "а->д": 2,
+        "ж->т": 2,
+        "з->ё": 2,
+        "н->т": 2,
+        "ь->д": 2
+      }
+    },
+    "both": {
+      "accuracy": 0.6818,
+      "correct": 75,
+      "total": 110,
+      "confusions": {
+        "и->й": 4,
+        "к->й": 4,
+        "е->д": 3,
+        "л->й": 3,
+        "о->д": 3,
+        "а->д": 2,
+        "ж->т": 2,
+        "з->ё": 2,
+        "н->т": 2,
+        "ь->д": 2
+      }
+    }
+  },
+  "reproducible": true,
+  "comparison_sheet": "comparison-sheet.png",
+  "comparison_key": "comparison-key.json",
+  "elapsed_seconds": 14.06
+}

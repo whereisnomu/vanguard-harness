@@ -1,10 +1,11 @@
 """Bounded placement of neighboring ink forms within a word."""
 
 
-def position_offsets(contacts, connections, size):
+def position_offsets(contacts, connections, size, pairs=None):
     """Minimize join gaps with small independent shifts from the original layout."""
     count = len(contacts)
-    if len(connections) != max(0, count-1) or size <= 0:
+    if (len(connections) != max(0, count-1) or size <= 0
+            or pairs is not None and len(pairs) != len(connections)):
         raise ValueError("Invalid word spacing input")
     if not count:
         return []
@@ -34,4 +35,17 @@ def position_offsets(contacts, connections, size):
                     shifts[i] = max(-limit, min(limit, sum(wanted)/(len(wanted)+.7)))
         return shifts
 
-    return list(zip(solve(0, size*.06), solve(1, size*.035), strict=True))
+    offsets = [list(p) for p in zip(solve(0, size*.06), solve(1, size*.035), strict=True)]
+    if pairs:
+        for i, pair in enumerate(pairs):
+            tail, head = contacts[i][1], contacts[i+1][0]
+            if pair not in ("ля", "аз") or not connections[i] or not tail or not head:
+                continue
+            # Keep the entry of я or з close to the previous stroke.
+            dx = head[0]+offsets[i+1][0] - tail[0]-offsets[i][0] - size*.045
+            dy = head[1]+offsets[i+1][1] - tail[1]-offsets[i][1]
+            for axis, delta, limit in ((0, dx, size*.07), (1, dy, size*.08)):
+                correction = max(-limit, min(limit, delta*.42))
+                offsets[i][axis] += correction
+                offsets[i+1][axis] -= correction
+    return [tuple(p) for p in offsets]

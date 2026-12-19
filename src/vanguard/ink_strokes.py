@@ -99,6 +99,16 @@ def ink_core(points, width, rng, profile, dark, light):
     return result
 
 
+def surface_ink(points, width, rng, detail=None, dark="#162858", light="#344571"):
+    """Layer a narrow, uneven ink core over the edge of a long pen stroke."""
+    if detail is None:
+        widths = [rng.uniform(.78, 1.23) for _ in range(9)]
+        tones = [rng.uniform(.78, 1.15) for _ in range(9)]
+        detail = {"widths": widths, "tones": tones}
+    edge = pen_stroke(points, width, rng, detail["widths"], True)
+    return [(edge, light), *ink_core(points, width*.52, rng, detail, dark, light)]
+
+
 def _measured_line(start, end, rng, anchors, roughness, profile, scale):
     vertices = [start, *anchors, end]
     spans = [math.dist(a, b) for a, b in zip(vertices, vertices[1:])]

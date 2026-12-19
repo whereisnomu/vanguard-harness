@@ -6,10 +6,10 @@ from .ink_style import stroke_contact
 
 
 @lru_cache(maxsize=4096)
-def _ends(paths, advance, baseline):
+def _ends(paths, advance, baseline, forward=False):
     matrix = (1, 0, 0, 1, 0, -baseline)
-    entry = stroke_contact(paths, matrix, 0)
-    exit_point = stroke_contact(paths, matrix, 1)
+    entry = stroke_contact(paths, matrix, 0, forward)
+    exit_point = stroke_contact(paths, matrix, 1, forward)
     if exit_point:
         exit_point = (exit_point[0]-advance, exit_point[1], exit_point[2])
     return entry, exit_point
@@ -29,21 +29,45 @@ def select_forms(keys, bank, style, recent, rng):
     for pos, key in enumerate(keys):
         options = bank[key]
         start = style.get("reference_starts", {}).get(key, len(options))
+        variant_start = style.get("variant_starts", {}).get(key, start)
+        specimen_start = style.get("specimen_starts", {}).get(key, start)
+        variant_start = min(variant_start, specimen_start)
         indices = list(range(len(options)))
         if len(indices) > 16:
-            observed = list(range(start))
-            reference = list(range(start, len(options)))
-            keep = min(2, len(reference))
-            indices = sorted(rng.sample(observed, min(16-keep, len(observed)))
-                             + rng.sample(reference, keep))
+            groups = [list(range(variant_start)), list(range(variant_start, specimen_start)),
+                      list(range(specimen_start, start)), list(range(start, len(options)))]
+            quotas = [16, 6, 6, 2]
+            # Reserve space for each source, then fill unused places from remaining forms.
+            selected = [rng.sample(group, min(quota, len(group)))
+                        for group, quota in zip(groups, quotas, strict=True)]
+            while sum(map(len, selected)) > 16:
+                selected[0].pop()
+            remaining = [i for group, chosen in zip(groups, selected, strict=True)
+                         for i in group if i not in chosen]
+            indices = sorted([i for group in selected for i in group]
+                             + rng.sample(remaining, min(16-sum(map(len, selected)), len(remaining))))
+        if key in style.get("specimen_starts", {}) and len(indices) > 1:
+            indices = [i for i in indices if i != recent.get(key)] or indices
         forms = []
         for index in indices:
             paths, advance, baseline = options[index]
-            entry, exit_point = (_ends(tuple(paths), advance, baseline)
+            entry, exit_point = (_ends(tuple(paths), advance, baseline,
+                                       bool(style.get("forward_contacts")))
                                  if key.isalpha() and not key.isascii() else (None, None))
             forms.append((index, entry, exit_point))
-        local = [-( (2.8 if len(options) > 1 and recent.get(key) == f[0] else 0)
-                    + (6.5 if f[0] >= start else 0) )/temperature for f in forms]
+        observed_count = sum(index < variant_start for index, *_ in forms)
+        variant_count = sum(variant_start <= index < specimen_start for index, *_ in forms)
+        specimen_count = sum(specimen_start <= index < start for index, *_ in forms)
+        variant_penalty = 1.8 + temperature*math.log(max(1, variant_count/max(1, observed_count)))
+        specimen_penalty = (1.5 + temperature*math.log(max(1, specimen_count/max(1, observed_count)))
+                            if observed_count else 0)
+        local = [-( (16 if key in style.get("specimen_starts", {}) else 2.8
+                     ) if len(options) > 1 and recent.get(key) == f[0] else 0)
+                 for f in forms]
+        local = [(v - (6.5 if f[0] >= start else 0)
+                  - (specimen_penalty if specimen_start <= f[0] < start else 0)
+                  - (variant_penalty if variant_start <= f[0] < specimen_start else 0))/temperature
+                 for v, f in zip(local, forms, strict=True)]
         if not pos:
             forwards.append(local)
         else:

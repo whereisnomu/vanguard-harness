@@ -1,0 +1,45 @@
+{
+  "seed": 9127,
+  "columns_per_row": {
+    "шило": [
+      "source",
+      "candidate",
+      "baseline"
+    ],
+    "нос": [
+      "source",
+      "baseline",
+      "candidate"
+    ],
+    "щука": [
+      "candidate",
+      "source",
+      "baseline"
+    ],
+    "мир": [
+      "candidate",
+      "source",
+      "baseline"
+    ],
+    "сон": [
+      "source",
+      "candidate",
+      "baseline"
+    ],
+    "тень": [
+      "candidate",
+      "source",
+      "baseline"
+    ],
+    "роща": [
+      "source",
+      "baseline",
+      "candidate"
+    ],
+    "ёж": [
+      "source",
+      "candidate",
+      "baseline"
+    ]
+  }
+}

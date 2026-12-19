@@ -68,7 +68,7 @@ def parse_document(path):
     blocks = doc.get("blocks")
     if not isinstance(blocks, list) or not 1 <= len(blocks) <= 500:
         raise ValueError("blocks must contain 1..500 entries")
-    for block in blocks:
+    for index, block in enumerate(blocks):
         if not isinstance(block, dict) or len(block) != 1:
             raise ValueError("each block must have exactly one field")
         kind, value = next(iter(block.items()))
@@ -76,6 +76,10 @@ def parse_document(path):
             _text(value, kind, 8000)
         elif kind == "math":
             _math(value)
+        elif kind == "page_break":
+            if (value is not True or index == len(blocks)-1
+                    or index > 0 and isinstance(blocks[index-1], dict) and "page_break" in blocks[index-1]):
+                raise ValueError("page_break must be true and cannot be trailing or consecutive")
         elif kind == "paragraph":
             if not isinstance(value, list) or not 1 <= len(value) <= 200:
                 raise ValueError("paragraph must contain 1..200 parts")
@@ -104,6 +108,10 @@ def _md_text(value):
     return re.sub(r"([\\`*_{}\[\]<>#$|])", r"\\\1", value)
 
 
+_MARKDOWN_PAGE_BREAK = '<div style="break-after: page; page-break-after: always;"></div>'
+_WORD_PAGE_BREAK = '```{=openxml}\n<w:p><w:r><w:br w:type="page"/></w:r></w:p>\n```'
+
+
 def render_source(doc, format_name):
     """Render a validated document as Markdown or LaTeX."""
     tex = format_name == "tex"
@@ -129,6 +137,8 @@ def render_source(doc, format_name):
             lines.append(r"\subsection*{" + escape(value) + "}" if tex else "## " + escape(value))
         elif kind == "text":
             lines.append(escape(value))
+        elif kind == "page_break":
+            lines.append(r"\newpage" if tex else _MARKDOWN_PAGE_BREAK)
         elif kind == "math":
             lines.append((r"\[" + value + r"\]") if tex else "$$\n" + value + "\n$$")
         else:
@@ -197,8 +207,10 @@ def generate_document(input_path, output_stem, formats, font=None, fetch=False):
                 options.append("--only-cached")
             _tool("tectonic", [*options, "document.tex"], work)
         if "docx" in formats:
+            markdown = render_source(doc, "md").replace(_MARKDOWN_PAGE_BREAK, _WORD_PAGE_BREAK)
+            (work / "document-word.md").write_text(markdown, encoding="utf-8")
             _tool("pandoc", ["--from=markdown+tex_math_dollars", "--to=docx",
-                             "--output=document.docx", "document.md"], work)
+                             "--output=document.docx", "document-word.md"], work)
         created = []
         try:
             for fmt, destination in outputs.items():

@@ -3,7 +3,7 @@ import math
 import random
 
 from .handwriting import IDENTITY, _mul, _translate
-from .ink_strokes import axis_position, bowed_line, ink_core, pen_stroke
+from .ink_strokes import axis_position, bowed_line, pen_stroke, surface_ink
 
 
 def graph(m, b, n, c, *, bank=None, style=None, seed=0):
@@ -30,14 +30,8 @@ def graph(m, b, n, c, *, bank=None, style=None, seed=0):
             points = bowed_line(a, z, rng, anchors, roughness, trace["offsets"] if trace else None,
                                 width if detail else None)
             if color == ink and length > 80:
-                # A lighter edge and a narrower ink core approximate uneven deposition.
-                stroke(points, width, "#344571", trace["widths"] if trace else None, bool(detail))
-                if detail:
-                    page.extend((d, IDENTITY, shade) for d, shade in
-                                ink_core(points, width*.46, rng, detail, ink, "#344571"))
-                else:
-                    tones = trace.get("tones", trace["widths"]) if trace else None
-                    stroke(points, width*.46, ink, tones, False)
+                page.extend((d, IDENTITY, shade) for d, shade in
+                            surface_ink(points, width, rng, detail, ink, "#344571"))
             else:
                 stroke(points, width, color, trace["widths"] if trace else None, bool(detail))
             return points
@@ -48,6 +42,16 @@ def graph(m, b, n, c, *, bank=None, style=None, seed=0):
             size *= rng.uniform(.92, 1.10)
             px += rng.uniform(-1.5, 1.5)
             py += rng.uniform(-1.8, 1.8)
+        if not prose and (value in ("x", "y", "p", "V") or
+                          value and all(c in "0123456789-." for c in value) or
+                          value.startswith("A(") and all(c in "A()0123456789-+.;e" for c in value)):
+            # Use clear pen trajectories for the small axis labels and tick numbers.
+            def varied_stroke(points, width):
+                shear = rng.uniform(-.035, .035)
+                stretch = rng.uniform(.98, 1.02)
+                stroke([(x+shear*(y-py), py+stretch*(y-py)) for x, y in points], width)
+            _fallback_label(value, px, py, size, align, varied_stroke)
+            return
         # Reuse the same writer's forms as the text and equations on the other pages.
         from .handwriting import _ink_math, layout
         shapes = None
@@ -102,7 +106,7 @@ def graph(m, b, n, c, *, bank=None, style=None, seed=0):
                     _fallback_label(char, cursor, py, size, 0, stroke)
                 cursor += width
 
-    label("График системы уравнений", 58, 68, 23, prose=True)
+    label("График системы уравнений", 58, 70, 26, prose=True)
     label(_equation(m, b), 70, 112, 19)
     label(_equation(n, c), 290, 112, 19)
 
@@ -130,15 +134,15 @@ def graph(m, b, n, c, *, bank=None, style=None, seed=0):
             _, axis_y = axis_position(horizontal, px, 0)
             stroke([(px+rng.uniform(-.8, .8), axis_y-rng.uniform(3.0, 4.5)),
                     (px+rng.uniform(-.4, .4), axis_y+rng.uniform(3.5, 5.2))], 1.1)
-            label(str(vx), px+1, axis_y+19, 13, .5)
+            label(str(vx), px+1, axis_y+22, 16, .5)
         if vy:
             axis_x, _ = axis_position(vertical, py, 1)
             stroke([(axis_x-rng.uniform(3.1, 4.5), py+rng.uniform(-.5, .5)),
                     (axis_x+rng.uniform(3.5, 5.1), py+rng.uniform(-.7, .7))], 1.1)
-            label(str(vy), axis_x-9, py+4, 13, 1)
-    label("0", ox-7, oy+17, 13, 1)
-    label("x", 554, oy+4, 18)
-    label("y", ox+3, 153, 18)
+            label(str(vy), axis_x-10, py+5, 16, 1)
+    label("0", ox-8, oy+20, 16, 1)
+    label("x", 554, oy+4, 20)
+    label("y", ox+3, 153, 20)
 
     # Draw projections as separate, uneven pen marks from the intersection.
     for a, z in [((cx, cy), (cx, oy)), ((cx, cy), (ox, cy))]:
@@ -173,7 +177,7 @@ def graph(m, b, n, c, *, bank=None, style=None, seed=0):
         ring.append((cx+radius*math.cos(angle), cy+.90*radius*math.sin(angle)))
     stroke(ring, rng.uniform(1.15, 1.45))
     label("A", cx+10, cy-20, 15)
-    label("A("+_number(x)+";"+_number(y)+")", 58, 726, 19)
+    label("A("+_number(x)+";"+_number(y)+")", 58, 728, 22)
     return page
 
 
@@ -200,6 +204,8 @@ def _fallback_label(value, px, py, size, align, stroke):
         "7": [[(.1,.16),(.72,.1),(.51,.42),(.32,.94)]],
         "8": [[(.45,.48),(.16,.26),(.3,.08),(.56,.09),(.68,.27),(.45,.48),(.17,.71),(.23,.91),(.52,.94),(.72,.75),(.45,.48)]],
         "9": [[(.64,.42),(.43,.51),(.17,.4),(.19,.16),(.44,.07),(.68,.19),(.62,.57),(.36,.94)]],
+        "p": [[(.25,.36),(.19,.65),(.11,1.08)],[(.21,.57),(.42,.34),(.65,.39),(.65,.59),(.43,.75),(.18,.72)]],
+        "V": [[(.1,.13),(.23,.52),(.34,.95),(.53,.58),(.73,.09)]],
         "x": [[(.12,.35),(.32,.44),(.64,.91)],[(.66,.31),(.4,.62),(.13,.91)]],
         "y": [[(.13,.31),(.27,.76),(.49,.69),(.69,.29),(.52,.79),(.29,1.08),(.12,1.04)]],
         "A": [[(.08,.94),(.44,.08),(.67,.94)],[(.2,.65),(.58,.61)]],

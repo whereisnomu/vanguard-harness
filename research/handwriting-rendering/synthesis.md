@@ -97,3 +97,38 @@ whether to attempt a join, and geometry can reject it. See `notes/local-evaluati
 Izvod describes context buckets with broader fallback and entry/exit classes [C-017].
 Its compiled font was not available in the repository tree inspected, so no shapes from
 it were added. The project warns against publishing identifiable schoolwork samples.
+
+## Carnot diagram and additional comparison
+
+The renderer can append a normalized ideal-gas Carnot p–V diagram. Its numerical closure
+and process invariants are tested. The curves are illustrative and do not establish personal
+handwriting similarity. A trial with more partially aligned fragments and trials with slant
+adjustment were rejected after local comparisons. See `notes/local-evaluation.md`.
+
+## Contextual contacts and bounded variation
+
+The updated bank adds ten synthetic alternatives per available Cyrillic letter, with optional
+licensed cursive and print-like references. Observed forms remain preferred. Word proportions
+are corrected within a bounded range. A short alternative contact can be tried when the
+first outline contact fails. Its intersection check is approximate. Line-level variation is
+optional and does not infer a writer's fatigue.
+
+Research on anticipatory handwriting and prolonged writing supports testing contextual and
+time-varying behavior. It does not determine the parameters for this writer. Russian teaching
+materials distinguish upper and lower connections. The renderer still cannot recover the
+original pen trajectories from filled outlines. See the two research reviews and
+notes/local-evaluation.md for experiments, limitations and the remaining human review.
+
+## Image-generated specimens and graph ink
+
+Context-dependent forms and ligatures are used in professional type design [C-025].
+Digital-ink models can separate style and content [C-024]. Neither source establishes
+writer similarity for generated Cyrillic. A separately marked synthetic bank can now
+supply connected words, pairs, capitals and mathematical symbols. Connected groups are
+fitted to the personal bank with bounded scaling. The renderer avoids immediate repeats
+when alternative specimens exist.
+
+Long diagram strokes now have a variable-width edge and ink core. The Carnot curves
+retain exact state anchors with bounded deviations. The image-generated chart is an
+illustration and requires independent checking. Private reference scans and generated
+specimens remain outside Git. Human assessment of legibility and similarity is pending.

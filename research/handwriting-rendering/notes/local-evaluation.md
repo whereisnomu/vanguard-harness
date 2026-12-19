@@ -103,3 +103,122 @@ The proxy cannot distinguish pen lifts from segmentation errors. The new rendere
 uses conservative geometry and allows separate letters. A full two-page example was
 inspected at page size. Some forms remain uneven and the graph is unverified against
 a comparable personal graph. Private examples and banks remain outside Git.
+
+## Context fragments and Carnot diagram
+
+An experiment extracted more short groups using partially aligned word boundaries. On 18 words
+with one seed, mean normalized contour distance was 1.7510 for the baseline and 1.7561 for
+the candidate. Lower is closer. Exact target words and matching phrases were excluded.
+Candidate fragments from the target word were also excluded. Baseline fragment provenance
+was unavailable and source scans could overlap training. The difference is small and the
+sample is not independent. Visual inspection found broken and misplaced strokes in some
+candidate groups. The experiment was rejected and the baseline retained.
+
+Global and sampled slant adjustments also increased contour distance and slant error in a
+separate 18-word, three-seed comparison. No slant adjustment was adopted.
+
+The Carnot diagram uses normalized p–V coordinates, two isotherms and two adiabats. Tests
+check closure and the pV and pV^γ invariants. A local render was inspected for label placement.
+No comparable handwritten personal Carnot diagram was available for measuring similarity.
+Private comparison images and source scans remain outside the repository.
+
+## Letter variants, spacing and line variation
+
+A local bank contains 660 generated forms for 66 Cyrillic letters. Each letter has up to ten
+styles. Some forms use licensed cursive or print references, with provenance recorded in the
+private bank. They remain synthetic. There are no ten new observed samples per letter.
+
+A width experiment sampled 48 words from eight images and used two seeds. The width model
+excluded each target image and all selected target words. The underlying glyph bank could
+still include material from those images. Mean absolute width error in source x-height units
+was 1.669 before correction and 1.195 with the selected bounded correction. Mean contour
+distance changed from 1.890 to 1.853. These are geometric measurements, not readability scores.
+
+A separate visual comparison used nine target words and three seeds. In the prototype, the
+baseline produced 100 bridges across 127 join calls. The candidate produced 127 bridges across
+151 calls, including fallback calls. Mean bridge length was 1.921 and 1.793 points respectively.
+A later change added an ink-intersection check to fallback joins. The check samples a straight
+line between contacts and can miss the actual curved path. Some letters still appear separate
+in the comparison. Contact points come from filled outlines and cannot reveal the real pen
+trajectory. The comparison used an earlier profile for the baseline, so it does not isolate the
+effect of the fallback.
+
+A three-page Carnot example was inspected at page size. Larger labels and text were visible,
+although some words remained uneven. The private page renders and comparison sheets are kept
+outside Git. Independent transcription and review of likeness are still needed.
+
+Line variation is a bounded simulation. Its amplitude is a user setting and was not measured
+from the author's fatigue. No private scan or solution was sent to an external service.
+
+## Synthetic benchmark review
+
+The separate synthetic benchmark in synthetic-benchmark/ uses a procedural alphabet and
+held-out words. It does not use personal scans. Across eight words and five seeds, the
+candidate and baseline contour distances were 1.2758 and 1.2793. The letter classifier
+scored 75/110 for both. The candidate guard accepted 25 of 105 attempted bridges versus 60
+for the baseline. Its sampled intersection check flagged zero versus ten collisions.
+These diagnostics use the same geometric guard as the candidate and cannot establish
+human legibility. The generated alphabet is primarily print-like. Forward contacts and the
+guard remain optional pending review on real cursive. The benchmark predates the latest
+fallback contact changes and should be rerun when comparing those changes.
+
+## Final page and source comparison
+
+A private comparison sheet places 11 cropped source words beside two current renders.
+All matching whole-word and phrase keys were removed from the render bank for this sheet.
+Individual glyphs may still come from the same scans. Some generated joins and letter shapes
+remain visibly different from the source. This sheet is for review and is not a blinded test.
+
+The final Carnot PDF was inspected at page size. Diagram labels use short pen trajectories
+for clearer digits and axes. The fourth state label is placed below the curve. Curves retain
+their exact state endpoints and use a bounded, smooth deviation between them. The updated
+synthetic benchmark was rerun locally and returned the same aggregate scores as above.
+
+## Unblinded limitations and a rejected clarity experiment
+
+A local visual transcription trial shuffled the order of baseline and current renders for
+14 words. The assistant transcribed the sheet before reading the key. Both versions scored
+11/14. A second 14-word trial compared current selection with a prototype penalizing shapes
+closer to a different letter in licensed print references. Both scored 13/14. The prototype
+was rejected. Each pair showed the same word twice, so the transcriptions could influence
+each other. These are small assistant-read trials without an independent human reader.
+They provide no evidence that the new renderer improved overall human legibility.
+The sheets, keys and transcriptions remain private.
+
+## Curved cuts for connected fragments
+
+A local prototype found curved cuts through annotated word images with fewer ink pixels on
+the cut than vertical cuts in 12 examples, 48 versus 220. This measures cut placement only.
+In a separate 10-word source-file holdout, just five new fragment keys were available and the
+mean contour distance remained 2.049 for both versions. Existing glyph banks could overlap
+the source file. The prototype was rejected and no seam extraction was enabled.
+
+## Expanded variation bank
+
+The latest bank adds broader but bounded changes in letter proportions and slant. Angular,
+quick and rounded variants also adjust curve handles while preserving their endpoints.
+The 66-letter bank contains 660 forms with no skipped variants. Some use licensed reference
+forms and some reuse observed outlines with transformations.
+
+A third shuffled visual trial used 14 new words. Both the baseline and the latest candidate
+were transcribed correctly for 13/14 words by the assistant. The paired layout and small
+sample limit this result. The trial does not establish a readability improvement.
+
+## Manual connection crop
+
+A local trial cropped ля from the annotated word для and compared it with generated contacts
+on six words across three seeds. The crop was visually compressed and may cut the entry
+stroke. It was rejected. The renderer continues to form the pair from individual letters. The private crop and comparison
+were not added to the repository.
+
+## Target-word connectivity against the committed baseline
+
+The committed HEAD renderer and current renderer each generated 20 seeds per target at
+24 points and 144 dpi. After thresholding at 160, eight-connected ink components smaller
+than five pixels were ignored. The mean component count changed from 1.60 to 1.00 for ля,
+3.70 to 1.85 for джоулях and 4.90 to 3.75 for постоянную. Для remained at 1.00.
+The largest-component fraction for джоулях changed from 0.459 to 0.784.
+
+This measures connected ink, including accidental contacts. It does not measure legibility
+or writing order. Natural handwriting may contain pen lifts. The comparison includes all
+renderer changes, so it cannot isolate the effect of one change.
