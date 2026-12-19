@@ -331,7 +331,9 @@ def layout(doc, bank, seed=0, size=22, text_bank=None, style=None, pace_variatio
 
     def pick(key, options):
         nonlocal math_stroke
-        from .ink_math_forms import select_math_form
+        from .ink_math_forms import math_te_forms, select_math_form
+        if key in ("T", "Т"):
+            options = math_te_forms(options)
         form = select_math_form(options, rng, math_recent.get(key))
         math_recent[key] = tuple(form[0])
         if flow:
@@ -451,9 +453,11 @@ def layout(doc, bank, seed=0, size=22, text_bank=None, style=None, pace_variatio
     def place_word(word, scale, items=None):
         nonlocal x, line_used
         items = items if items is not None else glyphs(word, scale)
-        if style and style.get("letter_widths"):
-            from .ink_proportions import correct_word
-            items = correct_word(items, word, scale, style["letter_widths"])
+        if style:
+            from .ink_proportions import correct_word, readable_word
+            if style.get("letter_widths"):
+                items = correct_word(items, word, scale, style["letter_widths"])
+            items = readable_word(items, word, scale)
         width = sum(item[2] for item in items)
         if line_used and x + width > right:
             newline()
@@ -539,7 +543,8 @@ def layout(doc, bank, seed=0, size=22, text_bank=None, style=None, pace_variatio
                     x += scale * (style["space"]*.31*rng.uniform(.78,1.22) if style else .32)
             else:
                 used_phrase = False
-                if style:
+                # Whole-phrase crops hide individual word heights from the size guard.
+                if style and not flow:
                     for count in (3, 2):
                         end = i+2*(count-1)
                         if end >= len(tokens) or any(tokens[j] != " " for j in range(i+1, end, 2)):
@@ -698,11 +703,14 @@ def _pdf(pages):
 
 def generate_handwriting(input_path, glyph_path, output_stem, formats, seed=0, size=22, fallback=None,
                          extra=(), style=None, plot=None, dpi=144, pair_banks=(), reference_banks=(), carnot=None,
-                         letter_banks=(), pace_variation=.35, careful_joins=False, specimen_banks=(), natural_ink=False):
+                         letter_banks=(), pace_variation=.35, careful_joins=False, specimen_banks=(), natural_ink=False,
+                         scan_texture=False, ink_report=False):
     if careful_joins and not style:
         raise ValueError("--careful-joins requires --style")
     if not formats or set(formats) - {"svg", "pdf", "png"}:
         raise ValueError("formats must be svg, pdf or png")
+    if scan_texture and not set(formats) & {"pdf", "png"}:
+        raise ValueError("--scan-texture requires PDF or PNG output")
     doc, bank = parse_document(input_path), load_ink_bank(glyph_path, style, extra)
     from .ink_pairs import add_pairs
 
@@ -758,14 +766,40 @@ def generate_handwriting(input_path, glyph_path, output_stem, formats, seed=0, s
         for i, page in enumerate(pages, 1):
             suffix = f"-{i:03d}" if len(pages) > 1 else ""
             outputs[Path(str(stem) + suffix + ".svg")] = _svg(page)
+    rasters = []
+    png_data = []
+    if scan_texture or ink_report:
+        from PIL import Image
+        from .ink_png import render_page
+        from .ink_scan import scan_texture as apply_scan_texture
+
+        for i, page in enumerate(pages):
+            data = render_page(page, dpi)
+            with Image.open(io.BytesIO(data)) as source:
+                raster = apply_scan_texture(source, seed + i) if scan_texture else source.convert("RGB")
+            rasters.append(raster)
+            buffer = io.BytesIO()
+            raster.save(buffer, format="PNG", dpi=(dpi, dpi))
+            png_data.append(buffer.getvalue())
     if "pdf" in formats:
-        outputs[Path(str(stem) + ".pdf")] = _pdf(pages)
+        if scan_texture:
+            from .ink_scan import scan_pdf
+
+            outputs[Path(str(stem) + ".pdf")] = scan_pdf(rasters)
+        else:
+            outputs[Path(str(stem) + ".pdf")] = _pdf(pages)
     if "png" in formats:
         from .ink_png import render_page
 
         for i, page in enumerate(pages, 1):
             suffix = f"-{i:03d}" if len(pages) > 1 else ""
-            outputs[Path(str(stem) + suffix + ".png")] = render_page(page, dpi)
+            outputs[Path(str(stem) + suffix + ".png")] = png_data[i-1] if png_data else render_page(page, dpi)
+    if ink_report:
+        import json
+        from .ink_scan import ink_metrics
+
+        report = dict(seed=seed, dpi=dpi, scan_texture=scan_texture, pages=[ink_metrics(r) for r in rasters])
+        outputs[Path(str(stem) + "-ink-report.json")] = json.dumps(report, indent=2).encode("utf-8")
     for path in outputs:
         if path.exists():
             raise FileExistsError(f"output already exists: {path}")

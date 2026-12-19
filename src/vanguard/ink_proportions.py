@@ -56,6 +56,44 @@ def correct_word(items, word, size, widths):
     return result
 
 
+def readable_word(items, word, size):
+    """Gently enlarge undersized Cyrillic words using their visible ink bounds."""
+    match = re.fullmatch(r"([А-Яа-яЁё]{2,16})[.,!?;:…]*", word)
+    if not match or size <= 0:
+        return items
+    left = top = math.inf
+    right = bottom = -math.inf
+    cursor = 0
+    body_heights = []
+    for paths, (a, b, c, d, e, f), advance, jitter, key in items:
+        if key.isalpha() and not key.isascii():
+            ys = []
+            for path in paths:
+                box = _bounds(path)
+                if box:
+                    x0, y0, x1, y1 = box
+                    for x in (x0, x1):
+                        for y in (y0, y1):
+                            px, py = a*x+c*y+e+cursor, b*x+d*y+f+jitter
+                            left, right = min(left, px), max(right, px)
+                            top, bottom = min(top, py), max(bottom, py)
+                            ys.append(py)
+            if key.lower() in "аевзиклмнопрстхчшэюя" and len(key) == 1 and ys:
+                body_heights.append(max(ys)-min(ys))
+        cursor += advance
+    if right <= left or bottom <= top:
+        return items
+    sx = min(1.18, max(1, .30*size*len(match[1])/(right-left)))
+    body = statistics.median(body_heights) if body_heights else None
+    # A joined crop can contain a tall loop while its letter bodies remain small.
+    joined_floor = 1.08 if any(len(key) > 1 and key.isalpha() for *_, key in items) else 1
+    sy = min(1.28, max(joined_floor, .49*size/body if body else .57*size/(bottom-top)))
+    if sx == sy == 1:
+        return items
+    return [(paths, (sx*a, sy*b, sx*c, sy*d, sx*e, sy*f), advance*sx, jitter*sy, key)
+            for paths, (a, b, c, d, e, f), advance, jitter, key in items]
+
+
 def readable_keys(bank):
     """Exclude unusually compressed whole-word crops when individual letters exist."""
     widths = {key: statistics.median(form[1] for form in forms)

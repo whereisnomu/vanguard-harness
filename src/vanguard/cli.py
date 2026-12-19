@@ -436,8 +436,14 @@ def parser():
                              help="Use directional contacts and guard bridges with a style profile")
     handwriting.add_argument("--natural-ink", action="store_true",
                              help="Vary pen motion and ink tone across words and lines")
+    handwriting.add_argument("--scan-texture", action="store_true",
+                             help="Apply reproducible scan texture to PDF and PNG output")
+    handwriting.add_argument("--ink-report", action="store_true",
+                             help="Write descriptive raster metrics to an ink report")
     handwriting.add_argument("--pace-variation", type=float, default=.35,
                              help="Bounded variation across lines, 0..1; 0 disables it")
+    metrics = document_sub.add_parser("ink-metrics", help="Measure visible ink in a local image")
+    metrics.add_argument("image", help="Local raster image")
     glyphs = document_sub.add_parser("glyph-bank", help="Trace isolated glyph images into an SVG bank")
     glyphs.add_argument("manifest", help="JSON mapping text to cropped glyph images")
     glyphs.add_argument("--scan", help="PDF or image with labeled regions in the manifest")
@@ -769,6 +775,12 @@ def main(argv=None):
                 from .glyphs import build_bank
 
                 result = {"glyphs": build_bank(args.manifest, args.output, args.threshold, args.scan)}
+            elif args.document_command == "ink-metrics":
+                from PIL import Image
+                from .ink_scan import ink_metrics
+
+                with Image.open(args.image) as image:
+                    result = ink_metrics(image)
             elif args.document_command == "handwriting":
                 from .handwriting import generate_handwriting
 
@@ -777,7 +789,9 @@ def main(argv=None):
                                               args.style, args.plot, args.dpi, args.pair_bank, args.reference_glyphs, args.carnot,
                                               args.letter_variants, args.pace_variation, careful_joins=args.careful_joins,
                                               **({"specimen_banks": args.specimen_bank} if args.specimen_bank else {}),
-                                              **({"natural_ink": True} if args.natural_ink else {}))
+                                              **({"natural_ink": True} if args.natural_ink else {}),
+                                              **({"scan_texture": True} if args.scan_texture else {}),
+                                              **({"ink_report": True} if args.ink_report else {}))
             else:
                 from .documents import generate_document
 

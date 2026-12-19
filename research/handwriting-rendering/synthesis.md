@@ -132,3 +132,17 @@ Long diagram strokes now have a variable-width edge and ink core. The Carnot cur
 retain exact state anchors with bounded deviations. The image-generated chart is an
 illustration and requires independent checking. Private reference scans and generated
 specimens remain outside Git. Human assessment of legibility and similarity is pending.
+
+## Scan texture and descriptive measurements
+
+The scan effect models mild spatial illumination, grain and ink-density variation.
+Kanungo et al. distinguish optical degradation from page deformation [C-026].
+ShabbyPages demonstrates reproducible synthetic degradation for document images
+[C-027]. The current implementation is a lightweight approximation and has not
+been fitted to a scanner or validated for writer identity.
+
+The local report measures ink darkness, edge fraction, occupied-tile density
+variation and approximate baseline residual and slope. Page content, resolution
+and threshold affect these values. They cannot establish actual pen force.
+Word enlargement is bounded and repeated capital Т prefers a distinct available
+outline. Human review of the rendered page remains necessary.

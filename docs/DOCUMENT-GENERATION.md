@@ -377,3 +377,22 @@ vanguard document handwriting solution.json --glyphs fine.svg --style personal.s
 замкнутых контуров слегка меняется вдоль штриха. Это приближённая модель движения
 пера. Скан не содержит измерений силы нажима. Проверяйте формулы и мелкие детали
 на готовой странице.
+
+### Scan texture and measurements
+
+Use `--scan-texture --ink-report` with `document handwriting` to export a textured
+PDF/PNG and a JSON report. The PDF becomes raster-based at the selected `--dpi`
+(72–300). SVG remains vector. Without `--scan-texture`, PDF remains vector.
+The seed controls the texture. A new page uses the next seed.
+
+`vanguard document ink-metrics page.png` measures visible ink in a local image.
+The report includes the fraction of dark pixels, ink darkness percentiles, edge
+fraction, variation of ink coverage across occupied tiles, and approximate line
+slope and baseline residual. Pixel metrics depend on resolution, threshold and
+page content. Line bands can merge or include diagrams. These are descriptive
+measurements and do not establish authorship, pressure or legibility.
+
+The renderer modestly enlarges small Cyrillic words using visible bounds.
+The adjustment is capped at 18% horizontally and 28% vertically. It prefers a
+different available outline for repeated capital Cyrillic Т. Single-form banks
+still render normally. Inspect the resulting text at page size.

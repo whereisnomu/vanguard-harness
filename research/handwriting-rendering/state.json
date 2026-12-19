@@ -5,13 +5,13 @@
   "question": "How can connected handwriting rendering improve legibility and natural variation?",
   "phase": "review",
   "created_at": "2026-12-19T03:13:33.599544+03:00",
-  "updated_at": "2026-12-19T05:10:19.507203+00:00",
-  "next_action": "Review the private source comparison and final PDF with the writer before claiming improved human readability.",
+  "updated_at": "2026-12-19T07:19:43.648600+00:00",
+  "next_action": "Review CarnotScanV32 with the writer and calibrate metrics on more pages.",
   "done": [
-    "Reviewed 32 sources, tested 660 letter variants and target-word connectivity, inspected the Carnot PDF and system graph, and ran the full test suite."
+    "Added bounded word height correction, alternate math T forms, seeded scan texture and descriptive raster metrics."
   ],
   "open_questions": [
-    "Which joins or labels remain difficult to read at actual page size?"
+    "Do the new word heights and T forms improve readability for the writer?"
   ],
   "budget": {
     "max_sessions": null,

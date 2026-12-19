@@ -112,8 +112,20 @@ def select_forms(keys, bank, style, recent, rng):
                                 for i, value in enumerate(forwards[pos])]))
     selected.reverse()
     result = []
+    previous_te = recent.get("Т")
     for key, forms, index in zip(keys, choices, selected, strict=True):
         original = forms[index][0]
+        if key == "Т":
+            options = bank[key]
+            if (previous_te is not None and previous_te < len(options)
+                    and options[original][0] == options[previous_te][0]):
+                alternatives = [i for i, form in enumerate(options)
+                                if form[0] != options[previous_te][0]]
+                observed = [i for i in alternatives
+                            if i < style.get("variant_starts", {}).get(key, len(options))]
+                if alternatives:
+                    original = rng.choice(observed or alternatives)
+            previous_te = original
         recent[key] = original
         result.append(bank[key][original])
     return result
