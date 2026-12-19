@@ -443,6 +443,7 @@ def parser():
     care = handwriting.add_mutually_exclusive_group()
     care.add_argument("--mood-map", help="JSON timeline of simulated writing care and energy")
     care.add_argument("--care-level", type=float, help="Fixed writing care, 0 (loose) to 100 (neat)")
+    handwriting.add_argument("--slant-map", help="JSON timeline of additional letter slant in degrees")
     handwriting.add_argument("--scan-texture", action="store_true",
                              help="Apply reproducible scan texture to PDF and PNG output")
     handwriting.add_argument("--ink-report", action="store_true",
@@ -459,8 +460,16 @@ def parser():
     care_scale.add_argument("--seed", type=int, default=0, help="Repeatable variation seed")
     care_scale.add_argument("--size", type=float, default=24, help="Text size in points")
     care_scale.add_argument("--dpi", type=int, default=144, help="Preview resolution, 72..300 dpi")
+    direction = document_sub.add_parser("ink-direction-map", help="Create a smooth slant timeline")
+    direction.add_argument("--output", required=True, help="New JSON file")
+    direction.add_argument("--base", type=float, default=0, help="Slant offset in degrees, positive right")
+    direction.add_argument("--spread", type=float, default=5, help="Maximum variation around base")
+    direction.add_argument("--segments", type=int, default=6, help="Number of timeline points, 2..32")
+    direction.add_argument("--seed", type=int, default=0, help="Repeatable variation seed")
     metrics = document_sub.add_parser("ink-metrics", help="Measure visible ink in a local image")
     metrics.add_argument("image", help="Local raster image")
+    slant = document_sub.add_parser("ink-slant", help="Estimate slant by ink band in a local scan")
+    slant.add_argument("image", help="Local raster image")
     glyphs = document_sub.add_parser("glyph-bank", help="Trace isolated glyph images into an SVG bank")
     glyphs.add_argument("manifest", help="JSON mapping text to cropped glyph images")
     glyphs.add_argument("--scan", help="PDF or image with labeled regions in the manifest")
@@ -845,12 +854,24 @@ def main(argv=None):
 
                 with Image.open(args.image) as image:
                     result = ink_metrics(image)
+            elif args.document_command == "ink-slant":
+                from PIL import Image
+                from .ink_slant import estimate_slant
+
+                with Image.open(args.image) as image:
+                    result = estimate_slant(image)
             elif args.document_command == "ink-care-scale":
                 from .ink_care_scale import generate_care_scale
 
                 result = generate_care_scale(args.text, args.glyphs, args.style, args.output,
                                              extra=args.extra_glyphs, pairs=args.pair_bank,
                                              seed=args.seed, size=args.size, dpi=args.dpi)
+            elif args.document_command == "ink-direction-map":
+                from .ink_direction import DirectionMap
+
+                direction = DirectionMap.generated(args.base, args.spread, args.segments, args.seed)
+                direction.write(args.output)
+                result = direction.as_dict()
             elif args.document_command == "handwriting":
                 from .handwriting import generate_handwriting
 
@@ -860,6 +881,7 @@ def main(argv=None):
                                               args.letter_variants, args.pace_variation, careful_joins=args.careful_joins,
                                               **({"specimen_banks": args.specimen_bank} if args.specimen_bank else {}),
                                               **({"natural_ink": True} if args.natural_ink else {}),
+                                              **({"slant_map": args.slant_map} if args.slant_map else {}),
                                                 **({"mood_map": args.mood_map} if args.mood_map else {}),
                                                 **({"care_level": args.care_level}
                                                    if args.care_level is not None else {}),

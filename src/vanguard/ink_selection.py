@@ -73,7 +73,7 @@ def select_forms(keys, bank, style, recent, rng, care=None):
 
             deviations = form_dispersion([options[index] for index, *_ in forms])
             # Neater writing favors the common proportions of the available samples.
-            local = [weight + ((1-care)*.65 - 4*care**2)*deviation
+            local = [weight + ((1-care)*1.0 - 9*care**2)*deviation
                      for weight, deviation in zip(local, deviations, strict=True)]
         if not pos:
             forwards.append(local)

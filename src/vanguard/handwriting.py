@@ -304,7 +304,7 @@ def _supplement(bank, missing, font):
 
 
 def layout(doc, bank, seed=0, size=22, text_bank=None, style=None, pace_variation=.35, natural_ink=False,
-           mood_map=None):
+           mood_map=None, direction_map=None):
     """Return pages of paths and transforms in top down PDF points."""
     size = _number(size, "size", 8, 36)
     rng = random.Random(seed)
@@ -330,11 +330,16 @@ def layout(doc, bank, seed=0, size=22, text_bank=None, style=None, pace_variatio
 
     total_units = max(1, units(doc["title"]) + units(doc["blocks"]))
     mood_cursor = 0
+    current_direction = 0
 
     def advance_mood():
-        nonlocal mood_cursor
+        nonlocal mood_cursor, current_direction
+        progress = (mood_cursor+.5)/total_units
         if flow:
-            flow.set_mood(*mood_map.at((mood_cursor+.5)/total_units))
+            flow.set_mood(*mood_map.at(progress))
+        if direction_map:
+            current_direction = direction_map.at(progress)
+        if flow or direction_map:
             mood_cursor += 1
     text_bank = text_bank or bank
     if style:
@@ -418,7 +423,7 @@ def layout(doc, bank, seed=0, size=22, text_bank=None, style=None, pace_variatio
         if style:
             pace_at_word = pace.at(x, phase)
             care = flow.care if flow else .5
-            variation = 1+.55*(.5-care)
+            variation = .45 + 1.2*(1-care) if flow else 1+.55*(.5-care)
             scale *= (1+rng.uniform(-.06, .07)*variation) * (1 + .035*pace_at_word)
             lean = rng.uniform(-.095, .03) + .035*pace_at_word + motion[2]
             if flow:
@@ -441,13 +446,19 @@ def layout(doc, bank, seed=0, size=22, text_bank=None, style=None, pace_variatio
             sx = scale / 100 * rng.uniform(.99 if group else .97, 1.01 if group else 1.03)
             sy = scale / 100 * rng.uniform(.99 if group else .95, 1.01 if group else 1.05)
             angle = math.radians(rng.uniform(-.45 if group else -1.3, .45 if group else 1.3))
+            if care_style:
+                jitter = .55 + 1.05*(1-care_style.care)
+                sx = scale/100 + (sx-scale/100)*jitter
+                sy = scale/100 + (sy-scale/100)*jitter
+                angle *= jitter
             sx *= motion[0]
             sy *= motion[1]
             if care_style:
                 # The same proportions and slant apply across the word, preserving joins.
                 sx *= care_style.width
                 sy *= care_style.height
-            skew = math.tan(math.radians(rng.uniform(-2, 2)))
+            # SVG coordinates point down, so a rightward top needs a negative shear.
+            skew = math.tan(math.radians(rng.uniform(-2, 2))) - math.tan(math.radians(current_direction))
             if style:
                 skew += lean
                 if care_style:
@@ -472,6 +483,10 @@ def layout(doc, bank, seed=0, size=22, text_bank=None, style=None, pace_variatio
                 from .ink_letters import extend_descender
                 paths = [extend_descender(d, baseline) for d in paths]
             if flow:
+                from .ink_care import care_outline
+
+                paths = [care_outline(d, advance, baseline, round(flow.care, 2), round(flow.phase, 1))
+                         for d in paths]
                 ink_phase, pressure = flow.pressure(index)
                 paths = [pressure_outline(d, ink_phase, pressure * (.8 if group else 1))
                          for d in paths]
@@ -584,7 +599,7 @@ def layout(doc, bank, seed=0, size=22, text_bank=None, style=None, pace_variatio
                 advance_mood()
                 used_phrase = False
                 # Whole-phrase crops hide individual word heights from the size guard.
-                if style and not flow:
+                if style and not flow and not direction_map:
                     for count in (3, 2):
                         end = i+2*(count-1)
                         if end >= len(tokens) or any(tokens[j] != " " for j in range(i+1, end, 2)):
@@ -745,7 +760,7 @@ def _pdf(pages):
 def generate_handwriting(input_path, glyph_path, output_stem, formats, seed=0, size=22, fallback=None,
                          extra=(), style=None, plot=None, dpi=144, pair_banks=(), reference_banks=(), carnot=None,
                          letter_banks=(), pace_variation=.35, careful_joins=False, specimen_banks=(), natural_ink=False,
-                         scan_texture=False, ink_report=False, mood_map=None, care_level=None):
+                         scan_texture=False, ink_report=False, mood_map=None, care_level=None, slant_map=None):
     from .ink_pace import MoodMap
 
     if care_level is not None and mood_map is not None:
@@ -801,8 +816,13 @@ def generate_handwriting(input_path, glyph_path, output_stem, formats, seed=0, s
             raise ValueError(f"Missing text samples: {report['missing_text']}. Supply --fallback-font")
         _supplement(text_bank, report["missing_text"], fallback)
     mood = (fixed_mood or (MoodMap.read(mood_map) if mood_map else MoodMap.generated(seed))) if natural_ink else None
-    pages = (layout(doc, bank, seed, size, text_bank, style, pace_variation, natural_ink=True, mood_map=mood)
-             if natural_ink else layout(doc, bank, seed, size, text_bank, style, pace_variation))
+    from .ink_direction import DirectionMap
+
+    direction = DirectionMap.read(slant_map) if slant_map else None
+    options = {"natural_ink": True, "mood_map": mood} if natural_ink else {}
+    if direction:
+        options["direction_map"] = direction
+    pages = layout(doc, bank, seed, size, text_bank, style, pace_variation, **options)
     if plot:
         from .ink_plot import graph
         pages.append(graph(*plot, bank=text_bank, style=style, seed=seed, natural_ink=natural_ink))
@@ -850,6 +870,8 @@ def generate_handwriting(input_path, glyph_path, output_stem, formats, seed=0, s
         from .ink_scan import ink_metrics
 
         report = dict(seed=seed, dpi=dpi, scan_texture=scan_texture, pages=[ink_metrics(r) for r in rasters])
+        if direction:
+            report["letter_slant_offsets"] = direction.as_dict()
         if mood:
             report["writing_mood"] = mood.as_dict()
             outputs[Path(str(stem) + "-mood-map.json")] = json.dumps(

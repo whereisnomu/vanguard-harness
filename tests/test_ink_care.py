@@ -10,10 +10,10 @@ def test_care_scale_is_bounded_and_round_trips(level):
 
     style = CareStyle.from_percent(level)
     assert style.care == pytest.approx(level / 100)
-    assert .94 <= style.width <= 1.06
-    assert .94 <= style.height <= 1.06
-    assert abs(style.lean) <= .05
-    assert .3 <= style.outline <= 1.4
+    assert .92 - 1e-9 <= style.width <= 1.14 + 1e-9
+    assert .92 <= style.height <= 1.06
+    assert abs(style.lean) <= .14
+    assert .15 <= style.outline <= 2.4
     mood = MoodMap.constant_care(level)
     assert mood.at(.4) == pytest.approx((level / 100, .65))
 
@@ -56,6 +56,18 @@ def test_neat_scale_favors_consistent_available_proportions():
                    for seed in range(150))
 
     assert central_count(1) > central_count(0) + 35
+
+
+def test_scale_changes_contour_and_preserves_baseline_contact():
+    pytest.importorskip("fontTools")
+    from vanguard.ink_care import CareStyle, care_outline
+
+    path = "M4 45 Q20 35 30 55 L25 75 L4 75 Z"
+    assert care_outline(path, 40, 75, 1, .7) == path
+    loose = care_outline(path, 40, 75, 0, .7)
+    assert loose != path
+    assert loose == care_outline(path, 40, 75, 0, .7)
+    assert CareStyle.from_percent(0).width / CareStyle.from_percent(100).width > 1.2
 
 
 def test_care_level_requires_natural_ink_and_excludes_map():

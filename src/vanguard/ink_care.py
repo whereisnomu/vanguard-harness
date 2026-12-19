@@ -1,6 +1,7 @@
 """Bounded typographic controls for the handwriting care scale."""
 
 from dataclasses import dataclass
+from functools import lru_cache
 import math
 from statistics import median
 
@@ -25,19 +26,49 @@ class CareStyle:
 
     @property
     def width(self):
-        return 1 + .08 * (.5 - self.care)
+        return 1.14 - .22 * self.care
 
     @property
     def height(self):
-        return 1 + .06 * (self.care - .5)
+        return .92 + .14 * self.care
 
     @property
     def lean(self):
-        return .08 * (.5 - self.care)
+        return .14 - .18 * self.care
 
     @property
     def outline(self):
-        return .35 + (1 - self.care)
+        return .15 + 2.25 * (1 - self.care)
+
+
+@lru_cache(maxsize=16384)
+def care_outline(path, advance, baseline, care, phase):
+    """Vary the curvature of an outline while keeping its baseline contacts fixed."""
+    if care >= 1:
+        return path
+    from fontTools.pens.recordingPen import RecordingPen
+    from fontTools.pens.svgPathPen import SVGPathPen
+    from fontTools.svgLib.path import parse_path
+
+    pen = RecordingPen()
+    parse_path(path, pen)
+    output = SVGPathPen(None)
+    looseness = (1-care) ** 1.2
+    for operation, points in pen.value:
+        changed = []
+        for point in points:
+            if point is None:
+                changed.append(None)
+                continue
+            x, y = point
+            v = max(-1, min(1.25, (baseline-y)/75))
+            u = max(-1, min(1, x/max(advance, 1)-.5))
+            dx = looseness * advance * (.14*math.sin(math.pi*v)*math.sin(phase)
+                                         + .08*v*v*math.cos(phase))
+            dy = looseness * 75 * .09*u*v*math.cos(phase)
+            changed.append((x+dx, y+dy))
+        getattr(output, operation)(*changed)
+    return output.getCommands()
 
 
 def form_dispersion(forms):

@@ -36,7 +36,7 @@ def generate_care_scale(text, glyphs, style_path, output, *, extra=(), pairs=(),
     if missing:
         raise ValueError(f"Missing text samples: {missing}")
 
-    samples = []
+    samples, measurements = [], []
     for level in (0, 25, 50, 75, 100):
         pages = layout(doc, bank, seed=seed, size=size, style=style, natural_ink=True,
                        mood_map=MoodMap.constant_care(level))
@@ -47,6 +47,8 @@ def generate_care_scale(text, glyphs, style_path, output, *, extra=(), pairs=(),
         bounds = ImageChops.difference(image, Image.new("RGB", image.size, "white")).getbbox()
         if not bounds:
             raise ValueError("care scale sample contains no visible ink")
+        measurements.append({"level": level, "ink_width_px": bounds[2]-bounds[0],
+                             "ink_height_px": bounds[3]-bounds[1]})
         samples.append((level, image.crop((0, 0, min(image.width, bounds[2]+12),
                                            min(image.height, bounds[3]+12)))))
 
@@ -80,4 +82,5 @@ def generate_care_scale(text, glyphs, style_path, output, *, extra=(), pairs=(),
         for target in created:
             target.unlink(missing_ok=True)
         raise
-    return {"files": [str(path) for path in targets], "levels": [0, 25, 50, 75, 100], "seed": seed}
+    return {"files": [str(path) for path in targets], "levels": [0, 25, 50, 75, 100],
+            "seed": seed, "measurements": measurements}

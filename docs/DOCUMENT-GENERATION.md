@@ -438,10 +438,32 @@ vanguard document ink-care-scale --text "Разность энергий и те
 ```
 
 The comparison command writes a PNG and a PDF with the same text and seed at
-0, 25, 50, 75 and 100. Add `--extra-glyphs` and `--pair-bank` to use
+0, 25, 50, 75 and 100. Its JSON output includes measured ink bounds in pixels.
+Add `--extra-glyphs` and `--pair-bank` to use
 additional local samples. Existing output files are preserved. For changes
 within a document, use `--mood-map` with `care` values from 0 to 1.
 The constant level and timeline options are mutually exclusive.
+
+### Direction by text section
+
+`ink-direction-map` creates a repeatable, editable timeline. Angles are
+additional letter slant in degrees relative to the selected style. Positive
+values lean the top of a letter right. Negative values lean it left. The
+generator interpolates between points across text tokens and formulas.
+Handedness is a user preference and is not inferred from a scan.
+
+```text
+vanguard document ink-direction-map --output direction.json --base -3 --spread 5 --segments 6 --seed 42
+vanguard document handwriting solution.json --glyphs bank.svg --style style.svg --natural-ink --care-level 75 --slant-map direction.json --output notes --format pdf png
+vanguard document ink-slant scan.png
+```
+
+`ink-slant` reports an exploratory projection-profile estimate per horizontal
+ink band. Rotation, diagrams and letter shapes affect the result. The score gap
+is uncalibrated and cannot establish handedness or physical pen pressure.
+Projection profiles and the distinction between baseline slope and letter slant
+are discussed in [Normalization of unconstrained handwritten words in terms of
+Slope and Slant Correction](https://www.sciencedirect.com/science/article/pii/S0167865519303046).
 
 ### Local handwriting onboarding
 
