@@ -104,9 +104,9 @@ def graph(hot, cold, gamma, *, bank=None, style=None, seed=0, expansion=3.0, nat
         profiles = style.get("pen_lines", []) if style else []
         length = sum(math.dist(a, b) for a, b in zip(points, points[1:]))
         detail = rng.choice(profiles).get("detail") if profiles and length > 80 else None
-        if natural_ink and length > 12:
+        if natural_ink and length > 6:
             page.extend((path, IDENTITY, color) for path, color in
-                        handwritten_ink(points, width*1.4, rng, detail))
+                        handwritten_ink(points, width*1.12, rng, detail, expressive=True))
             return
         if length > 80:
             page.extend((path, IDENTITY, color) for path, color in
@@ -218,7 +218,7 @@ def graph(hot, cold, gamma, *, bank=None, style=None, seed=0, expansion=3.0, nat
         drawn = _pen_curve(points, trace, rng, roughness=4.2)
         points = _bounded_curve(points, drawn, [c for j, c in enumerate(exact_curves) if j != leg])
         curves.append(points)
-        stroke(points, rng.uniform(1.7, 1.95) if natural_ink else 1.6)
+        stroke(points, rng.uniform(1.35, 1.7) if natural_ink else 1.6)
 
     for index, points in enumerate(curves):
         others = [p for j, curve in enumerate(curves) if j != index for p in curve]

@@ -113,9 +113,9 @@ def formula(value, size=22, *, improved=True):
     return {'paths': items, 'metrics': _metrics(items, rules, size), 'baseline': before}
 
 
-def _spaced_ink_math(value, size, bank, rng, pick=None):
+def _spaced_ink_math(value, size, bank, rng, pick=None, handwritten_rules=False):
     from vanguard.handwriting import _math_symbols
-    ink = _ink_math(value, size, bank, rng, pick)
+    ink = _ink_math(value, size, bank, rng, pick, handwritten_rules=handwritten_rules)
     shape, symbols = _math_symbols(value, size)
     rules = len(shape.rects)
     if ink is None:

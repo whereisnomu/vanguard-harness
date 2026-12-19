@@ -189,7 +189,7 @@ def _equals(em, x, y, rng):
                        x+em*rng.uniform(.05,.11), -y+em*(level*gap-.29))
 
 
-def _ink_math(value, size, bank, rng, pick=None):
+def _ink_math(value, size, bank, rng, pick=None, handwritten_rules=False):
     """Keep MathText positions and fraction rules when every symbol has an ink sample."""
     shape, symbols = _math_symbols(value, size)
     if not symbols or any(key not in bank and not (pick and key == "⋅") for key, *_ in symbols):
@@ -238,7 +238,15 @@ def _ink_math(value, size, bank, rng, pick=None):
         for stroke in strokes:
             paths.append((_warp_path(stroke, advance, variant), matrix))
     for x, y, w, h in shape.rects:
-        paths.append((f"M0 0H{w}V{h}H0Z", _translate(x, -y-h)))
+        if handwritten_rules and w > 2:
+            from .ink_strokes import pen_stroke
+
+            rule = pen_stroke([(0, h/2), (w*.38, h/2+rng.uniform(-.22, .22)),
+                               (w*.72, h/2+rng.uniform(-.22, .22)), (w, h/2)],
+                              max(.65, h*1.05), rng)
+            paths.append((rule, _translate(x, -y-h)))
+        else:
+            paths.append((f"M0 0H{w}V{h}H0Z", _translate(x, -y-h)))
     return paths, shape.width, shape.height - shape.depth, shape.depth
 
 
@@ -304,7 +312,8 @@ def _supplement(bank, missing, font):
 
 
 def layout(doc, bank, seed=0, size=22, text_bank=None, style=None, pace_variation=.35, natural_ink=False,
-           mood_map=None, direction_map=None, roundness=None, shape_map=None):
+           mood_map=None, direction_map=None, roundness=None, shape_map=None, audit_words=None,
+           size_factors=None):
     """Return pages of paths and transforms in top down PDF points."""
     size = _number(size, "size", 8, 36)
     rng = random.Random(seed)
@@ -364,7 +373,8 @@ def layout(doc, bank, seed=0, size=22, text_bank=None, style=None, pace_variatio
     if natural_ink:
         # Shape individual letters when possible; retain whole forms as a fallback
         # for characters absent from the bank.
-        keys = [key for key in keys if len(key) == 1 or not key.isalpha()
+        atlas_keys = style.get("atlas_keys", set()) if style else set()
+        keys = [key for key in keys if len(key) == 1 or not key.isalpha() or key in atlas_keys
                 or any(char not in text_bank for char in key)]
     pages = [[]]
     x, y = MARGIN, MARGIN + size
@@ -395,7 +405,7 @@ def layout(doc, bank, seed=0, size=22, text_bank=None, style=None, pace_variatio
         style = {**style, "connection_model": ConnectionModel(style)}
         x, y = 31, 44
         right, bottom = PAGE_W - 32, PAGE_H - 45
-        line_height = size * 1.19
+        line_height = size * (1.4 if style.get("atlas_keys") else 1.19)
         forward = bool(style.get("forward_contacts"))
         guard = bool(style.get("bridge_guard"))
         slope = rng.choice(style["slopes"])
@@ -438,6 +448,10 @@ def layout(doc, bank, seed=0, size=22, text_bank=None, style=None, pace_variatio
 
         result = []
         motion = flow.word() if flow else (1, 1, 0, 0)
+        fit_jitter = style.get("fit_jitter", 1) if style else 1
+        if fit_jitter != 1:
+            motion = (1+(motion[0]-1)*fit_jitter, 1+(motion[1]-1)*fit_jitter,
+                      motion[2]*fit_jitter, motion[3]*fit_jitter)
         care_style = CareStyle(flow.care) if flow else None
         if style:
             pace_at_word = pace.at(x, phase)
@@ -448,9 +462,9 @@ def layout(doc, bank, seed=0, size=22, text_bank=None, style=None, pace_variatio
             if flow:
                 lean += .045*(.5-care)
             offset = 0
+        preferred = (set(style.get("specimen_starts", ())) | set(style.get("atlas_keys", ()))) if style else ()
         segments = list(_segments(word, keys, style.get("fragment_keys", ()) if style else (),
-                                  style.get("synthetic_pairs", ()) if style else (),
-                                  style.get("specimen_starts", ()) if style else ()))
+                                  style.get("synthetic_pairs", ()) if style else (), preferred))
         if any(key not in text_bank for key in segments):
             missing = next(key for key in segments if key not in text_bank)
             raise ValueError(f"glyph bank has no entry for {missing!r} in {word!r}")
@@ -480,6 +494,7 @@ def layout(doc, bank, seed=0, size=22, text_bank=None, style=None, pace_variatio
             skew = math.tan(math.radians(rng.uniform(-2, 2))) - math.tan(math.radians(current_direction))
             if style:
                 skew += lean
+                skew -= math.tan(math.radians(style.get("fit_slant", 0)))
                 if care_style:
                     skew += care_style.lean
                 if key.isalpha() or " " in key:
@@ -509,7 +524,8 @@ def layout(doc, bank, seed=0, size=22, text_bank=None, style=None, pace_variatio
                 paths = [care_outline(d, advance, baseline, round(flow.care, 2), round(flow.phase, 1))
                          for d in paths]
                 ink_phase, pressure = flow.pressure(index)
-                paths = [pressure_outline(d, ink_phase, pressure * (.8 if group else 1))
+                paths = [pressure_outline(d, ink_phase, pressure * (.8 if group else 1)
+                                          * (style.get("fit_pressure", 1) if style else 1))
                          for d in paths]
             varied = [_warp_path(d, advance, variant) for d in paths]
             if flow:
@@ -528,10 +544,16 @@ def layout(doc, bank, seed=0, size=22, text_bank=None, style=None, pace_variatio
         nonlocal x, line_used
         items = items if items is not None else glyphs(word, scale)
         if style:
-            from .ink_proportions import correct_word, readable_word
+            from .ink_proportions import correct_word, readable_atlas, readable_word
             if style.get("letter_widths"):
                 items = correct_word(items, word, scale, style["letter_widths"])
             items = readable_word(items, word, scale)
+            if style.get("atlas_keys"):
+                items = readable_atlas(items, scale, style["atlas_keys"])
+        factor = (size_factors or {}).get(word, 1)
+        if factor != 1:
+            items = [(paths, (a, factor*b, c, factor*d, e, factor*f), advance, factor*jitter, key)
+                     for paths, (a, b, c, d, e, f), advance, jitter, key in items]
         width = sum(item[2] for item in items)
         if line_used and x + width > right:
             newline()
@@ -560,11 +582,13 @@ def layout(doc, bank, seed=0, size=22, text_bank=None, style=None, pace_variatio
                         probability = style["join_probability"]
                     if current_joins is not None:
                         probability = current_joins
+                    probability = max(0, min(1, probability + style.get("fit_joins", 0)))
                     connections[i] = rng.random() < probability
             pairs = [(items[i][4][-1] + items[i+1][4][0]).lower() for i in range(len(connections))]
             offsets = position_offsets(contacts, connections, scale, pairs)
         previous = None
         previous_shape = None
+        audit_bounds = {}
         for i, (paths, transform, advance, jitter, key) in enumerate(items):
             if line_used and x + advance > right:
                 newline()
@@ -573,6 +597,16 @@ def layout(doc, bank, seed=0, size=22, text_bank=None, style=None, pace_variatio
             room(line_height * 0.3)
             shift_x, shift_y = offsets[i]
             matrix = _mul(_translate(x + shift_x, y + jitter + drift(x) + shift_y), transform)
+            if audit_words is not None:
+                from .ink_proportions import _bounds
+
+                a, b, c, d, e, f = matrix
+                points = audit_bounds.setdefault((len(pages)-1, round(y, 1)), [])
+                for path in paths:
+                    box = _bounds(path)
+                    if box:
+                        x0, y0, x1, y1 = box
+                        points.extend((a*u+c*v+e, b*u+d*v+f) for u in (x0, x1) for v in (y0, y1))
             if style and key.isalpha() and not key.isascii():
                 if previous and line_used and i and connections[i-1]:
                     entry = stroke_contact(paths, matrix, 0, forward)
@@ -607,6 +641,28 @@ def layout(doc, bank, seed=0, size=22, text_bank=None, style=None, pace_variatio
                 pages[-1].extend((d, matrix) for d in paths)
             x += advance
             line_used = True
+        if audit_words is not None:
+            parts = word.split()
+            for (page_index, baseline), points in audit_bounds.items():
+                if not points or not parts:
+                    continue
+                x_min, x_max = min(p[0] for p in points), max(p[0] for p in points)
+                y_min, y_max = min(p[1] for p in points), max(p[1] for p in points)
+                if x_max <= x_min or y_max <= y_min:
+                    continue
+                # Whole-phrase outlines have no word boundaries. Split their box
+                # proportionally for review, and retain that limitation in the manifest.
+                total = sum(len(part) for part in parts) + len(parts)-1
+                cursor = 0
+                phrase_id = len(audit_words) if len(parts) > 1 else None
+                for part in parts:
+                    start = x_min+(x_max-x_min)*cursor/total
+                    cursor += len(part)
+                    end = x_min+(x_max-x_min)*cursor/total
+                    audit_words.append(dict(page=page_index, baseline=baseline, text=part,
+                                            bbox=[start, y_min, end, y_max], phrase_id=phrase_id,
+                                            source_word=word))
+                    cursor += 1
 
     def text(value, scale):
         nonlocal x
@@ -623,8 +679,8 @@ def layout(doc, bank, seed=0, size=22, text_bank=None, style=None, pace_variatio
             else:
                 advance_mood()
                 used_phrase = False
-                # Whole-phrase crops hide individual word heights from the size guard.
-                if style and not flow and not direction_map:
+                # In natural mode only explicitly selected atlas phrases may be used.
+                if style and ((not flow and not direction_map) or style.get("atlas_keys")):
                     for count in (3, 2):
                         end = i+2*(count-1)
                         if end >= len(tokens) or any(tokens[j] != " " for j in range(i+1, end, 2)):
@@ -633,7 +689,8 @@ def layout(doc, bank, seed=0, size=22, text_bank=None, style=None, pace_variatio
                         if not last:
                             continue
                         phrase = " ".join([*tokens[i:end:2], last[1]])
-                        if phrase not in text_bank:
+                        if (phrase not in text_bank or ((flow or direction_map)
+                                and phrase not in style.get("atlas_keys", ()))):
                             continue
                         items = glyphs(phrase, scale)
                         if sum(item[2] for item in items) > right-31:
@@ -661,7 +718,7 @@ def layout(doc, bank, seed=0, size=22, text_bank=None, style=None, pace_variatio
     def formula(value, scale, display):
         nonlocal x, y, line_used
         advance_mood()
-        ink = _ink_math(value, scale, bank, rng, pick if style else None)
+        ink = _ink_math(value, scale, bank, rng, pick if style else None, handwritten_rules=bool(flow))
         if ink:
             shapes, width, ascent, descent = ink
         else:
@@ -691,6 +748,20 @@ def layout(doc, bank, seed=0, size=22, text_bank=None, style=None, pace_variatio
                              for i, (d, transform) in enumerate(shapes))
         else:
             pages[-1].extend((d, _mul(matrix, transform)) for d, transform in shapes)
+        if audit_words is not None:
+            from .ink_proportions import _bounds
+
+            points = []
+            for path, transform in shapes:
+                box = _bounds(path)
+                if box:
+                    a, b, c, d, e, f = _mul(matrix, transform)
+                    x0, y0, x1, y1 = box
+                    points.extend((a*u+c*v+e, b*u+d*v+f) for u in (x0, x1) for v in (y0, y1))
+            if points:
+                audit_words.append(dict(page=len(pages)-1, baseline=round(y, 1), role="formula",
+                                        text="", bbox=[min(p[0] for p in points), min(p[1] for p in points),
+                                                       max(p[0] for p in points), max(p[1] for p in points)]))
         if display:
             newline(max(line_height, descent + size + 8))
         else:
@@ -786,7 +857,10 @@ def generate_handwriting(input_path, glyph_path, output_stem, formats, seed=0, s
                          extra=(), style=None, plot=None, dpi=144, pair_banks=(), reference_banks=(), carnot=None,
                          letter_banks=(), pace_variation=.35, careful_joins=False, specimen_banks=(), natural_ink=False,
                          scan_texture=False, ink_report=False, mood_map=None, care_level=None, slant_map=None,
-                         roundness=None, shape_map=None, stroke_bank=None, letterform=None):
+                         roundness=None, shape_map=None, stroke_bank=None, letterform=None,
+                         atlas_banks=(), atlas_mode="all", atlas_slant=0, atlas_care=.65, atlas_weight=1.1,
+                         atlas_stroke_width=None, legibility_audit=False, fit_analyzers=False,
+                         atlas_influence=None):
     from .ink_pace import MoodMap
 
     if care_level is not None and mood_map is not None:
@@ -799,6 +873,15 @@ def generate_handwriting(input_path, glyph_path, output_stem, formats, seed=0, s
         raise ValueError("--roundness and --shape-map are mutually exclusive")
     if letterform and not stroke_bank:
         raise ValueError("--letterform requires --stroke-bank")
+    if atlas_banks and not natural_ink:
+        raise ValueError("--atlas-bank requires --natural-ink")
+    if fit_analyzers and not (atlas_banks and natural_ink):
+        raise ValueError("--fit-analyzers requires an atlas and --natural-ink")
+    if atlas_influence is not None and (isinstance(atlas_influence, bool)
+            or not isinstance(atlas_influence, (int, float)) or not 0 <= atlas_influence <= 1):
+        raise ValueError("Atlas influence must be between 0 and 1")
+    if atlas_influence is not None and not atlas_banks:
+        raise ValueError("--atlas-influence requires an atlas")
     if roundness is not None:
         from .ink_care import CareStyle
 
@@ -820,6 +903,19 @@ def generate_handwriting(input_path, glyph_path, output_stem, formats, seed=0, s
         if (letterform or "mixed") == "mixed":
             stroke_starts = {key: len(forms) for key, forms in bank.items()}
         apply_stroke_bank(bank, stroke_bank, letterform or "mixed")
+    atlas_keys, atlas_starts, atlas_profiles = set(), {}, {}
+    if atlas_banks:
+        from .ink_atlas import select_atlas
+        from .ink_math_strokes import add_math_strokes
+
+        add_math_strokes(bank)
+        selected, atlas_keys = select_atlas(atlas_banks, mode=atlas_mode, slant=atlas_slant,
+                                             care=atlas_care, weight=atlas_weight,
+                                             stroke_width=atlas_stroke_width, seed=seed,
+                                             profiles=atlas_profiles, dynamic=True)
+        for key, forms in selected.items():
+            atlas_starts[key] = len(bank.get(key, ()))
+            bank.setdefault(key, []).extend(forms)
     from .ink_pairs import add_pairs
 
     synthetic_pairs = add_pairs(bank, pair_banks)
@@ -851,6 +947,11 @@ def generate_handwriting(input_path, glyph_path, output_stem, formats, seed=0, s
         style["variant_starts"] = variant_starts
         style["specimen_starts"] = specimen_starts
         style["stroke_starts"] = stroke_starts
+        style["atlas_keys"] = atlas_keys
+        style["atlas_starts"] = atlas_starts
+        style["atlas_profiles"] = atlas_profiles
+        style["atlas_influence"] = atlas_influence
+        style["atlas_targets"] = dict(slant=atlas_slant, weight=atlas_weight, stroke_width=atlas_stroke_width)
         if stroke_bank and letterform in ("print", "cursive"):
             style["join_probability"] = .05 if letterform == "print" else .9
         if careful_joins:
@@ -868,6 +969,9 @@ def generate_handwriting(input_path, glyph_path, output_stem, formats, seed=0, s
     options = {"natural_ink": True, "mood_map": mood} if natural_ink else {}
     if direction:
         options["direction_map"] = direction
+    audit_words = []
+    if legibility_audit or fit_analyzers:
+        options["audit_words"] = audit_words
     if roundness is not None:
         options["roundness"] = roundness
     if shape_map:
@@ -876,6 +980,95 @@ def generate_handwriting(input_path, glyph_path, output_stem, formats, seed=0, s
         shape_map = ShapeMap.read(shape_map)
         options["shape_map"] = shape_map
     pages = layout(doc, bank, seed, size, text_bank, style, pace_variation, **options)
+    calibration = None
+    if legibility_audit and atlas_banks:
+        from PIL import Image
+        from .ink_generated_audit import measure_legibility
+        from .ink_png import render_page
+
+        def measure_layout(candidate_pages, candidate_words):
+            images = []
+            for page in candidate_pages:
+                with Image.open(io.BytesIO(render_page(page, dpi))) as image:
+                    images.append(image.convert("RGB"))
+            return measure_legibility(images, candidate_words, dpi)
+
+        before, factors = measure_layout(pages, audit_words)
+        calibration = dict(before=before, after=before, accepted=False, proposed_factors=factors)
+        if factors:
+            candidate_words = []
+            candidate_options = dict(options, audit_words=candidate_words, size_factors=factors)
+            candidate_pages = layout(doc, bank, seed, size, text_bank, style, pace_variation, **candidate_options)
+            after, _ = measure_layout(candidate_pages, candidate_words)
+            calibration["candidate_loss"] = after
+            if after < before:
+                pages, audit_words = candidate_pages, candidate_words
+                options = dict(options, size_factors=factors)
+                calibration.update(after=after, accepted=True)
+    fit_report = None
+    if fit_analyzers:
+        from PIL import Image
+        from .ink_fit import measure_fit, next_controls
+        from .ink_png import render_page
+
+        def score(candidate_pages, candidate_words):
+            images = []
+            for page in candidate_pages:
+                with Image.open(io.BytesIO(render_page(page, dpi))) as image:
+                    images.append(image.convert("RGB"))
+            return measure_fit(images, candidate_words, dpi, size, atlas_slant,
+                               atlas_stroke_width or 7*atlas_weight/1.1, mood, direction, style)
+
+        best = score(pages, audit_words)
+        fit_report = dict(initial=best, attempts=[], controls={}, limitations=(
+            "Geometry proxies only. Care targets are authored scenarios; emotion and physical "
+            "pressure cannot be recovered from the raster. Graphs and formulas are excluded."))
+        controls = {}
+        for _ in range(2):
+            proposed = next_controls(controls, best)
+            # Try the joint correction and individual controls. Raster estimators
+            # are noisy, so one unsuccessful joint proposal must not end the fit.
+            candidates = [proposed] + [dict(controls, **{key: value}) for key, value in proposed.items()]
+            improved = False
+            for candidate in candidates:
+                candidate_style = dict(style, **candidate)
+                candidate_words = []
+                candidate_options = dict(options, audit_words=candidate_words)
+                candidate_pages = layout(doc, bank, seed, size, text_bank, candidate_style, pace_variation,
+                                         **candidate_options)
+                measured = score(candidate_pages, candidate_words)
+                accepted = (measured["loss"] < best["loss"]
+                            and measured["legibility_loss"] <= fit_report["initial"]["legibility_loss"] + .01)
+                fit_report["attempts"].append(dict(controls=candidate, loss=measured["loss"], accepted=accepted))
+                if accepted:
+                    pages, audit_words, best, controls = candidate_pages, candidate_words, measured, candidate
+                    improved = True
+            if not improved:
+                break
+        from .ink_generated_audit import measure_legibility
+
+        images = []
+        for page in pages:
+            with Image.open(io.BytesIO(render_page(page, dpi))) as image:
+                images.append(image.convert("RGB"))
+        _, corrections = measure_legibility(images, audit_words, dpi)
+        if corrections:
+            factors = dict(options.get("size_factors", {}))
+            for word, factor in corrections.items():
+                factors[word] = min(1.4, factors.get(word, 1)*factor)
+            candidate_words = []
+            candidate_options = dict(options, audit_words=candidate_words, size_factors=factors)
+            candidate_pages = layout(doc, bank, seed, size, text_bank, dict(style, **controls), pace_variation,
+                                     **candidate_options)
+            measured = score(candidate_pages, candidate_words)
+            accepted = (measured["legibility_loss"] < best["legibility_loss"]
+                        and measured["legibility_loss"] <= fit_report["initial"]["legibility_loss"] + .01
+                        and measured["loss"] <= min(fit_report["initial"]["loss"], best["loss"] + .04))
+            fit_report["final_size_review"] = dict(accepted=accepted, factors=corrections,
+                                                   candidate_loss=measured["loss"])
+            if accepted:
+                pages, audit_words, best = candidate_pages, candidate_words, measured
+        fit_report.update(final=best, controls=controls)
     if plot:
         from .ink_plot import graph
         pages.append(graph(*plot, bank=text_bank, style=style, seed=seed, natural_ink=natural_ink))
@@ -886,13 +1079,18 @@ def generate_handwriting(input_path, glyph_path, output_stem, formats, seed=0, s
     if not stem.parent.is_dir():
         raise ValueError("output directory must already exist")
     outputs = {}
+    if fit_report:
+        import json
+
+        outputs[Path(str(stem) + "-fit-report.json")] = json.dumps(
+            fit_report, ensure_ascii=False, indent=2).encode("utf-8")
     if "svg" in formats:
         for i, page in enumerate(pages, 1):
             suffix = f"-{i:03d}" if len(pages) > 1 else ""
             outputs[Path(str(stem) + suffix + ".svg")] = _svg(page)
     rasters = []
     png_data = []
-    if scan_texture or ink_report:
+    if scan_texture or ink_report or legibility_audit:
         from PIL import Image
         from .ink_png import render_page
         from .ink_scan import scan_texture as apply_scan_texture
@@ -921,8 +1119,19 @@ def generate_handwriting(input_path, glyph_path, output_stem, formats, seed=0, s
     if ink_report:
         import json
         from .ink_scan import ink_metrics
+        from .ink_slant import estimate_slant
 
-        report = dict(seed=seed, dpi=dpi, scan_texture=scan_texture, pages=[ink_metrics(r) for r in rasters])
+        measured = []
+        for raster in rasters:
+            metrics = ink_metrics(raster)
+            slant = estimate_slant(raster)
+            metrics["slant_proxy_deg"] = slant["median_slant_deg"]
+            metrics["slant_bands"] = slant["bands"]
+            metrics["stroke_width_proxy_px"] = round(2/max(metrics["edge_fraction"], .01), 3)
+            measured.append(metrics)
+        report = dict(seed=seed, dpi=dpi, scan_texture=scan_texture, pages=measured,
+                      measurement_limits="Image proxies depend on DPI, rotation and diagrams. "
+                                         "They do not measure physical pressure or emotion.")
         if direction:
             report["letter_slant_offsets"] = direction.as_dict()
         if shape_map:
@@ -931,6 +1140,12 @@ def generate_handwriting(input_path, glyph_path, output_stem, formats, seed=0, s
             report["letter_roundness"] = roundness
         if stroke_bank:
             report["letterform"] = letterform or "mixed"
+        if atlas_banks:
+            report["atlas"] = dict(mode=atlas_mode, slant=atlas_slant, care=atlas_care,
+                                   weight=atlas_weight, stroke_width=atlas_stroke_width,
+                                   influence=atlas_influence, keys=len(atlas_keys))
+        if calibration:
+            report["legibility_calibration"] = calibration
         if mood:
             report["writing_mood"] = mood.as_dict()
             outputs[Path(str(stem) + "-mood-map.json")] = json.dumps(
@@ -940,14 +1155,21 @@ def generate_handwriting(input_path, glyph_path, output_stem, formats, seed=0, s
     for path in outputs:
         if path.exists():
             raise FileExistsError(f"output already exists: {path}")
+    review_dir = Path(str(stem) + "-legibility")
+    if legibility_audit and review_dir.exists():
+        raise FileExistsError(f"output already exists: {review_dir}")
     created = []
     try:
         for path, content in outputs.items():
             with path.open("xb") as stream:
                 created.append(path)
                 stream.write(content)
+        if legibility_audit:
+            from .ink_generated_audit import create_review
+
+            create_review(rasters, audit_words, review_dir, dpi, calibration=calibration)
     except Exception:
         for path in created:
             path.unlink(missing_ok=True)
         raise
-    return [str(path) for path in outputs]
+    return [str(path) for path in outputs] + ([str(review_dir)] if legibility_audit else [])

@@ -33,7 +33,15 @@ def select_forms(keys, bank, style, recent, rng, care=None):
         specimen_start = style.get("specimen_starts", {}).get(key, start)
         variant_start = min(variant_start, specimen_start)
         indices = list(range(len(options)))
-        if len(indices) > 16:
+        atlas_start = style.get("atlas_starts", {}).get(key)
+        if len(indices) > 16 and atlas_start is not None:
+            observed = list(range(atlas_start))
+            generated = list(range(atlas_start, len(options)))
+            selected = rng.sample(observed, min(5, len(observed)))
+            selected += rng.sample(generated, min(16-len(selected), len(generated)))
+            remaining = [i for i in indices if i not in selected]
+            indices = sorted(selected + rng.sample(remaining, min(16-len(selected), len(remaining))))
+        elif len(indices) > 16:
             groups = [list(range(variant_start)), list(range(variant_start, specimen_start)),
                       list(range(specimen_start, start)), list(range(start, len(options)))]
             quotas = [16, 6, 6, 2]
@@ -77,6 +85,35 @@ def select_forms(keys, bank, style, recent, rng, care=None):
             penalty = math.log(4 * synthetic_count / original_count)
             local = [weight - penalty if form[0] >= stroke_start else weight
                      for weight, form in zip(local, forms, strict=True)]
+        if atlas_start is not None:
+            observed = sum(i < atlas_start for i, *_ in forms)
+            generated = len(forms)-observed
+            if observed and generated:
+                # Balance source families independently of their bank sizes.
+                penalty = math.log(generated/(3*observed))
+                local = [value-penalty if form[0] >= atlas_start else value
+                         for value, form in zip(local, forms, strict=True)]
+            profiles = style.get("atlas_profiles", {}).get(key, ())
+            targets = style.get("atlas_targets", {})
+            if profiles and targets:
+                target_care = care if care is not None else .65
+                adjusted = []
+                for value, (index, *_) in zip(local, forms, strict=True):
+                    offset = index-atlas_start
+                    if 0 <= offset < len(profiles):
+                        profile = profiles[offset]
+                        cost = (4*abs(profile["care"]-target_care)
+                                + .08*abs(profile["slant"]-targets["slant"])
+                                + 1.5*abs(profile["weight"]-targets["weight"]))
+                        width = targets.get("stroke_width")
+                        if width is not None:
+                            cost += abs(profile["stroke_width"]-width)
+                        if (target_care > .75 and profile["mode"] == "rushed"
+                                or target_care < .45 and profile["mode"] == "focused"):
+                            cost += 2
+                        value -= cost
+                    adjusted.append(value)
+                local = adjusted
         if care is not None and len(key) == 1 and key.isalpha() and not key.isascii() and len(forms) > 1:
             from .ink_care import form_dispersion
 
@@ -84,6 +121,16 @@ def select_forms(keys, bank, style, recent, rng, care=None):
             # Neater writing favors the common proportions of the available samples.
             local = [weight + ((1-care)*1.0 - 9*care**2)*deviation
                      for weight, deviation in zip(local, deviations, strict=True)]
+        influence = style.get("atlas_influence")
+        if atlas_start is not None and influence is not None:
+            base_weights = [v for v, f in zip(local, forms, strict=True) if f[0] < atlas_start]
+            atlas_weights = [v for v, f in zip(local, forms, strict=True) if f[0] >= atlas_start]
+            if base_weights and atlas_weights:
+                # Set the family prior before the join model considers neighbors.
+                shift = (_logsum(base_weights)-_logsum(atlas_weights)
+                         + math.log(max(influence, 1e-12)/max(1-influence, 1e-12)))
+                local = [v+shift if f[0] >= atlas_start else v
+                         for v, f in zip(local, forms, strict=True)]
         if not pos:
             forwards.append(local)
         else:
@@ -99,6 +146,21 @@ def select_forms(keys, bank, style, recent, rng, care=None):
                 row = []
                 for index, head, _ in forms:
                     cost = 0
+                    coherence = 0
+                    profiles = style.get("atlas_profiles", {})
+                    prev_start = style.get("atlas_starts", {}).get(previous_key)
+                    next_start = style.get("atlas_starts", {}).get(key)
+                    if prev_start is not None and next_start is not None:
+                        old_profiles, new_profiles = profiles.get(previous_key, ()), profiles.get(key, ())
+                        old_offset, new_offset = old_index-prev_start, index-next_start
+                        if 0 <= old_offset < len(old_profiles) and 0 <= new_offset < len(new_profiles):
+                            old, new = old_profiles[old_offset], new_profiles[new_offset]
+                            if (old["mode"] == "print") != (new["mode"] == "print"):
+                                coherence += 5
+                            elif old["mode"] != new["mode"]:
+                                coherence += 1.5
+                            if old.get("source") and old.get("source") == new.get("source"):
+                                coherence -= 1
                     if joins:
                         if head and tail:
                             dx, dy = head[0]-tail[0], head[1]-tail[1]
@@ -107,6 +169,7 @@ def select_forms(keys, bank, style, recent, rng, care=None):
                         else:
                             cost = 12
                         cost = min(cost, 30)*min(.95, .36+.65*probability)
+                    cost += coherence
                     if key == previous_key and index == old_index:
                         cost += 3
                     row.append(-cost/temperature)

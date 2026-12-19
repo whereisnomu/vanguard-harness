@@ -94,6 +94,29 @@ def readable_word(items, word, size):
             for paths, (a, b, c, d, e, f), advance, jitter, key in items]
 
 
+def readable_atlas(items, size, atlas_keys):
+    """Keep whole-word and phrase specimens at the surrounding text's visual size."""
+    if len(items) != 1 or size <= 0 or items[0][4] not in atlas_keys:
+        return items
+    paths, (a, b, c, d, e, f), advance, jitter, key = items[0]
+    if len(key) < 3:
+        return items
+    points = []
+    for path in paths:
+        box = _bounds(path)
+        if box:
+            x0, y0, x1, y1 = box
+            points.extend((a*x+c*y+e, b*x+d*y+f) for x in (x0, x1) for y in (y0, y1))
+    if not points:
+        return items
+    width = max(x for x, _ in points)-min(x for x, _ in points)
+    top = min(y for _, y in points)
+    letters = sum(char.isalpha() for char in key)
+    sx = min(1.25, max(1, .32*size*letters/max(width, 1)))
+    sy = min(2.1, max(1, .86*size/max(-top, 1)))
+    return [(paths, (sx*a, sy*b, sx*c, sy*d, sx*e, sy*f), advance*sx, jitter*sy, key)]
+
+
 def readable_keys(bank):
     """Exclude unusually compressed whole-word crops when individual letters exist."""
     widths = {key: statistics.median(form[1] for form in forms)

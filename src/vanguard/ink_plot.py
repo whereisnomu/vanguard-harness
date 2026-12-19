@@ -20,7 +20,8 @@ def graph(m, b, n, c, *, bank=None, style=None, seed=0, natural_ink=False):
     def stroke(points, width=1.35, color=ink, pressure=None, sampled=False):
         length = sum(math.dist(a, b) for a, b in zip(points, points[1:]))
         if natural_ink and color == ink and length > 12 and pressure is None:
-            page.extend((d, IDENTITY, shade) for d, shade in handwritten_ink(points, width*1.4, rng))
+            page.extend((d, IDENTITY, shade) for d, shade in
+                        handwritten_ink(points, width*1.12, rng, expressive=True))
             return
         page.append((pen_stroke(points, width, rng, pressure, sampled), IDENTITY, color))
 
@@ -35,7 +36,7 @@ def graph(m, b, n, c, *, bank=None, style=None, seed=0, natural_ink=False):
                                 width if detail else None)
             if color == ink and length > 80:
                 if natural_ink:
-                    paths = handwritten_ink(points, width*1.4, rng, detail)
+                    paths = handwritten_ink(points, width*1.12, rng, detail, expressive=True)
                 else:
                     paths = surface_ink(points, width, rng, detail, ink, "#344571")
                 page.extend((d, IDENTITY, shade) for d, shade in paths)

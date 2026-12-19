@@ -474,6 +474,8 @@ For photos, printable worksheets and reviewed SVG banks, see [the Russian workfl
 
 ### Standalone Handwriting Studio
 
+Для генерации и проверки разнообразных SVG-форм см. [атлас рукописных форм](specs/handwriting-atlas.md).
+
 The [Studio package](../packages/handwriting-studio/README.md) provides a local
 review interface and shares its extraction core with `document ink-onboard`.
 The portable [skill](../packages/handwriting-studio/skills/handwriting-studio/SKILL.md)
