@@ -160,6 +160,7 @@ vanguard connect opencode
 - [Harness research](docs/RESEARCH.md) — источники и основания инженерных решений.
 - [Self-evolving learning](docs/specs/self-evolving-learning.md) — обучение только после review.
 - [UI/UX skills](docs/UI-UX-SKILLS.md) — ограниченные task-scoped навыки продукта и интерфейсов.
+- [Skills ecosystem](docs/SKILLS.md) — каталог, проверка и установка навыков для Codex и других клиентов.
 - `research/` — долговечные исследования и источники по версиям.
 - `.agents/skills/` — установленные переносимые навыки; загружать только применимые к задаче.
 - [High-extension-loop demo](examples/high-extension-loop-demo/README.md) — живой Codex CLI run

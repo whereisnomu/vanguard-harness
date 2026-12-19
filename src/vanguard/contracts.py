@@ -39,6 +39,25 @@ def commands(value, label):
             raise ContractError(f"{label}: commands must be nonempty argv arrays, never shell strings")
 
 
+def validate_risk_review(risk, label):
+    if not isinstance(risk, dict) or risk.get("risk") not in ("low", "moderate", "high", "unassessed"):
+        raise ContractError(f"{label} must declare low, moderate, high or unassessed risk")
+    if type(risk.get("human_gate_required")) is not bool:
+        raise ContractError(f"{label} must declare human_gate_required as a boolean")
+    for field in ("threats", "controls"):
+        values = risk.get(field, [])
+        if (not isinstance(values, list) or len(values) > 20
+                or any(not isinstance(value, str) or not value.strip() or len(value) > 1000 for value in values)):
+            raise ContractError(f"{label}.{field} must be a list of short text items")
+
+
+def task_risk_tier(plan, task):
+    order = {"low": 0, "moderate": 1, "high": 2, "unassessed": 3}
+    overall = (plan.get("risk_review") or {}).get("risk", "unassessed")
+    individual = (task.get("risk_review") or {}).get("risk", overall)
+    return max((overall, individual), key=lambda risk: order.get(risk, 3))
+
+
 def validate(plan):
     if not isinstance(plan, dict) or plan.get("version") != PLAN_SCHEMA:
         raise ContractError(f"Expected plan version {PLAN_SCHEMA}")
@@ -69,17 +88,21 @@ def validate(plan):
             raise ContractError("prototype must state whether a prototype is needed")
         if any(not isinstance(prototype.get(key, ""), str) for key in ("artifact", "reason")):
             raise ContractError("prototype artifact and reason must be text")
+    revision = plan.get("revision")
+    if revision is not None:
+        if (not isinstance(revision, dict) or revision.get("version") != 1
+                or not isinstance(revision.get("parent_sha256"), str)
+                or not re.fullmatch(r"[a-f0-9]{64}", revision["parent_sha256"])
+                or not isinstance(revision.get("reason"), str)
+                or not 1 <= len(revision["reason"].strip()) <= 2000
+                or not isinstance(revision.get("evidence"), list)
+                or not 1 <= len(revision["evidence"]) <= 20
+                or any(not isinstance(item, str) or not item.strip() or len(item) > 500
+                       for item in revision["evidence"])):
+            raise ContractError("Invalid plan revision history")
     risk = plan.get("risk_review")
     if risk is not None:
-        if not isinstance(risk, dict) or risk.get("risk") not in ("low", "moderate", "high", "unassessed"):
-            raise ContractError("risk_review must declare low, moderate, high or unassessed risk")
-        if type(risk.get("human_gate_required")) is not bool:
-            raise ContractError("risk_review must declare human_gate_required as a boolean")
-        for field in ("threats", "controls"):
-            values = risk.get(field, [])
-            if (not isinstance(values, list) or len(values) > 20
-                    or any(not isinstance(value, str) or not value.strip() or len(value) > 1000 for value in values)):
-                raise ContractError(f"risk_review.{field} must be a list of short text items")
+        validate_risk_review(risk, "risk_review")
     tasks = plan.get("tasks")
     if not isinstance(tasks, list) or not 1 <= len(tasks) <= 32:
         raise ContractError("Expected 1..32 tasks; split larger work into milestones")
@@ -91,6 +114,11 @@ def validate(plan):
         if not isinstance(tid, str) or not re.fullmatch(r"[a-z][a-z0-9-]{0,39}", tid) or tid in ids:
             raise ContractError(f"Invalid or duplicate task id: {tid!r}")
         ids.add(tid)
+        if "risk_review" in t:
+            validate_risk_review(t["risk_review"], f"{tid}.risk_review")
+            review = t["risk_review"]
+            if (review["risk"] in ("high", "unassessed") or review["human_gate_required"]) and not review.get("threats"):
+                raise ContractError(f"{tid}: explain the risk requiring human review in threats")
         if t.get("role", "implementer") not in ("implementer", "reviewer", "researcher"):
             raise ContractError(f"{tid}: unknown worker role")
         if type(t.get("web_search", False)) is not bool:

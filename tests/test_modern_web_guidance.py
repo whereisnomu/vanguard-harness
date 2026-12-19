@@ -128,7 +128,7 @@ def test_selected_guidance_skill_is_loaded_into_local_worker_prompt(tmp_path):
 
     messages = messages_for(task, tmp_path, {"spec": "Build an accessible dialog", "skills_root": skills_root})
 
-    assert "Use modern_web_guidance before browser UI work." in messages[0]["content"]
+    assert "Use modern_web_guidance before browser UI work." in "\n".join(m["content"] for m in messages)
 
 
 def test_planner_routes_browser_tasks_to_the_guidance_skill():

@@ -3,6 +3,7 @@ import copy
 import pytest
 
 from vanguard.contracts import ContractError, overlap, validate
+from vanguard.gate import evaluate
 
 
 def plan():
@@ -18,6 +19,18 @@ def test_accepts_dependency_graph():
     t.update(id="checkout", depends_on=["cart"], paths=["api/"])
     p["tasks"].append(t)
     assert validate(p) is p
+
+
+def test_task_risk_requires_explanation_and_escalates_approval():
+    p = plan()
+    p["risk_review"] = {"risk": "low", "human_gate_required": False}
+    p["tasks"][0]["risk_review"] = {"risk": "high", "human_gate_required": True, "threats": []}
+    with pytest.raises(ContractError, match="explain"):
+        validate(p)
+    p["tasks"][0]["risk_review"]["threats"] = ["Changes payment processing"]
+    validate(p)
+    assert evaluate(p)["required"]
+    assert "cart" in " ".join(evaluate(p)["summary"])
 
 
 def test_accepts_and_validates_durable_goal():

@@ -20,6 +20,7 @@ MCP_NAME = "vanguard"
 GATED_TOOLS = ("vanguard_run_task", "vanguard_resume_task")
 SERVER_ARGS = ["-m", "vanguard.mcp_server"]
 CONFIG_ENV_VAR = "VANGUARD_CONFIG"
+CLIENT_HINT_ENV = "VANGUARD_CLIENT_HINT"
 OPENCODE_EXE_ENV = "VANGUARD_OPENCODE_EXE"
 OPENCODE_DESKTOP_EXE = Path("Programs/ai.opencode.desktop/resources/opencode-cli.exe")
 WINSTALL_HINT = 'uv tool install "vanguard-harness[clients]"'
@@ -65,6 +66,10 @@ def _server_env(config_file, root):
     if candidate.name == "harness.toml" and candidate.parent == cwd:
         return {}
     return {CONFIG_ENV_VAR: str(candidate)}
+
+
+def _client_env(client, env):
+    return {**env, CLIENT_HINT_ENV: client}
 
 
 @dataclass(frozen=True)
@@ -137,13 +142,20 @@ def connect_codex(root=ROOT, *, home=None, config_dir=None, executable=None,
     config_path = (Path(config_dir).expanduser().resolve() / "config.toml" if config_dir
                    else _client_config("codex", user_home))
     python = str(Path(python_executable or sys.executable).expanduser().absolute())
-    expected = {"command": python, "args": SERVER_ARGS, "env": _server_env(config_file, root)}
+    legacy = {"command": python, "args": SERVER_ARGS, "env": _server_env(config_file, root)}
+    expected = {**legacy, "env": _client_env("codex", legacy["env"])}
     cfg = _read_toml(config_path)
     existing = _object(cfg, "mcp_servers").get(MCP_NAME)
     changed = False
 
     if existing is not None:
-        if not _codex_matches(existing, expected):
+        if _codex_matches(existing, legacy):
+            _codex_approval_additions(cfg)  # Validate existing approval policies before changing the file.
+            _add_codex_client_hint(config_path, existing)
+            cfg = _read_toml(config_path)
+            existing = _object(cfg, "mcp_servers").get(MCP_NAME)
+            changed = _codex_matches(existing, expected)
+        elif not _codex_matches(existing, expected):
             raise ValueError(f"Codex MCP server '{MCP_NAME}' is already configured differently in {config_path}; "
                              "existing settings were preserved.")
     else:
@@ -188,9 +200,10 @@ def connect_opencode(root=ROOT, *, home=None, python_executable=None, config_fil
     document = _read_json(config_path)
 
     python = str(Path(python_executable or sys.executable).expanduser().absolute())
-    server = _opencode_server(python, root, _server_env(config_file, root))
+    env = _server_env(config_file, root)
+    server = _opencode_server(python, root, _client_env("opencode", env))
     servers = _object(_object(document, "mcp"), "servers")
-    changed = _register(servers, server, config_path)
+    changed = _register(servers, server, config_path, _opencode_server(python, root, env))
 
     permissions = document.setdefault("permissions", [])
     if not isinstance(permissions, list):
@@ -222,7 +235,9 @@ def connect_pi(root=ROOT, *, home=None, python_executable=None, config_file=None
     path = _client_config("pi", home)
     document = _read_json(path)
     python = str(Path(python_executable or sys.executable).expanduser().absolute())
-    changed = _register(_object(document, "mcpServers"), _pi_server(python, _server_env(config_file, root)), path)
+    env = _server_env(config_file, root)
+    changed = _register(_object(document, "mcpServers"), _pi_server(python, _client_env("pi", env)),
+                        path, _pi_server(python, env))
     if changed:
         _atomic_json(path, document)
     installed = _install_skills(root, home)
@@ -339,10 +354,13 @@ def _pi_server(python, env=None):
 
 
 def _registration(client, path, python, root, env=None):
+    legacy_env = dict(env or {})
+    env = _client_env(client, legacy_env)
     if client == "codex":
         server = _object(_read_toml(path), "mcp_servers").get(MCP_NAME)
         policies = []
-        matches = _codex_matches(server, {"command": python, "args": SERVER_ARGS, "env": dict(env or {})})
+        matches = any(_codex_matches(server, {"command": python, "args": SERVER_ARGS, "env": candidate})
+                      for candidate in (env, legacy_env))
         if isinstance(server, dict):
             tools = _object(server, "tools")
             policies = [_object(tools, tool).get("approval_mode", server.get("default_tools_approval_mode"))
@@ -353,14 +371,14 @@ def _registration(client, path, python, root, env=None):
             return "unavailable", "not-configured"
         document = _read_json(path)
         server = _object(_object(document, "mcp"), "servers").get(MCP_NAME)
-        matches = server == _opencode_server(python, root, env)
+        matches = server in (_opencode_server(python, root, env), _opencode_server(python, root, legacy_env))
         permissions = document.get("permissions", [])
         policies = ([_opencode_policy(permissions, f"{MCP_NAME}_{tool}") for tool in GATED_TOOLS]
                     if isinstance(permissions, list) else ["unknown"])
         approval = _approval_status(policies, "ask")
     else:
         server = _object(_read_json(path), "mcpServers").get(MCP_NAME)
-        matches = server == _pi_server(python, env)
+        matches = server in (_pi_server(python, env), _pi_server(python, legacy_env))
         approval = "manual"
     status = "registered" if matches else ("not-configured" if server is None else "conflict")
     return status, approval
@@ -426,8 +444,11 @@ def _object(parent, key):
     return value
 
 
-def _register(servers, server, path):
+def _register(servers, server, path, legacy=None):
     if MCP_NAME in servers:
+        if legacy is not None and servers[MCP_NAME] == legacy:
+            servers[MCP_NAME] = server
+            return True
         if servers[MCP_NAME] != server:
             raise ValueError(f"Vanguard MCP is already configured differently in {path}; file was preserved.")
         return False
@@ -496,7 +517,11 @@ def _same_command(existing, expected):
         return False
     command = existing.get("command")
     try:
-        same_path = Path(command).resolve() == Path(expected["command"]).resolve()
+        actual = Path(command).resolve()
+        wanted = Path(expected["command"]).resolve()
+        same_path = actual == wanted
+        if os.name == "nt" and {actual.name.lower(), wanted.name.lower()} == {"python.exe", "pythonw.exe"}:
+            same_path = actual.parent == wanted.parent and actual.is_file() and wanted.is_file()
     except (TypeError, OSError):
         same_path = command == expected["command"]
     return same_path and existing.get("args", []) == expected["args"]
@@ -520,7 +545,26 @@ def _read_toml(path):
         raise ValueError(f"Could not read Codex config {path}: {error}") from None
 
 
-def _ensure_codex_approval(path, cfg):
+def _add_codex_client_hint(path, server):
+    """Upgrade a matching legacy registration only when TOML can be extended safely."""
+    if "env" in server:
+        return
+    original = path.read_bytes()
+    newline = b"\r\n" if b"\r\n" in original else b"\n"
+    candidate = original + newline * 2 + newline.join(
+        [b"[mcp_servers.vanguard.env]", b'VANGUARD_CLIENT_HINT = "codex"', b""])
+    try:
+        parsed = tomllib.loads(candidate.decode("utf-8"))
+    except (UnicodeError, tomllib.TOMLDecodeError):
+        return
+    if parsed["mcp_servers"][MCP_NAME].get("env") == _client_env("codex", {}):
+        additions = _codex_approval_additions(parsed)
+        if additions:
+            _codex_approval_candidate(path, candidate, additions)
+        _atomic_write(path, candidate)
+
+
+def _codex_approval_additions(cfg):
     servers = cfg.get("mcp_servers", {})
     server = servers.get(MCP_NAME, {})
     tools = _object(server, "tools")
@@ -532,17 +576,26 @@ def _ensure_codex_approval(path, cfg):
                              "existing settings were preserved.")
         if policy is None:
             additions.extend([f"[mcp_servers.{MCP_NAME}.tools.{tool}]", 'approval_mode = "prompt"', ""])
+    return additions
+
+
+def _ensure_codex_approval(path, cfg):
+    additions = _codex_approval_additions(cfg)
     if additions:
         path = Path(path)
         original = path.read_bytes() if path.exists() else b""
-        newline = "\r\n" if b"\r\n" in original else "\n"
-        candidate = original + (newline * 2 + newline.join(additions)).encode("utf-8")
-        try:
-            tomllib.loads(candidate.decode("utf-8"))
-        except tomllib.TOMLDecodeError:
-            raise ValueError(f"Could not safely add Codex approval tables to {path}; "
-                             "existing settings were preserved.") from None
-        _atomic_write(path, candidate)
+        _atomic_write(path, _codex_approval_candidate(path, original, additions))
+
+
+def _codex_approval_candidate(path, original, additions):
+    newline = "\r\n" if b"\r\n" in original else "\n"
+    candidate = original + (newline * 2 + newline.join(additions)).encode("utf-8")
+    try:
+        tomllib.loads(candidate.decode("utf-8"))
+    except tomllib.TOMLDecodeError:
+        raise ValueError(f"Could not safely add Codex approval tables to {path}; "
+                         "existing settings were preserved.") from None
+    return candidate
 
 
 def _install_skills(root, user_home):

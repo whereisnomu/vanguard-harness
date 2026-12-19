@@ -161,7 +161,8 @@ def process_alive(pid, creation_time=None):
         kernel32.CloseHandle(handle)
 
 
-def run(argv, cwd, timeout=120, env=None, input_text=None, inherit_env=True, log_root=None, log_secrets=()):
+def run(argv, cwd, timeout=120, env=None, input_text=None, inherit_env=True, log_root=None, log_secrets=(),
+        cancel=None):
     argv = [python_executable() if a == "{python}" else a for a in argv]
     if inherit_env:
         variables = dict(os.environ)
@@ -178,13 +179,32 @@ def run(argv, cwd, timeout=120, env=None, input_text=None, inherit_env=True, log
                              stdout=log, stderr=subprocess.STDOUT,
                              start_new_session=os.name != "nt", **background_process_kwargs())
         timed_out = False
+        cancelled = False
         try:
-            if input_text is None:
+            if cancel is not None:
+                pending_input = input_text.encode("utf-8") if input_text is not None else None
+                while True:
+                    if cancel():
+                        cancelled = True
+                        raise subprocess.TimeoutExpired(argv, timeout)
+                    remaining = timeout - (time.monotonic() - started)
+                    if remaining <= 0:
+                        raise subprocess.TimeoutExpired(argv, timeout)
+                    try:
+                        if input_text is None:
+                            p.wait(timeout=min(0.2, remaining))
+                        else:
+                            data, pending_input = pending_input, None
+                            p.communicate(input=data, timeout=min(0.2, remaining))
+                        break
+                    except subprocess.TimeoutExpired:
+                        continue
+            elif input_text is None:
                 p.wait(timeout=timeout)
             else:
                 p.communicate(input=input_text.encode("utf-8"), timeout=timeout)
         except subprocess.TimeoutExpired:
-            timed_out = True
+            timed_out = not cancelled
             if os.name == "nt":
                 subprocess.run(["taskkill", "/PID", str(p.pid), "/T", "/F"],
                                capture_output=True, check=False, **background_process_kwargs())
@@ -218,8 +238,10 @@ def run(argv, cwd, timeout=120, env=None, input_text=None, inherit_env=True, log
             from .redact import redact
             output = redact(output, log_secrets)[-32000:]
             ref = store_log(log_root, log, log_secrets)
-    result = {"argv": argv, "code": 124 if timed_out else p.returncode, "output": output,
+    result = {"argv": argv, "code": 130 if cancelled else 124 if timed_out else p.returncode, "output": output,
               "timeout": timed_out, "seconds": round(time.monotonic() - started, 3)}
+    if cancelled:
+        result["cancelled"] = True
     if ref:
         result["log_ref"] = ref
     return result

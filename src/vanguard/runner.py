@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import os
 import threading
 import uuid
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
@@ -10,6 +11,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from .check_runtime import check_policy, run_container_check
+from .budget import RunBudget, validate_budget
 from .contracts import overlap, owns, validate
 from .coordination import CoordinationConflict, CoordinationError, FileLock, ProjectCoordinator
 from .control_plane import (ControlPlaneLog, POLICY_VERSION, RunEnvelopes, digest,
@@ -19,6 +21,7 @@ from .evaluation import Evaluation, RevisionChanged, git_bytes, revision
 from .learning import project_learning_dir, refresh_project_learning
 from .memory import Memory
 from .process import git, git_snapshot, run
+from .quality import changed_coverage, changed_lines, compare_benchmarks, git_document, load_evals, validate_quality
 from .redact import redact, secrets_from_environ
 from .storage import save_json
 from .sessions import WorkPaused, checkpoint_path
@@ -79,7 +82,7 @@ class Orchestrator:
                  coordination_wait_seconds=0, coordination_poll_seconds=2,
                  coordination_lease_seconds=300, worker_routes=None, memory_settings=None, memory_path=None,
                  web_search_enabled=False, checks_inherit_env=False, checks_redact_output=True,
-                 check_settings=None):
+                 check_settings=None, budget_settings=None, quality_settings=None):
         self.repo = Path(repo).resolve()
         self.plan = validate(plan)
         self.root = Path(run_dir).resolve()
@@ -89,6 +92,10 @@ class Orchestrator:
         self.max_workers, self.timeout = max_workers, timeout
         self.checks_inherit_env = bool(checks_inherit_env)
         self.check_settings = dict(check_settings or {})
+        self.budget_settings = validate_budget(budget_settings)
+        self.quality_settings = validate_quality(quality_settings)
+        if (self.budget_settings.get("max_cost") or self.budget_settings.get("role_max_cost")) and not resume and os.environ.get("VANGUARD_CONTROL_PLANE") != "1":
+            raise ValueError("A cost budget requires VANGUARD_CONTROL_PLANE=1")
         self.check_policy = check_policy(self.check_settings, self.checks_inherit_env)
         self.check_backend = self.check_policy["backend"]
         self.redaction_secrets = secrets_from_environ() if checks_redact_output else ()
@@ -312,7 +319,12 @@ class Orchestrator:
                 raise ValueError("Integration HEAD changed outside the runner; inspect state before resuming")
             for tid, t in self.state["tasks"].items():
                 saved = checkpoint_path(self.root, tid, t.get("attempt", 0))
-                if t["status"] in ("running", "paused") and saved.exists() and not self.retry_failed:
+                handoff = self.root / "evidence" / f"handoff-{tid}-{t.get('attempt', 0)}.json"
+                completed = self.root / "evidence" / f"{tid}-{t.get('attempt', 0)}.json"
+                budget_paused = t["status"] == "paused" and any(
+                    word in t.get("error", "").lower() for word in ("budget", "stop requested"))
+                if (t["status"] in ("running", "paused") and (saved.exists() or handoff.exists()
+                        or completed.exists() or budget_paused) and not self.retry_failed):
                     t.update(status="pending", continue_worktree=True)
                     t.pop("error", None)
                     continue
@@ -355,6 +367,9 @@ class Orchestrator:
                                         "log": "control-plane.jsonl"},
                       "tasks": {t["id"]: {"status": "pending", "attempt": 0}
                                 for t in self.plan["tasks"]}}
+        from .provenance import capture_environment
+
+        self.state["environment"] = capture_environment()
         self.envelopes.initialize(self.state, resume=False)
         save_json(self.root / "plan.json", self.plan)
         (self.root / "SPEC.md").write_text(self.plan["spec"] + "\n", encoding="utf-8")
@@ -414,12 +429,19 @@ class Orchestrator:
     def run_check_command(self, argv, directory, timeout):
         logs = {"log_root": self.root, "log_secrets": secrets_from_environ()}
         if self.check_backend == "container":
-            return run_container_check(argv, directory, timeout, self.check_settings, **logs)
-        return run(argv, directory, timeout, inherit_env=self.checks_inherit_env, **logs)
+            return run_container_check(argv, directory, timeout, self.check_settings,
+                                       cancel=self.budget.stopped, **logs)
+        return run(argv, directory, timeout, inherit_env=self.checks_inherit_env,
+                   cancel=self.budget.stopped, **logs)
 
     def observe_check(self, key, phase, index, argv, directory, *, links=None, expected=None):
+        self.budget.take("check")
         def execute():
-            result = self.run_check_command(argv, directory, self.timeout)
+            remaining = self.budget.remaining()
+            timeout = min(self.timeout, remaining) if remaining is not None else self.timeout
+            result = self.run_check_command(argv, directory, timeout)
+            if result.get("cancelled"):
+                raise WorkPaused("Run stop requested during check; resume to rerun the check")
             if self.redaction_secrets:
                 result["output"] = redact(result["output"], self.redaction_secrets)
             return result
@@ -429,6 +451,57 @@ class Orchestrator:
             argv=argv, stable=phase != "red", links=links, expected=expected,
         )
 
+    def run_quality(self, key, phase, directory, base, candidate, links=None):
+        settings = self.quality_settings
+        checks = (settings.get("final_checks", []) if phase == "final" else
+                  settings.get("after_edit_checks", []) + settings.get("task_checks", []))
+        results = []
+
+        def check(argv, index):
+            result = self.observe_check(key, phase, 10000 + index, argv, directory,
+                                        links=links, expected=candidate)
+            if result["code"] or result.get("timeout"):
+                raise ValueError(f"Quality check failed: {phase} {index}")
+            return result
+
+        for index, item in enumerate(checks):
+            check(item["argv"], index)
+            results.append({"name": item["name"], "passed": True})
+        if phase == "final" and settings.get("eval_manifest"):
+            for case in load_evals(directory, settings["eval_manifest"], base):
+                check(case["argv"], len(results))
+                results.append({"eval": case["id"], "kind": case["kind"], "passed": True})
+        if phase == "final" and (settings.get("coverage") or settings.get("benchmarks")):
+            if self.check_backend != "native":
+                raise ValueError("Quality metric artifacts currently require native checks")
+            artifact = self.root / "quality-artifacts" / uuid.uuid4().hex
+            artifact.mkdir(parents=True)
+            coverage = settings.get("coverage")
+            if coverage:
+                target = artifact / "coverage.json"
+                argv = [str(target) if part == "{coverage_file}" else part for part in coverage["argv"]]
+                check(argv, len(results))
+                report = json.loads(target.read_text(encoding="utf-8-sig"))
+                suffixes = coverage.get("suffixes", [".py"])
+                measured = changed_coverage(changed_lines(directory, base, suffixes), report, suffixes)
+                results.append({"coverage": measured})
+                save_json(artifact / "report.json", results)
+                if measured["percent"] is not None and measured["percent"] < coverage["minimum"]:
+                    raise ValueError("Changed-line coverage is below the configured minimum")
+            for bench in settings.get("benchmarks", []):
+                target = artifact / f"benchmark-{len(results)}.json"
+                argv = [str(target) if part == "{benchmark_file}" else part for part in bench["argv"]]
+                check(argv, len(results) + 1)
+                measured = compare_benchmarks(git_document(directory, base, bench["baseline"]),
+                                              json.loads(target.read_text(encoding="utf-8-sig")),
+                                              bench["max_regression"])
+                results.append({"benchmark": bench["name"], **measured})
+                save_json(artifact / "report.json", results)
+                if not measured["ok"]:
+                    raise ValueError(f"Benchmark regression: {bench['name']}")
+            save_json(artifact / "report.json", results)
+        return results
+
     def perform(self, task, directory):
         record = self.state["tasks"][task["id"]]
         envelope = self.envelopes.tasks.get(task["id"])
@@ -437,6 +510,19 @@ class Orchestrator:
                 if not (directory / path).resolve().is_relative_to(directory.resolve()):
                     raise ValueError("Control plane envelope path resolves outside the worker worktree")
         base = record.get("base_head") or git(directory, "rev-parse", "HEAD")
+        handoff_path = self.root / "evidence" / f"handoff-{task['id']}-{record['attempt']}.json"
+        completed_path = self.root / "evidence" / f"{task['id']}-{record['attempt']}.json"
+        if record.get("continued") and completed_path.exists():
+            completed = json.loads(completed_path.read_text(encoding="utf-8"))
+            if completed.get("commit"):
+                if git(directory, "rev-parse", "HEAD") != completed["commit"] or git(directory, "status", "--porcelain"):
+                    raise ValueError("Completed worker worktree changed before integration")
+                return completed
+        handoff = None
+        if record.get("continued") and handoff_path.exists():
+            handoff = json.loads(handoff_path.read_text(encoding="utf-8"))
+            if revision(directory) != handoff["candidate"]:
+                raise ValueError("Worker candidate changed after checkpoint")
         evidence = {"base": base, "git_before": git_snapshot(directory)}
         red_file = self.root / "evidence" / f"red-{task['id']}-{record['attempt']}.json"
         if record.get("continued") and red_file.exists():
@@ -461,15 +547,34 @@ class Orchestrator:
                    "project_root": str(self.repo),
                    "attempt": self.state["tasks"][task["id"]]["attempt"],
                    "cancel": self.cancel,
+                   "budget_step": lambda kind: self.budget.take(kind, task.get("role", "implementer")),
+                   "process_cancel": self.budget.stopped,
                    "report": lambda event, **fields: self.event(event, task=task["id"], **fields),
                    "skills_root": str(self.skills_root) if self.skills_root else None,
                    "timeout": self.timeout, "run_check": self.run_check_command,
                    "memory": recall["facts"]}
+        if self.quality_settings.get("after_edit_checks"):
+            def after_edit():
+                results = []
+                for index, item in enumerate(self.quality_settings["after_edit_checks"]):
+                    result = self.observe_check(self.attempt_key(task["id"]), "acceptance", 20000 + index,
+                                                item["argv"], directory)
+                    results.append({"name": item["name"], "code": result["code"],
+                                    "output": result["output"][-1200:]})
+                return results
+
+            context["after_edit"] = after_edit
         if envelope is not None:
             context["envelope"] = deepcopy(envelope)
+            task_role = task.get("role", "implementer")
+            role_cost_limit = self.budget_settings.get("role_max_cost", {}).get(task_role)
+            role_task_ids = {item["id"] for item in self.plan["tasks"]
+                             if item.get("role", "implementer") == task_role}
             dispatch = TaskDispatch(self.dispatch_journal, envelope, record["envelope_sha256"],
                                     record["attempt"],
-                                    (self.plan.get("risk_review") or {}).get("human_gate_required"))
+                                    ((self.plan.get("risk_review") or {}).get("human_gate_required")
+                                     or (task.get("risk_review") or {}).get("human_gate_required")),
+                                    self.budget_settings.get("max_cost"), role_cost_limit, role_task_ids)
             context["dispatch_policy"] = dispatch
             def invoke_worker():
                 return dispatch.invoke("worker", lambda: self.worker(task, directory, context),
@@ -484,18 +589,24 @@ class Orchestrator:
             raise ValueError("verified_repair_attempts must be 0 or 1")
         if repair_budget and route.get("backend") != "codex":
             raise ValueError("Verified repair is currently supported only by the Codex worker")
-        repair_count = 0
+        repair_count = handoff["repair_count"] if handoff else 0
         while True:
-            phase = "worker" if repair_count == 0 else "verification_repair"
-            result = self.evaluation.observe(self.attempt_key(task["id"]), phase, "invoke", directory,
-                                             invoke_worker, source="worker")
-            repair_record = evidence.get("repairs", [])[-1] if repair_count else None
-            if repair_record is None:
-                evidence["worker"] = result
-                evidence["git_after_worker"] = git_snapshot(directory)
+            if handoff:
+                evidence = handoff["evidence"]
+                handoff = None
+                repair_record = evidence.get("repairs", [])[-1] if repair_count else None
             else:
-                repair_record["worker"] = result
-                repair_record["git_after_worker"] = git_snapshot(directory)
+                self.budget.take("worker", role)
+                phase = "worker" if repair_count == 0 else "verification_repair"
+                result = self.evaluation.observe(self.attempt_key(task["id"]), phase, "invoke", directory,
+                                                 invoke_worker, source="worker")
+                repair_record = evidence.get("repairs", [])[-1] if repair_count else None
+                if repair_record is None:
+                    evidence["worker"] = result
+                    evidence["git_after_worker"] = git_snapshot(directory)
+                else:
+                    repair_record["worker"] = result
+                    repair_record["git_after_worker"] = git_snapshot(directory)
             self.observe_scope(task, directory, base, "post_worker")
             if changed_paths(directory):
                 git(directory, "add", "-A")
@@ -503,9 +614,15 @@ class Orchestrator:
             git(directory, "diff", "--cached", "--check")
             candidate = revision(directory)
             tree = git(directory, "write-tree")
+            save_json(handoff_path, {"candidate": candidate, "evidence": evidence, "repair_count": repair_count})
             checks = [self.observe_check(self.attempt_key(task["id"]), "acceptance", index, argv, directory,
                                          expected=candidate)
                       for index, argv in enumerate(task["checks"])]
+            quality_checks = (self.quality_settings.get("after_edit_checks", [])
+                              + self.quality_settings.get("task_checks", []))
+            checks.extend(self.observe_check(self.attempt_key(task["id"]), "acceptance", 10000 + index,
+                                             item["argv"], directory, expected=candidate)
+                          for index, item in enumerate(quality_checks))
             if repair_record is None:
                 evidence["checks"] = checks
                 evidence["git_after_checks"] = git_snapshot(directory)
@@ -522,7 +639,8 @@ class Orchestrator:
                     error = ("Task acceptance checks still fail after the bounded repair; inspect evidence"
                              if repair_count else "Task acceptance check failed; inspect evidence")
                     raise ValueError(error)
-                feedback = failed_check_feedback(task, checks)
+                feedback_task = {**task, "checks": task["checks"] + [item["argv"] for item in quality_checks]}
+                feedback = failed_check_feedback(feedback_task, checks)
                 repair_count += 1
                 evidence.setdefault("repairs", []).append({"attempt": repair_count,
                                                            "checks_before_repair": checks,
@@ -534,6 +652,7 @@ class Orchestrator:
                            attempt=self.state["tasks"][task["id"]]["attempt"],
                            repair=repair_count, failed_check_indexes=failures)
                 continue
+            evidence["quality"] = [{"name": item["name"], "passed": True} for item in quality_checks]
             break
         self.observe_scope(task, directory, base, "pre_commit")
         if revision(directory) != candidate or git(directory, "write-tree") != tree:
@@ -561,6 +680,7 @@ class Orchestrator:
                 f"{lease.error}")
 
     def integrate(self, task, evidence):
+        self.budget.check()
         self._assert_lease_healthy()
         directory = Path(self.state["integration_path"])
         tip = self.state["integration_head"]
@@ -591,6 +711,10 @@ class Orchestrator:
             merge_evidence["checks"] = checks
             if any(c["code"] for c in checks):
                 raise ValueError("Merged task regressed acceptance checks")
+            merge_evidence["quality"] = self.run_quality(
+                self.attempt_key(task["id"]), "integration", directory, self.state["base"], candidate,
+                links=[self.attempt_key(task["id"])],
+            )
             if git(directory, "write-tree") != staged_tree:
                 raise ValueError("Acceptance checks changed staged merge content")
             if revision(directory) != candidate:
@@ -634,6 +758,14 @@ class Orchestrator:
         with RunLock(self.root / "run.lock"):
             try:
                 self.initialize()
+                self.budget = RunBudget(self.root, self.budget_settings, resume=self.resume)
+                if (self.budget_settings.get("max_cost") or self.budget_settings.get("role_max_cost")) and not self.envelopes.tasks:
+                    raise ValueError("A cost budget requires a saved control-plane envelope")
+                quality_hash = hashlib.sha256(json.dumps(self.quality_settings, sort_keys=True).encode()).hexdigest()
+                if self.resume and self.state.get("quality_sha256", quality_hash if not self.quality_settings else None) != quality_hash:
+                    raise ValueError("Resume requires the original quality settings")
+                self.state["quality_sha256"] = quality_hash
+                self.state.pop("budget_stop", None)
                 self.evaluation = Evaluation(self.root, self.state["run_id"])
                 if self.runtime is not None:
                     runtime = self.runtime
@@ -652,10 +784,16 @@ class Orchestrator:
                 try:
                     with ThreadPoolExecutor(max_workers=self.max_workers) as pool:
                         while True:
+                            try:
+                                self.budget.check()
+                            except WorkPaused as error:
+                                self.state["budget_stop"] = str(error)
                             merged = {k for k, v in self.state["tasks"].items() if v["status"] == "merged"}
                             failed = {k for k, v in self.state["tasks"].items()
                                       if v["status"] in ("failed", "blocked")}
                             for task in self.plan["tasks"]:
+                                if self.state.get("budget_stop"):
+                                    break
                                 record = self.state["tasks"][task["id"]]
                                 if record["status"] != "pending":
                                     continue
@@ -704,28 +842,45 @@ class Orchestrator:
                                     self.transition_goal("active", f"inspect:{task['id']}", "task_failed")
                                     self.event("task_failed", task=task["id"], error=str(error))
                                     self.persist()
-                    if all(t["status"] == "merged" for t in self.state["tasks"].values()):
+                    if self.state.get("budget_stop"):
+                        self.state["status"] = "paused"
+                        self.transition_goal("paused", "resume-run", "budget_stopped")
+                    elif all(t["status"] == "merged" for t in self.state["tasks"].values()):
                         links = [self.attempt_key(t["id"]) for t in self.plan["tasks"]]
                         checks = []
                         clean = False
                         final_directory = self.state["integration_path"]
                         final_candidate = revision(final_directory)
+                        quality_error = None
                         try:
                             for index, argv in enumerate(self.plan["integration_checks"]):
                                 checks.append(self.observe_check(
                                     (None, None), "final", index, argv, final_directory,
                                     links=links, expected=final_candidate,
                                 ))
+                            self.state["quality"] = self.run_quality(
+                                (None, None), "final", final_directory, self.state["base"], final_candidate, links=links,
+                            )
+                        except WorkPaused as error:
+                            self.state["budget_stop"] = str(error)
                         except RevisionChanged as error:
                             checks.append(error.result)
+                        except ValueError as error:
+                            quality_error = str(error)
                         else:
                             clean = (revision(final_directory) == final_candidate
                                      and not git(final_directory, "status", "--porcelain"))
                         self.state["integration_checks"] = checks
-                        self.state["status"] = "complete" if clean and all(c["code"] == 0 for c in checks) else "failed"
-                        if not clean:
+                        self.state["status"] = ("paused" if self.state.get("budget_stop") else
+                                                "complete" if clean and not quality_error
+                                                and all(c["code"] == 0 for c in checks) else "failed")
+                        if quality_error:
+                            self.state["error"] = quality_error
+                        elif not clean and not self.state.get("budget_stop"):
                             self.state["error"] = "Final checks modified the integration worktree"
-                        self.transition_goal("completed" if self.state["status"] == "complete" else "failed",
+                        self.transition_goal("paused" if self.state["status"] == "paused" else
+                                             "completed" if self.state["status"] == "complete" else "failed",
+                                             "resume-run" if self.state["status"] == "paused" else
                                              "review-run" if self.state["status"] == "complete" else "inspect-run",
                                              "run_finished")
                     else:

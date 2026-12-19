@@ -18,6 +18,7 @@ from .agents import (ChatClient, CodexClient, CodexWorker, HermesClient, HermesW
                      hermes_config_preflight, make_plan, read_bounded)
 from .contracts import load
 from .evaluation_replay import SAFE_CHECKS, replay as replay_evidence, summary as evidence_summary
+from .gate import evaluate as evaluate_gate
 from .memory import Memory
 from .learning import project_learning_dir, refresh_project_learning, review_learning
 from .process import CHECK_ENV_ALLOWLIST, git, python_executable, run
@@ -26,6 +27,7 @@ from .research import checkpoint as research_checkpoint
 from .research import init_knowledge_base, init_workspace, propose_kb, status as research_status
 from .research import validate_workspace as validate_research_workspace
 from .runner import Orchestrator, save_json
+from .skills import scan as scan_skills
 
 ROOT = paths.install_root()
 
@@ -88,6 +90,7 @@ def dry_run_plan(plan, repo, run_dir, cfg, *, resume=False):
     return {"status": "dry-run", "resume": resume, "repo": str(Path(repo).resolve()),
             "run_dir": str(Path(run_dir).resolve()), "would_dispatch": False,
             "tasks": tasks, "integration_checks": resolved(plan.get("integration_checks", [])),
+            "quality": cfg.get("quality", {}), "execution_budget": cfg.get("execution_budget", {}),
             "writable_paths": sorted(writable),
             "environment": {"checks_backend": check_backend,
                             "checks_inherit_env": inherit,
@@ -104,10 +107,13 @@ def profile(args, cfg):
     return result
 
 
-def client_for(p, cfg):
+def client_for(p, cfg, *, local_only=False):
     return ChatClient(base_url=p.get("base_url", "http://127.0.0.1:1234/v1"), model=p.get("model"),
                       key_env=p.get("key_env", "LM_STUDIO_API_TOKEN"),
-                      timeout=cfg.get("api_timeout", 120), max_tokens=cfg.get("max_tokens", 3072))
+                      timeout=cfg.get("api_timeout", 120), max_tokens=cfg.get("max_tokens", 3072),
+                      prompt_cache_key=p.get("prompt_cache_key"),
+                      prompt_cache_retention=p.get("prompt_cache_retention"), local_only=local_only,
+                      seed=p.get("seed"))
 
 
 def planner_for(selected, cfg, root, cwd):
@@ -140,6 +146,9 @@ def web_search_settings(cfg):
 
 
 def worker_for(selected, cfg, root, max_turns=None, max_sessions=None, context_tokens=None):
+    from .profiles import local_fallback
+
+    fallback = local_fallback(selected)
     backend = selected["backend"]
     if backend == "hermes":
         exe = resolve_install_path(root, selected["executable"])
@@ -165,7 +174,9 @@ def worker_for(selected, cfg, root, max_turns=None, max_sessions=None, context_t
                        context_tokens=(context_tokens if context_tokens is not None
                                        else continuation.get("context_tokens")),
                        web_search_enabled=search.get("enabled", False),
-                       web_search_endpoint=endpoint)
+                       web_search_endpoint=endpoint,
+                       fallback_client=client_for(fallback, cfg, local_only=True) if fallback else None,
+                       handoff_policy=continuation.get("handoff"))
 
 
 def usage_report(directory):
@@ -222,6 +233,8 @@ def usage_report(directory):
                    **_codex_token_totals(codex_turns)}
     report = {"status": state["status"], "tasks": tasks, "tokens_reported_by_api": totals,
             "recorded_api_calls": len(usages),
+            "api_cache": _api_cache_metrics(usages),
+            "quality": _quality_metrics(directory, state),
             "codex_cli_usage": codex_usage,
             "note": "Missing usage is unknown, not zero. Saved failed attempts are included; requests "
                     "without a returned usage record remain unknown. Codex CLI counters are reported by "
@@ -231,6 +244,88 @@ def usage_report(directory):
         from .dispatch_evidence import cost_report
         report["dispatch_cost"] = cost_report(directory, state)
     return report
+
+
+def _quality_metrics(directory, state):
+    """Summarise attempts, repair passes and first-attempt passes from saved evidence."""
+    evidence = Path(directory) / "evidence"
+    tasks = {}
+    for tid, record in state.get("tasks", {}).items():
+        attempts = record.get("attempt")
+        attempts = attempts if type(attempts) is int and attempts >= 0 else None
+        repairs = None
+        if attempts:
+            total = 0
+            for number in range(1, attempts + 1):
+                try:
+                    data = json.loads((evidence / f"{tid}-{number}.json").read_text(encoding="utf-8"))
+                except (OSError, json.JSONDecodeError):
+                    total = None
+                    break
+                entries = data.get("repairs") if isinstance(data, dict) else None
+                total += len(entries) if isinstance(entries, list) else 0
+            repairs = total
+        status = record.get("status")
+        first_pass = (repairs == 0) if status == "merged" and repairs is not None else None
+        tasks[tid] = {"status": status, "attempts": attempts, "repairs": repairs,
+                      "first_pass": first_pass}
+    known = [task["first_pass"] for task in tasks.values() if task["first_pass"] is not None]
+    measured = [task["repairs"] for task in tasks.values() if task["repairs"] is not None]
+    repaired = sum(1 for count in measured if count > 0)
+    return {"tasks": tasks,
+            "first_pass": {"passed": sum(known), "known": len(known),
+                           "unknown": len(tasks) - len(known)},
+            "repaired_tasks": repaired, "measured_tasks": len(measured),
+            "repair_rate": round(repaired / len(measured), 4) if measured else None,
+            "gate": _gate_quality(directory)}
+
+
+def _gate_quality(directory):
+    """Summarise the approval gate decision from the saved plan, when present."""
+    try:
+        plan = json.loads((Path(directory) / "plan.json").read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+    if not isinstance(plan, dict):
+        return None
+    decision = evaluate_gate(plan)
+    return {"required": decision["required"],
+            "derived_required": decision["derived"]["required"],
+            "declared_required": decision["declared"]["required"],
+            "reasons": decision["summary"][:20]}
+
+
+def _cached_input_tokens(usage):
+    details = usage.get("prompt_tokens_details")
+    candidates = [details.get("cached_tokens") if isinstance(details, dict) else None,
+                  usage.get("cached_input_tokens"), usage.get("cache_read_input_tokens")]
+    input_details = usage.get("input_token_details")
+    if isinstance(input_details, dict):
+        candidates.append(input_details.get("cache_read"))
+    for value in candidates:
+        if type(value) is int and value >= 0:
+            return value
+    return None
+
+
+def _api_cache_metrics(usages):
+    prompt_total = cached_total = measured = 0
+    for usage in usages:
+        if not isinstance(usage, dict):
+            continue
+        prompt = usage.get("prompt_tokens")
+        if type(prompt) is not int or prompt < 0:
+            prompt = usage.get("input_tokens")
+        cached = _cached_input_tokens(usage)
+        if type(prompt) is not int or prompt < 0 or cached is None:
+            continue
+        prompt_total += prompt
+        cached_total += min(cached, prompt)
+        measured += 1
+    if not measured:
+        return {"measured_calls": 0, "prompt_tokens": None, "cached_tokens": None, "hit_ratio": None}
+    return {"measured_calls": measured, "prompt_tokens": prompt_total, "cached_tokens": cached_total,
+            "hit_ratio": round(cached_total / prompt_total, 4) if prompt_total else None}
 
 
 def _codex_token_totals(turns):
@@ -280,6 +375,9 @@ def doctor(cfg, root, info=None):
                       "version": result["output"].strip()[-500:]}
     ouroboros = resolve_install_path(root, ".tools/ouroboros-env/Scripts/ooo.exe")
     skills = info["skills"]
+    skill_entries = scan_skills(skills["dir"])
+    invalid_skills = [{"name": entry["name"], "errors": entry["errors"]}
+                      for entry in skill_entries if not entry["valid"]]
     mcp_available = importlib.util.find_spec("mcp") is not None
     default_profile = cfg.get("default_profile")
     selected = (cfg.get("profiles", {}).get(default_profile) or {})
@@ -298,6 +396,8 @@ def doctor(cfg, root, info=None):
                         "`vanguard connect` would register a server that cannot start.")
     if selected_path is not None and not selected_path.exists():
         warnings.append(f"Default profile '{default_profile}' points to a missing executable: {selected_path}")
+    if invalid_skills:
+        warnings.append("Invalid project skills: " + ", ".join(item["name"] for item in invalid_skills))
     return {"python": sys.version.split()[0], "harness": installed("vanguard-harness"),
             "git": shutil.which("git"), "uv": shutil.which("uv"), "model_api": api,
             "hermes_installed": bool(hermes and hermes.exists()),
@@ -312,6 +412,9 @@ def doctor(cfg, root, info=None):
             "ouroboros_installed": ouroboros.exists(), "honcho_sdk": installed("honcho-ai"),
             "honcho_key_configured": bool(os.environ.get(cfg.get("memory", {}).get("honcho_key_env", ""))),
             "project_skills": skills["available"],
+            "skills_validation": {"checked": len(skill_entries),
+                                  "valid": len(skill_entries) - len(invalid_skills),
+                                  "invalid": invalid_skills},
             "mcp_available": mcp_available,
             "config": info["config"], "paths": info, "warnings": warnings,
             "memory_backend": cfg.get("memory", {}).get("backend", "sqlite")}
@@ -355,6 +458,21 @@ def parser():
     p.add_argument("--config", help="Path to harness.toml")
     p.add_argument("--debug", action="store_true", help="Show a traceback instead of a one-line error")
     sub = p.add_subparsers(dest="command", required=True)
+    sub.add_parser("client-info", help="Report client and provider evidence from the local environment")
+    citations = sub.add_parser("verify-citations", help="Check code locations against a Git commit")
+    citations.add_argument("--repo", required=True)
+    citations.add_argument("--revision", default="HEAD")
+    citations.add_argument("--file", required=True, help="JSON array of code citations")
+    citations.add_argument("--claims", help="JSON array of claims with citation_ids")
+    policy = sub.add_parser("explain-policy", help="Describe configured worker data boundaries")
+    policy.add_argument("--plan", required=True)
+    policy.add_argument("--profile", help="Explicit profile for all roles")
+    revision = sub.add_parser("revise-plan", help="Write a new plan for review without starting a run")
+    revision.add_argument("--parent", required=True)
+    revision.add_argument("--candidate", required=True)
+    revision.add_argument("--reason", required=True)
+    revision.add_argument("--evidence", action="append", required=True)
+    revision.add_argument("--out", required=True, help="New JSON file; existing files are never overwritten")
     sub.add_parser("doctor", help="Inspect installed tools and the local API; no inference")
     sub.add_parser("models", help="List models exposed by the selected API")
     sub.add_parser("start", help="Open the interactive local-agent launcher")
@@ -449,6 +567,15 @@ def parser():
     init.add_argument("--force", action="store_true", help="Overwrite an existing configuration file")
     paths_parser = sub.add_parser("paths", help="Print resolved config, state and asset paths")
     paths_parser.add_argument("--format", choices=("text", "json"), default="json")
+    update_parser = sub.add_parser(
+        "update", help="Check the upstream repository for a newer release and update this install",
+    )
+    update_parser.add_argument("--check", action="store_true",
+                               help="Only check the latest release; do not update")
+    update_parser.add_argument("--dry-run", action="store_true",
+                               help="Show the update command without running it")
+    update_parser.add_argument("--repository", default=None,
+                               help=f"GitHub repository owner/name (default {os.environ.get('VANGUARD_UPDATE_REPOSITORY') or 'whereisnomu/vanguard-harness'})")
     context = sub.add_parser("context", help="Read the selected project's bounded run context")
     context.add_argument("--repo", required=True, help="Explicit project root")
     context.add_argument("--format", choices=("text", "json"), default="text")
@@ -513,6 +640,18 @@ def parser():
     session_import.add_argument("--repo", required=True, help="Explicit current Git project")
     session_import.add_argument("--task", required=True, help="The current task this historical context may inform")
     session_import.add_argument("--profile", help="Vanguard planner profile")
+    bundle_export = sessions_sub.add_parser("bundle-export", help="Export a portable local session handoff")
+    bundle_export.add_argument("--client", choices=("harness", "codex", "opencode", "pi"), required=True)
+    bundle_export.add_argument("--id", required=True)
+    bundle_export.add_argument("--repo", required=True)
+    bundle_export.add_argument("--out", required=True)
+    bundle_inspect = sessions_sub.add_parser("bundle-inspect", help="Inspect a portable handoff")
+    bundle_inspect.add_argument("file")
+    bundle_import = sessions_sub.add_parser("bundle-import", help="Review and prepare a plan from a handoff")
+    bundle_import.add_argument("file")
+    bundle_import.add_argument("--repo", required=True)
+    bundle_import.add_argument("--task", required=True)
+    bundle_import.add_argument("--profile")
     worker = sub.add_parser("worker-run", help=argparse.SUPPRESS)
     worker.add_argument("job_dir")
     v = sub.add_parser("validate", help="Validate a task plan without executing commands")
@@ -561,6 +700,29 @@ def parser():
     monitor.add_argument("--interval", type=int, default=10)
     monitor.add_argument("--count", type=int, default=1, help="Number of heartbeats, 0 to watch continuously")
     monitor.add_argument("--refresh-learning", action="store_true", help="Refresh review-only learning proposals")
+    monitor_mode = monitor.add_mutually_exclusive_group()
+    monitor_mode.add_argument("--decisions-only", action="store_true", help="Emit only new states needing attention")
+    monitor_mode.add_argument("--alerts-only", action="store_true", help="Emit raised and cleared local alerts")
+    stop = sub.add_parser("stop", help="Request a cooperative stop at the next safe boundary")
+    stop.add_argument("run_dir")
+    project_eval = sub.add_parser("project-eval", help="Run a trusted project regression suite")
+    project_eval.add_argument("--repo", required=True)
+    project_eval.add_argument("--manifest", required=True, help="Relative path in the project")
+    project_eval.add_argument("--timeout", type=int, default=120)
+    audit = sub.add_parser("code-audit", help="Find Python duplication and unused private candidates")
+    audit.add_argument("--repo", required=True)
+    docs_check_parser = sub.add_parser("docs-check", help="Check local Markdown links")
+    docs_check_parser.add_argument("--repo", required=True)
+    health = sub.add_parser("health-check", help="Check a loopback HTTP service")
+    health.add_argument("url")
+    health.add_argument("--status", type=int, default=200)
+    health.add_argument("--text")
+    health.add_argument("--timeout", type=float, default=5)
+    templates = sub.add_parser("templates", help="List or show reusable task requests")
+    templates_sub = templates.add_subparsers(dest="template_action", required=True)
+    templates_sub.add_parser("list")
+    templates_show = templates_sub.add_parser("show")
+    templates_show.add_argument("name")
     evidence = sub.add_parser("evidence", help="Show metadata-only evaluation evidence for a run")
     evidence.add_argument("run_dir")
     evidence.add_argument("--task")
@@ -570,8 +732,51 @@ def parser():
     replay.add_argument("check", choices=SAFE_CHECKS)
     u = sub.add_parser("usage", help="Summarize observed worker calls and API usage; no model call")
     u.add_argument("run_dir")
+    trace = sub.add_parser("trace", help="Export local dispatch traces or cost by step")
+    trace.add_argument("run_dir")
+    trace.add_argument("--format", choices=("summary", "otlp"), default="summary")
+    provenance = sub.add_parser("provenance", help="Inspect saved model and environment provenance")
+    provenance.add_argument("run_dir")
+    budget = sub.add_parser("budget-report", help="Inspect observed run and role budgets")
+    budget.add_argument("run_dir")
+    review = sub.add_parser("step-review", help="Store and read local comments on dispatch steps")
+    review_sub = review.add_subparsers(dest="review_action", required=True)
+    review_add = review_sub.add_parser("add")
+    review_add.add_argument("run_dir")
+    review_add.add_argument("--step", required=True)
+    review_add.add_argument("--author", required=True)
+    review_add.add_argument("--comment", required=True)
+    review_list = review_sub.add_parser("list")
+    review_list.add_argument("run_dir")
+    review_export = review_sub.add_parser("export")
+    review_export.add_argument("run_dir")
+    review_export.add_argument("--out", required=True)
+    review_inspect = review_sub.add_parser("inspect")
+    review_inspect.add_argument("file")
+    feedback = sub.add_parser("review-feedback", help="Preview or promote a review to local project memory")
+    feedback_sub = feedback.add_subparsers(dest="feedback_action", required=True)
+    for action in ("preview", "promote"):
+        command_parser = feedback_sub.add_parser(action)
+        command_parser.add_argument("--repo", required=True)
+        command_parser.add_argument("--run-dir", required=True)
+        command_parser.add_argument("--review", required=True)
+        if action == "promote":
+            command_parser.add_argument("--sha256", required=True, help="Digest from the reviewed preview")
     comparison = sub.add_parser("compare-runs", help="Compare saved run outcomes without invoking models")
+    evals = sub.add_parser(
+        "eval-set", help="Run deterministic controller regression evals; no model call",
+    )
+    sub.add_parser("red-team", help="Run offline adversarial scope and approval fixtures")
+    evals.add_argument("cases", nargs="*", help="Case IDs to run (default: all)")
     comparison.add_argument("run_dirs", nargs="+")
+    comparison.add_argument("--format", choices=("json", "html"), default="json")
+    diff_review = sub.add_parser("diff-review", help="Find advisory risks in changed lines")
+    diff_review.add_argument("--repo", required=True)
+    diff_review.add_argument("--base", default="HEAD")
+    migration = sub.add_parser("migration-rehearsal", help="Test SQLite up/down SQL on an in-memory copy")
+    migration.add_argument("--database", required=True)
+    migration.add_argument("--up", required=True, help="UTF-8 forward SQL file")
+    migration.add_argument("--down", required=True, help="UTF-8 rollback SQL file")
     reconcile_parser = sub.add_parser("reconcile", help="Inspect saved run evidence without resuming")
     reconcile_parser.add_argument("run_dir")
     m = sub.add_parser("memory")
@@ -626,6 +831,24 @@ def parser():
                           help="Confirm a planned CLI-Hub install, update, removal or app launch")
     anything.add_argument("hub_args", nargs=argparse.REMAINDER,
                           help="CLI-Hub command: setup, doctor, list, search, info, install, ...")
+    skills_parser = sub.add_parser("skills", help="List, validate and install portable agent skills")
+    skills_sub = skills_parser.add_subparsers(dest="skills_command", required=True)
+    skills_list = skills_sub.add_parser("list", help="Show the skill catalog and installation state")
+    skills_list.add_argument("--source", help="Skill catalog folder (default: installed skills directory)")
+    skills_list.add_argument("--home", help="User home for client skill folders (default: current user)")
+    skills_validate = skills_sub.add_parser("validate", help="Check SKILL.md front matter and size")
+    skills_validate.add_argument("names", nargs="*", help="Skill names to check (default: all)")
+    skills_validate.add_argument("--source", help="Skill catalog folder (default: installed skills directory)")
+    skills_install = skills_sub.add_parser(
+        "install", help="Copy skills into the shared and/or Codex user skill folders without overwriting",
+    )
+    skills_install.add_argument("names", nargs="*", help="Skill names to install (default: all valid)")
+    skills_install.add_argument("--source", help="Skill catalog folder (default: installed skills directory)")
+    skills_install.add_argument("--home", help="User home for client skill folders (default: current user)")
+    skills_install.add_argument("--client", choices=("agents", "codex", "all"), default="all",
+                                help="Target folders: ~/.agents/skills, ~/.codex/skills or both (default)")
+    skills_install.add_argument("--replace", action="store_true",
+                                help="Replace a different existing copy with the catalog version")
     for command in ("models", "plan", "run", "resume"):
         cmd = sub.choices[command]
         cmd.add_argument("--profile")
@@ -679,10 +902,116 @@ def paths_command(args):
     return info
 
 
+def skills_command(args):
+    from . import skills
+
+    source = (Path(args.source).expanduser().resolve() if getattr(args, "source", None)
+              else paths.skills_dir())
+    home = Path(args.home).expanduser().resolve() if getattr(args, "home", None) else Path.home()
+    if args.skills_command == "list":
+        entries = skills.catalog(source, home)
+        return {"source": str(source), "count": len(entries), "skills": entries}, 0
+    if args.skills_command == "validate":
+        report = skills.validation_report(source, args.names or None)
+        return report, 0 if report["valid"] else 1
+    if args.skills_command == "install":
+        dirs = skills.client_dirs(home)
+        targets = dirs if args.client == "all" else {args.client: dirs[args.client]}
+        result = skills.install(source, args.names or None, targets=targets, replace=args.replace)
+        result["source"] = str(source)
+        blocked = any(status in ("missing", "invalid")
+                      for statuses in result["skills"].values() for status in statuses.values())
+        return result, 1 if blocked else 0
+    raise ValueError("Unknown skills command")
+
+
 def main(argv=None):
     args = parser().parse_args(argv)
     try:
         command = args.command
+        if command == "red-team":
+            from .red_team import run_red_team
+
+            result = run_red_team()
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+            return 0 if result["ok"] else 1
+        if command == "templates":
+            from .task_templates import templates
+
+            entries = templates()
+            if args.template_action == "show" and args.name not in entries:
+                raise ValueError(f"Unknown task template: {args.name}")
+            result = entries[args.name] if args.template_action == "show" else {
+                key: value["title"] for key, value in entries.items()}
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+            return 0
+        if command in ("code-audit", "docs-check", "health-check"):
+            from .project_inspection import code_audit, docs_check, health_check
+
+            if command == "code-audit":
+                result, ok = code_audit(args.repo), True
+            elif command == "docs-check":
+                result = docs_check(args.repo)
+                ok = not result["broken_links"]
+            else:
+                result = health_check(args.url, args.status, args.text, args.timeout)
+                ok = result["ok"]
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+            return 0 if ok else 1
+        if command == "client-info":
+            from .client_identity import detect_client
+
+            print(json.dumps(detect_client(), ensure_ascii=False, indent=2))
+            return 0
+        if command == "project-eval":
+            from .quality import load_evals
+
+            if not 1 <= args.timeout <= 86400:
+                raise ValueError("Timeout must be 1..86400 seconds")
+            cases = load_evals(args.repo, args.manifest)
+            results = []
+            for case in cases:
+                outcome = run(case["argv"], Path(args.repo).resolve(), args.timeout)
+                results.append({"id": case["id"], "kind": case["kind"], "code": outcome["code"],
+                                "timeout": outcome["timeout"], "seconds": outcome["seconds"]})
+            print(json.dumps({"ok": all(row["code"] == 0 for row in results), "cases": results}, indent=2))
+            return 0 if all(row["code"] == 0 for row in results) else 1
+        if command == "stop":
+            from .budget import request_stop
+
+            directory = Path(args.run_dir).resolve()
+            state = json.loads((directory / "state.json").read_text(encoding="utf-8-sig"))
+            if state.get("status") != "running":
+                raise ValueError("Only a running task can be stopped")
+            print(json.dumps(request_stop(directory), indent=2))
+            return 0
+        if command in ("verify-citations", "revise-plan"):
+            from .plan_revision import read_document, revise_plan
+
+            if command == "verify-citations":
+                from .citations import verify_citations
+
+                result = verify_citations(args.repo, args.revision, read_document(args.file),
+                                          read_document(args.claims) if args.claims else None)
+                print(json.dumps(result, ensure_ascii=False, indent=2))
+                return 0 if result["ok"] else 1
+            revised = revise_plan(read_document(args.parent), read_document(args.candidate),
+                                  args.reason, args.evidence)
+            with Path(args.out).open("x", encoding="utf-8") as output:
+                json.dump(revised, output, ensure_ascii=False, indent=2)
+                output.write("\n")
+            print(json.dumps({"status": "needs-review", "plan": str(Path(args.out).resolve())}, indent=2))
+            return 0
+        if command == "skills":
+            result, code = skills_command(args)
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+            return code
+        if command == "eval-set":
+            from .eval_set import run_eval_set
+
+            result = run_eval_set(args.cases or None)
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+            return 0 if result["ok"] else 1
         if command == "paths":
             resolved = paths_command(args)
             print(resolved if isinstance(resolved, str)
@@ -691,6 +1020,14 @@ def main(argv=None):
         if command == "init":
             print(json.dumps(init_command(args), ensure_ascii=False, indent=2))
             return 0
+        if command == "update":
+            from .update import run_update
+
+            result = run_update(repository=args.repository, check_only=args.check,
+                                dry_run=args.dry_run)
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+            return 0 if result["status"] in ("up-to-date", "update-available", "updated",
+                                             "planned") else 1
         if command == "analyze":
             from .analyzer import analyze_project, render_report
 
@@ -796,6 +1133,12 @@ def main(argv=None):
             raise FileNotFoundError(
                 f"No harness.toml at {config_path} (from {config_source}). "
                 "Run `vanguard init` or pass an existing --config path.")
+        if command == "explain-policy":
+            from .data_policy import configured_routes, explain_routes
+
+            result = explain_routes(load(args.plan), configured_routes(cfg, args.profile), cfg.get("data_policy"))
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+            return 1 if result["enforcement"] == "blocked" else 0
         if command == "doctor":
             result = doctor(cfg, root, paths.describe(getattr(args, "config", None)))
         elif command == "start":
@@ -826,7 +1169,23 @@ def main(argv=None):
             from .client_sessions import (confirmed_handoff_import, handoff_preview, list_sessions,
                                           search_sessions, show_session)
             repo = Path(getattr(args, "repo", None) or ".").expanduser().resolve()
-            if args.sessions_command == "list":
+            if args.sessions_command.startswith("bundle-"):
+                from .session_bundle import export_bundle, import_bundle, inspect_bundle
+
+                if args.sessions_command == "bundle-export":
+                    result = export_bundle(args.client, args.id, repo, args.out, harness_root=root)
+                elif args.sessions_command == "bundle-inspect":
+                    result = inspect_bundle(args.file)
+                else:
+                    from .mcp_server import VanguardMCPService
+
+                    service = VanguardMCPService(root, config_file=args.config)
+                    result = import_bundle(args.file, args.task,
+                                           lambda request: service.prepare_task(str(repo), request, args.profile))
+                    if result["status"] != "planned":
+                        print(json.dumps(result, ensure_ascii=False, indent=2))
+                        return 1
+            elif args.sessions_command == "list":
                 result = list_sessions(args.client, repo, all_projects=args.all_projects,
                                        limit=args.limit, harness_root=root)
                 if args.client == "opencode" and result["status"] != "ok":
@@ -934,6 +1293,9 @@ def main(argv=None):
                 for role, route in routes.items():
                     route = selected if override_route else route
                     effective_routes[role] = {**route, "api_timeout": cfg.get("api_timeout", 120)}
+            from .data_policy import enforce_policy
+
+            enforce_policy(plan, effective_routes, cfg.get("data_policy"))
             runtime["worker_backends"] = {role: route["backend"] for role, route in effective_routes.items()}
             for role in {task.get("role", "implementer") for task in plan["tasks"]}:
                 authorize_codex(effective_routes[role], root, codex_account_status)
@@ -972,6 +1334,8 @@ def main(argv=None):
                                   checks_inherit_env=cfg.get("checks", {}).get("inherit_env", False),
                                   checks_redact_output=cfg.get("checks", {}).get("redact_output", True),
                                   check_settings=cfg.get("checks", {}),
+                                  budget_settings=cfg.get("execution_budget"),
+                                  quality_settings=cfg.get("quality"),
                                   memory_path=(root / ".vanguard/memory.sqlite3"
                                                if cfg.get("memory", {}).get("backend") == "honcho" else None))
             result = runner.execute()
@@ -999,10 +1363,64 @@ def main(argv=None):
             result = replay_evidence(args.run_dir, args.check)
         elif command == "usage":
             result = usage_report(args.run_dir)
+        elif command == "trace":
+            from .traces import trace_report
+
+            report = trace_report(args.run_dir)
+            result = report["otlp"] if args.format == "otlp" else {k: v for k, v in report.items() if k != "otlp"}
+        elif command == "step-review":
+            from .step_review import add_review, export_reviews, inspect_reviews, list_reviews
+
+            if args.review_action == "add":
+                result = add_review(args.run_dir, args.step, args.comment, args.author)
+            elif args.review_action == "export":
+                result = export_reviews(args.run_dir, args.out)
+            elif args.review_action == "inspect":
+                result = inspect_reviews(args.file)
+            else:
+                result = {"reviews": list_reviews(args.run_dir)}
+        elif command == "budget-report":
+            from .budget import budget_report
+
+            result = budget_report(args.run_dir)
+        elif command == "provenance":
+            from .provenance import provenance_report
+
+            result = provenance_report(args.run_dir)
+        elif command == "review-feedback":
+            from .review_feedback import preview_feedback, promote_feedback
+
+            if args.feedback_action == "preview":
+                result = preview_feedback(args.repo, args.run_dir, args.review)
+            else:
+                result = promote_feedback(args.repo, args.run_dir, args.review, args.sha256,
+                                          root / ".vanguard/memory.sqlite3")
+        elif command == "diff-review":
+            from .diff_review import review_diff
+
+            result = review_diff(args.repo, args.base)
+        elif command == "migration-rehearsal":
+            from .migration_rehearsal import MAX_SQL_BYTES, rehearse
+
+            def read_sql(path):
+                with Path(path).open("rb") as stream:
+                    data = stream.read(MAX_SQL_BYTES + 1)
+                if len(data) > MAX_SQL_BYTES:
+                    raise ValueError("Migration SQL exceeds size limit")
+                return data.decode("utf-8-sig")
+
+            result = rehearse(args.database, read_sql(args.up), read_sql(args.down))
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+            return 0 if result["passed"] else 1
         elif command == "compare-runs":
             from .run_comparison import compare_runs
 
             result = compare_runs(args.run_dirs, usage_reader=usage_report)
+            if args.format == "html":
+                from .comparison_view import render_html
+
+                print(render_html(result))
+                return 0
         elif command == "memory":
             if not args.repo:
                 raise ValueError("memory requires --repo")
@@ -1043,6 +1461,8 @@ def main(argv=None):
 
             watch(args.runs_root or root / ".vanguard/runs", args.repo, root / ".vanguard/learning",
                   interval=args.interval, count=args.count, refresh_learning=args.refresh_learning,
+                  decisions_only=args.decisions_only,
+                  alerts_only=args.alerts_only,
                   emit=lambda line: print(line, flush=True))
             return 0
         elif command == "learn":

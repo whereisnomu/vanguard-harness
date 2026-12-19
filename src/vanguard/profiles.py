@@ -1,9 +1,36 @@
 """Resolve configured profiles and recover the saved selection for a continuation."""
 
 import json
+import re
 from pathlib import Path
+from urllib.parse import urlsplit
 
 DEFAULT_PROFILE = "hermes"
+
+
+def local_fallback(selected):
+    """Validate an explicit loopback-only fallback before any provider call."""
+    fallback = selected.get("fallback")
+    if fallback is None:
+        return None
+    if (selected.get("backend") != "local" or not isinstance(fallback, dict)
+            or set(fallback) - {"base_url", "model", "key_env"}):
+        raise ValueError("fallback requires a local backend and base_url, model, optional key_env")
+    try:
+        url = urlsplit(fallback.get("base_url", ""))
+        valid = (url.scheme in ("http", "https") and url.hostname in ("localhost", "127.0.0.1", "::1")
+                 and not (url.username or url.password or url.query or url.fragment))
+        _ = url.port
+    except (TypeError, ValueError):
+        valid = False
+    if not valid:
+        raise ValueError("fallback must use a loopback HTTP(S) endpoint without credentials")
+    model, key = fallback.get("model"), fallback.get("key_env")
+    if not isinstance(model, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}", model):
+        raise ValueError("fallback requires a bounded model identifier")
+    if key is not None and (not isinstance(key, str) or not re.fullmatch(r"[A-Z_][A-Z0-9_]{0,127}", key)):
+        raise ValueError("fallback key_env must name an environment variable")
+    return {"backend": "local", "base_url": fallback["base_url"], "model": model, "key_env": key}
 
 
 def resolve_profile(cfg, name=None):

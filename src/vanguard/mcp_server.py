@@ -11,11 +11,12 @@ import tomllib
 from datetime import datetime, timezone
 from pathlib import Path
 
-from mcp.server.fastmcp import FastMCP
+from mcp.server.fastmcp import Context, FastMCP
 from mcp.types import ToolAnnotations
 
 from . import __version__, approvals, gate, paths
 from .cli import planner_for, usage_report as build_usage_report
+from .client_identity import mcp_client_identity
 from .contracts import PLAN_SCHEMA
 from .coordination import ProjectCoordinator
 from .launcher import codex_account_status, prepare_request
@@ -118,7 +119,7 @@ class VanguardMCPService:
         repo = _git_root(repo_path)
         return handoff_preview(client, session_id, repo, target_task, harness_root=self.root)
 
-    def prepare_task(self, repo_path, request, profile=None):
+    def prepare_task(self, repo_path, request, profile=None, client_identity=None):
         repo = _git_root(repo_path)
         if not isinstance(request, str) or not request.strip() or len(request) > 12_000:
             raise ValueError("request must contain 1..12000 characters")
@@ -127,12 +128,55 @@ class VanguardMCPService:
         planner = planner_for(selected, self.cfg, self.root, repo)
         prepared = prepare_request(repo, request, self.root / ".vanguard" / "jobs", planner,
                                   backend=profile, model=selected.get("model"))
+        if client_identity is not None:
+            save_json(prepared["job_dir"] / "client-identity.json", client_identity)
+        from .data_policy import configured_routes, explain_routes
+
         return {"task_id": prepared["job_dir"].name, "status": "planned",
                 "repo": str(repo), "profile": profile,
+                "client_identity": client_identity,
                 "plan": _plan_summary(prepared["plan"]),
+                "data_policy": explain_routes(prepared["plan"], configured_routes(self.cfg, profile),
+                                              self.cfg.get("data_policy")),
                 "plan_path": str(prepared["plan_path"]),
                 "lifecycle_path": str(prepared["lifecycle_path"]),
                 "next": "Review the spec, task scopes and risk. Then call vanguard_run_task with this task_id."}
+
+    def verify_citations(self, repo_path, revision, citations, claims=None):
+        from .citations import verify_citations
+
+        return verify_citations(_git_root(repo_path), revision, citations, claims)
+
+    def explain_policy(self, repo_path, task_id):
+        from .contracts import validate
+        from .data_policy import configured_routes, explain_routes
+
+        repo = _git_root(repo_path)
+        job = job_directory(self.root, task_id)
+        lifecycle = _read_json(job / "lifecycle.json")
+        if Path(lifecycle["repo"]).resolve() != repo:
+            raise ValueError("Task belongs to another project")
+        content = (job / "plan.json").read_bytes()
+        if hashlib.sha256(content).hexdigest() != lifecycle.get("plan_sha256"):
+            raise ValueError("Saved plan changed after preparation")
+        plan = validate(json.loads(content))
+        return explain_routes(plan, configured_routes(self.cfg, lifecycle.get("backend")),
+                              self.cfg.get("data_policy"))
+
+    def revise_task(self, repo_path, task_id, candidate_json, reason, evidence):
+        from .plan_revision import prepare_revision
+
+        repo = _git_root(repo_path)
+        job = job_directory(self.root, task_id)
+        lifecycle = _read_json(job / "lifecycle.json")
+        if Path(lifecycle["repo"]).resolve() != repo:
+            raise ValueError("Task belongs to another project")
+        if not isinstance(candidate_json, str) or len(candidate_json.encode()) > 2 * 1024 * 1024:
+            raise ValueError("Candidate JSON must be at most 2 MiB")
+        new_job, plan = prepare_revision(job, json.loads(candidate_json), reason, evidence)
+        return {"task_id": new_job.name, "parent_task_id": task_id, "status": "planned",
+                "plan_path": str(new_job / "plan.json"), "plan": _plan_summary(plan),
+                "revision": plan["revision"], "next": "Review the new plan before starting it."}
 
     def run_task(self, task_id, approved=False):
         job = job_directory(self.root, task_id)
@@ -143,9 +187,13 @@ class VanguardMCPService:
         if hashlib.sha256(plan_bytes).hexdigest() != lifecycle.get("plan_sha256"):
             raise ValueError("Saved plan changed after review. Prepare a fresh task.")
         plan = json.loads(plan_bytes.decode("utf-8-sig"))
+        if self.cfg.get("data_policy") is not None:
+            from .data_policy import configured_routes, enforce_policy
+
+            enforce_policy(plan, configured_routes(self.cfg, lifecycle.get("backend")), self.cfg["data_policy"])
         approval = gate.evaluate(plan)
         if approval["required"]:
-            blocked = self._approval_response(task_id, job, plan, lifecycle, approved)
+            blocked = self._approval_response(task_id, plan, approved)
             if blocked is not None:
                 return blocked
         phase = lifecycle.get("phase")
@@ -178,8 +226,10 @@ class VanguardMCPService:
             status = coordination["status"]
         if status == "running" and not _pid_is_running(job / "worker.json"):
             status = "interrupted"
+        identity_path = job / "client-identity.json"
         return {"task_id": task_id, "status": status,
                 "repo": lifecycle.get("repo"), "profile": lifecycle.get("backend"),
+                "client_identity": _read_json(identity_path) if identity_path.is_file() else None,
                 "run_dir": str(run_dir.resolve()) if run_dir.exists() else None,
                 "tasks": {key: value.get("status", "unknown")
                           for key, value in state.get("tasks", {}).items()},
@@ -190,6 +240,43 @@ class VanguardMCPService:
         repo, run_dir = self.project_run(repo_path, task_id)
         report = build_usage_report(run_dir)
         return {"repo": str(repo), "task_id": task_id, **report}
+
+    def trace_report(self, repo_path, task_id):
+        from .traces import trace_report
+
+        repo, run_dir = self.project_run(repo_path, task_id)
+        report = trace_report(run_dir)
+        report.pop("otlp")
+        steps = report["steps"]
+        return {"repo": str(repo), "task_id": task_id, **report, "steps": steps[-200:],
+                "omitted_steps": max(0, len(steps) - 200)}
+
+    def step_reviews(self, repo_path, task_id):
+        from .step_review import list_reviews
+
+        repo, run_dir = self.project_run(repo_path, task_id)
+        reviews = list_reviews(run_dir)
+        return {"repo": str(repo), "task_id": task_id, "reviews": reviews[-100:],
+                "omitted": max(0, len(reviews) - 100)}
+
+    def diff_review(self, repo_path, base="HEAD"):
+        from .diff_review import review_diff
+
+        report = review_diff(_git_root(repo_path), base)
+        findings = report["findings"]
+        return {**report, "findings": findings[:200], "omitted_findings": max(0, len(findings) - 200)}
+
+    def provenance_report(self, repo_path, task_id):
+        from .provenance import provenance_report
+
+        repo, run_dir = self.project_run(repo_path, task_id)
+        return {"repo": str(repo), "task_id": task_id, **provenance_report(run_dir)}
+
+    def budget_report(self, repo_path, task_id):
+        from .budget import budget_report
+
+        repo, run_dir = self.project_run(repo_path, task_id)
+        return {"repo": str(repo), "task_id": task_id, **budget_report(run_dir)}
 
     def project_run(self, repo_path, task_id):
         repo = _git_root(repo_path)
@@ -219,6 +306,19 @@ class VanguardMCPService:
 
         return snapshot(self.root / ".vanguard" / "runs", _git_root(repo_path))
 
+    def monitor_alerts(self, repo_path):
+        from .monitor import alert_states
+
+        return {"alerts": alert_states(self.monitor_status(repo_path))}
+
+    def stop_task(self, repo_path, task_id):
+        from .budget import request_stop
+
+        _, directory = self.project_run(repo_path, task_id)
+        if _read_json(directory / "state.json").get("status") != "running":
+            raise ValueError("Only a running task can be stopped")
+        return {"task_id": task_id, "status": "stop_requested", **request_stop(directory)}
+
     def steer_task(self, repo_path, task_id, worker_task, message):
         from .steering import enqueue
 
@@ -232,24 +332,14 @@ class VanguardMCPService:
         _, run_dir = self.project_run(repo_path, task_id)
         return read_log(run_dir, ref, start_line, line_count)
 
-    def _approval_response(self, task_id, job, plan, lifecycle, approved):
-        """Require a CLI-issued token when the derived gate demands a human."""
-        where = {"approval_path": str(job / approvals.APPROVAL_FILE),
-                 "config": str(self.config_file) if self.config_file else None}
-        if not approved:
-            return {"task_id": task_id, "status": "approval_required",
-                    "risk_review": plan.get("risk_review"), "approval": gate.evaluate(plan),
-                    "plan": _plan_summary(plan), **where,
-                    "next": "Show this plan and ask the user before calling vanguard_run_task with approved=true."}
-        ok, reason = approvals.consume(self.root, task_id, lifecycle.get("plan_sha256"))
-        if ok:
+    def _approval_response(self, task_id, plan, approved):
+        """Ask for chat approval when the derived gate demands a human."""
+        if approved:
             return None
         return {"task_id": task_id, "status": "approval_required",
-                "approval_error": reason, "risk_review": plan.get("risk_review"),
-                "approval": gate.evaluate(plan), "plan": _plan_summary(plan), **where,
-                "next": "Run `vanguard approve <task_id>` in a local terminal to confirm this exact "
-                        "plan, then call vanguard_run_task with approved=true. Tokens expire and are single-use. "
-                        "The command must use the same configuration as this server (see `config`)."}
+                "risk_review": plan.get("risk_review"), "approval": gate.evaluate(plan),
+                "plan": _plan_summary(plan),
+                "next": "Show this plan and ask the user before calling vanguard_run_task with approved=true."}
 
     def resume_task(self, task_id, retry_failed=False, approved=False, profile=None):
         job = job_directory(self.root, task_id)
@@ -263,7 +353,7 @@ class VanguardMCPService:
         if not state_path.is_file():
             return self.run_task(task_id, approved=approved)
         if gate.evaluate(plan)["required"]:
-            blocked = self._approval_response(task_id, job, plan, lifecycle, approved)
+            blocked = self._approval_response(task_id, plan, approved)
             if blocked is not None:
                 return blocked
         state = _read_json(state_path)
@@ -361,6 +451,11 @@ def create_server(service=None):
     server._mcp_server.version = __version__
 
     @server.tool(annotations=READ_ONLY)
+    async def vanguard_client_info(ctx: Context) -> str:
+        """Report the current MCP client and available provider evidence without contacting a model."""
+        return json.dumps(mcp_client_identity(ctx), ensure_ascii=False, indent=2)
+
+    @server.tool(annotations=READ_ONLY)
     async def vanguard_project_status(repo_path: str) -> str:
         """Read the selected Git project's branch, HEAD and working-tree cleanliness."""
         return await _async_json_result(service.project_status, repo_path)
@@ -376,9 +471,19 @@ def create_server(service=None):
         return await _async_json_result(service.coordination_status, repo_path)
 
     @server.tool(annotations=READ_ONLY)
+    async def vanguard_monitor_alerts(repo_path: str) -> str:
+        """Read current local warnings for stalled workers and decisions."""
+        return await _async_json_result(service.monitor_alerts, repo_path)
+
+    @server.tool(annotations=READ_ONLY)
     async def vanguard_monitor_status(repo_path: str) -> str:
         """Read a project-scoped snapshot of saved run and worker statuses."""
         return await _async_json_result(service.monitor_status, repo_path)
+
+    @server.tool(annotations=WRITES)
+    async def vanguard_stop_task(repo_path: str, task_id: str) -> str:
+        """Request a stop for this project's running task, preserving its worktree."""
+        return await _async_json_result(service.stop_task, repo_path, task_id)
 
     @server.tool(annotations=WRITES)
     async def vanguard_steer_task(repo_path: str, task_id: str, worker_task: str, message: str) -> str:
@@ -418,9 +523,26 @@ def create_server(service=None):
                                                 session_id, target_task)
 
     @server.tool(annotations=WRITES)
-    async def vanguard_prepare_task(repo_path: str, request: str, profile: str | None = None) -> str:
+    async def vanguard_prepare_task(ctx: Context, repo_path: str, request: str, profile: str | None = None) -> str:
         """Inspect a Git project and persist a validated spec, task DAG, risk review and lifecycle."""
-        return await _async_json_result(service.prepare_task, repo_path, request, profile)
+        return await _async_json_result(service.prepare_task, repo_path, request, profile, mcp_client_identity(ctx))
+
+    @server.tool(annotations=READ_ONLY)
+    async def vanguard_verify_citations(repo_path: str, revision: str, citations: list[dict],
+                                        claims: list[dict] | None = None) -> str:
+        """Check line ranges and optional hashes against a Git commit; meaning needs review."""
+        return await _async_json_result(service.verify_citations, repo_path, revision, citations, claims)
+
+    @server.tool(annotations=READ_ONLY)
+    async def vanguard_explain_policy(repo_path: str, task_id: str) -> str:
+        """Explain configured worker data boundaries for a saved plan without contacting providers."""
+        return await _async_json_result(service.explain_policy, repo_path, task_id)
+
+    @server.tool(annotations=WRITES)
+    async def vanguard_revise_task(repo_path: str, task_id: str, candidate_json: str,
+                                   reason: str, evidence: list[str]) -> str:
+        """Save a new review-required plan without changing or starting the parent run."""
+        return await _async_json_result(service.revise_task, repo_path, task_id, candidate_json, reason, evidence)
 
     @server.tool(annotations=WRITES)
     async def vanguard_run_task(task_id: str, approved: bool = False) -> str:
@@ -431,6 +553,31 @@ def create_server(service=None):
     async def vanguard_task_status(task_id: str) -> str:
         """Read a compact task/checkpoint summary without loading the full run log."""
         return await _async_json_result(service.task_status, task_id)
+
+    @server.tool(annotations=READ_ONLY)
+    async def vanguard_step_reviews(repo_path: str, task_id: str) -> str:
+        """Read local reviewer comments bound to recorded dispatch steps."""
+        return await _async_json_result(service.step_reviews, repo_path, task_id)
+
+    @server.tool(annotations=READ_ONLY)
+    async def vanguard_budget_report(repo_path: str, task_id: str) -> str:
+        """Read observed run and role spending limits for a saved run."""
+        return await _async_json_result(service.budget_report, repo_path, task_id)
+
+    @server.tool(annotations=READ_ONLY)
+    async def vanguard_provenance_report(repo_path: str, task_id: str) -> str:
+        """Read configured and provider-reported model metadata for a saved run."""
+        return await _async_json_result(service.provenance_report, repo_path, task_id)
+
+    @server.tool(annotations=READ_ONLY)
+    async def vanguard_diff_review(repo_path: str, base: str = "HEAD") -> str:
+        """Inspect changed lines for advisory risk patterns without returning source text."""
+        return await _async_json_result(service.diff_review, repo_path, base)
+
+    @server.tool(annotations=READ_ONLY)
+    async def vanguard_trace_report(repo_path: str, task_id: str) -> str:
+        """Read local dispatch costs and timings coverage without sending telemetry."""
+        return await _async_json_result(service.trace_report, repo_path, task_id)
 
     @server.tool(annotations=READ_ONLY)
     async def vanguard_usage_report(repo_path: str, task_id: str) -> str:
@@ -515,9 +662,11 @@ def _plan_summary(plan):
     return {"name": plan.get("name", ""), "goal": plan.get("goal"),
             "spec": plan.get("spec", "")[:8_000],
             "prototype": plan.get("prototype"), "risk_review": plan.get("risk_review"),
+            "revision": plan.get("revision"),
             "approval": gate.evaluate(plan),
             "tasks": [{"id": task["id"], "title": task["title"], "role": task.get("role", "implementer"),
                        "depends_on": task.get("depends_on", []), "paths": task["paths"],
+                       "risk_review": task.get("risk_review"),
                        "checks": task["checks"]} for task in plan.get("tasks", [])],
             "integration_checks": plan.get("integration_checks", [])}
 

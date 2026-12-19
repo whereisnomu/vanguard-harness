@@ -13,7 +13,7 @@ from datetime import datetime
 from pathlib import Path, PurePosixPath
 
 from .agents import tools_for
-from .contracts import ContractError, safe_relative
+from .contracts import ContractError, safe_relative, task_risk_tier
 from .storage import save_json
 
 
@@ -547,7 +547,7 @@ class RunEnvelopes:
             tasks[tid] = {
                 "version": 1, "run_id": run_id, "task_id": tid,
                 "goal_sha256": goal_hash, "spec_sha256": spec_hash,
-                "risk_tier": (self.plan.get("risk_review") or {}).get("risk", "unassessed"),
+                "risk_tier": task_risk_tier(self.plan, task),
                 "data_class": data_class, "allowed_paths": _envelope_paths(task["paths"]),
                 "allowed_tools": (sorted(schema["function"]["name"] for schema in tools_for(
                     task, web_search_enabled=self.web_search_enabled))

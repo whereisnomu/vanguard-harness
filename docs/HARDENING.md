@@ -4,6 +4,37 @@ Status: working branch `research/0.12-hardening`, based on upstream 0.11.0
 (`a1316c5f`, tag `v0.11.0`). This fork exists to test fixes for the problems
 found during the read-only review of the installed 0.11.0 wheel.
 
+## Local changes on this branch (19 December 2026)
+
+- Approval token check removed from the MCP server. A risky plan still returns
+  `approval_required` until the client calls `vanguard_run_task` with
+  `approved=true` after asking the user in chat. `vanguard approve` and
+  `vanguard/approvals.py` remain for compatibility, but the server does not
+  consume their token.
+- Prompt caching help: the system message is identical across tasks of one
+  backend; `AGENTS.md`, selected skills and the task data moved after the
+  shared goal/spec part of the first user message.
+- `usage_report` adds `api_cache` (measured calls, prompt tokens, cached tokens,
+  hit ratio) from OpenAI- and Anthropic-style usage fields, plus `quality`
+  (per-task attempts, repair passes, first-pass result and repair rate, and the
+  saved plan's approval gate decision with reasons when `plan.json` exists).
+- Optional profile fields `prompt_cache_key` and `prompt_cache_retention` are
+  sent to OpenAI-compatible endpoints only when configured.
+- Skills ecosystem: new `vanguard/skills.py` and `vanguard skills
+  list|validate|install`. It checks `SKILL.md` front matter, name/folder match
+  and the 20,000-byte worker limit, shows installation state, and copies skills
+  to `~/.agents/skills` and `~/.codex/skills` without overwriting different
+  copies unless `--replace` is passed. See `docs/SKILLS.md`.
+- Regression eval set: new `vanguard/eval_set.py` and `vanguard eval-set
+  [case-id ...]`. It runs deterministic cases in a temporary Git repository
+  with a scripted worker (first pass, bounded repair, failed check, scope
+  violation, RED gate, RED gate not reproduced, paused/resume, dependency
+  failure, two approval-gate cases) and compares expected evidence: run/task
+  status, attempt, repair count, worker calls, evidence files, integration
+  files and the derived gate. It makes no model or network call;
+  `tests/test_eval_set.py` runs it in CI, and the workflow has an explicit step
+  for it.
+
 ## Why this fork exists
 
 The installed tool had four independent sources of truth (global `uv tool`
@@ -244,8 +275,5 @@ with all eight steps (`installed`, `version`, `init`, `paths`, `validate`,
 
 ## Suggested next steps
 
-- A regression eval set: task → expected evidence → pass/fail, run in CI next
-  to the unit tests.
-- Publish plan-quality metrics (checks accepted on the first attempt, repair
-  rate, gate reasons) instead of only token counters.
+- Add one optional live-model case to the eval set that stays out of CI.
 - Run the new CI workflow on a pushed branch and record its first green run.

@@ -2,6 +2,7 @@
 
 import json
 import os
+import time
 from decimal import Decimal
 from pathlib import Path
 from threading import Lock
@@ -124,10 +125,16 @@ class DispatchJournal:
 
 
 class TaskDispatch:
-    def __init__(self, journal, envelope, envelope_sha256, attempt, human_gate):
+    def __init__(self, journal, envelope, envelope_sha256, attempt, human_gate, run_cost_limit=None,
+                 role_cost_limit=None, role_task_ids=None):
         self.journal = journal
         self.envelope = envelope
         self.human_gate = human_gate
+        self.run_cost_limit = run_cost_limit
+        self.role_cost_limit = role_cost_limit
+        self.role_task_ids = frozenset(role_task_ids or ())
+        if role_cost_limit is not None and envelope["task_id"] not in self.role_task_ids:
+            raise ValueError("Role cost budget requires the current task in its scope")
         self.identity = {"version": 1, "run_id": envelope["run_id"], "task_id": envelope["task_id"],
                          "attempt": attempt, "policy_version": envelope["policy_version"],
                          "scope": {"envelope_sha256": envelope_sha256}}
@@ -137,9 +144,19 @@ class TaskDispatch:
         allowed_tool = tool in allowed_tools
         with self.journal.lock:
             totals = dispatch_totals(self.journal.rows, self.envelope["task_id"]) if billable else None
+            run_totals = dispatch_totals(self.journal.rows) if billable and self.run_cost_limit is not None else None
+            role_totals = (dispatch_totals([row for row in self.journal.rows
+                                           if row["task_id"] in self.role_task_ids])
+                           if billable and self.role_cost_limit is not None else None)
             limit = self.envelope["budgets"]["max_cost"]
             if not scope_ok or (operation == "tool" and not allowed_tool):
                 decision, reason = "deny", "outside_scope"
+            elif run_totals is not None and (not run_totals["complete"]
+                    or (run_totals["known_usd"] or 0) >= self.run_cost_limit):
+                decision, reason = "deny", "run_cost_budget_reached"
+            elif role_totals is not None and (not role_totals["complete"]
+                    or (role_totals["known_usd"] or 0) >= self.role_cost_limit):
+                decision, reason = "deny", "role_cost_budget_reached"
             elif billable and limit is not None and (totals["known_usd"] or 0) >= limit:
                 decision, reason = "deny", "cost_budget_reached"
             elif (self.human_gate or self.envelope["risk_tier"] == "high"
@@ -151,13 +168,21 @@ class TaskDispatch:
                 decision, reason = "allow", "within_policy"
             correlation = f"{self.envelope['run_id']}:{len(self.journal.rows) + 1}"
             self.journal.append({**self.identity, "kind": "decision", "correlation_id": correlation,
+                                 "time_unix_nano": time.time_ns(),
                                  "operation": operation, "tool": tool if allowed_tool else None,
                                  "decision": decision, "reason": reason, "billable": billable})
         if decision != "allow":
+            if reason in ("run_cost_budget_reached", "role_cost_budget_reached"):
+                from .sessions import WorkPaused
+
+                scope = "Role" if reason == "role_cost_budget_reached" else "Run"
+                raise WorkPaused(f"{scope} cost budget exhausted or prior cost is unknown")
             raise DispatchStopped(f"Dispatch {decision}: {reason} ({correlation})")
         return correlation
 
     def finish(self, correlation, outcome, usage=None, *, billable=False):
+        from .provenance import model_metadata
+
         usage = usage if isinstance(usage, dict) else {}
         counters = {key: usage[key] for key in ("prompt_tokens", "completion_tokens", "total_tokens")
                     if type(usage.get(key)) is int and 0 <= usage[key] <= 2**53}
@@ -166,12 +191,15 @@ class TaskDispatch:
         price = usage.get("cost_usd")
         observed_price = type(price) in (int, float) and 0 <= price <= 1_000_000_000
         known = billable and observed_usage and observed_price
+        metadata = model_metadata(usage.get("model_metadata")) if billable else {}
         with self.journal.lock:
             self.journal.append({**self.identity, "kind": "result", "correlation_id": correlation,
+                                 "time_unix_nano": time.time_ns(),
                                  "outcome": outcome, "usage": counters,
                                  "usage_complete": observed_usage if billable else None,
                                  "price_reported": observed_price if billable else None,
-                                 "cost_usd": price if known else None})
+                                 "cost_usd": price if known else None,
+                                 **({"model_metadata": metadata} if metadata else {})})
 
     def invoke(self, operation, dispatch, *, billable=False, model_usage=False):
         correlation = self.begin(operation, billable=billable)

@@ -37,6 +37,9 @@ backend = "local"
 base_url = "http://127.0.0.1:1234/v1"
 key_env = "LM_STUDIO_API_TOKEN"
 # Set model to the exact id returned by `vanguard models --profile lmstudio`.
+# The two prompt-cache fields are optional and only sent to the endpoint when set.
+# prompt_cache_key = "my-project"
+# prompt_cache_retention = "24h"
 
 [profiles.hermes]
 backend = "hermes"

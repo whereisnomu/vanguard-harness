@@ -42,6 +42,10 @@ jobs:
         shell: bash
         run: uv run --no-sync pytest -q
 
+      - name: Controller regression eval set
+        shell: bash
+        run: uv run --no-sync python -m vanguard eval-set
+
       - name: Build wheel
         shell: bash
         run: uv build --wheel

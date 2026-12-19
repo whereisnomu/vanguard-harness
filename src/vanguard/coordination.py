@@ -11,7 +11,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from .contracts import overlap, safe_relative
-from .process import process_alive, process_identity
+from .process import git, process_alive, process_identity
 from .storage import save_json
 
 
@@ -78,8 +78,30 @@ def _utc_now():
     return datetime.now(timezone.utc).isoformat()
 
 
-def _repo_key(repo):
-    return hashlib.sha256(str(Path(repo).resolve()).casefold().encode("utf-8")).hexdigest()[:16]
+def repo_identity(repo):
+    """Canonical project identity shared by every linked Git worktree.
+
+    Linked worktrees have different top-level paths but one common Git
+    directory. Keying leases by that directory lets a claim from one worktree
+    reserve paths for another. Separate clones keep different directories and
+    stay isolated. A directory that is not a Git repository falls back to its
+    resolved path.
+    """
+    path = Path(repo).expanduser().resolve()
+    try:
+        common = git(path, "rev-parse", "--git-common-dir")
+    except (OSError, RuntimeError):
+        return str(path)
+    if not common:
+        return str(path)
+    common_path = Path(common)
+    if not common_path.is_absolute():
+        common_path = path / common_path
+    return str(common_path.resolve())
+
+
+def _repo_key(identity):
+    return hashlib.sha256(str(identity).casefold().encode("utf-8")).hexdigest()[:16]
 
 
 def _validate_paths(paths):
@@ -166,7 +188,8 @@ class ProjectCoordinator:
     def __init__(self, storage_root, repo, *, lease_seconds=300, poll_seconds=2):
         self.storage_root = Path(storage_root).resolve()
         self.repo = Path(repo).resolve()
-        self.directory = self.storage_root / "coordination" / _repo_key(self.repo)
+        self.identity = repo_identity(self.repo)
+        self.directory = self.storage_root / "coordination" / _repo_key(self.identity)
         self.registry_path = self.directory / "claims.json"
         self.lock_path = self.directory / "claims.lock"
         self.lease_seconds = lease_seconds
@@ -176,10 +199,10 @@ class ProjectCoordinator:
     def active_claims(self, refresh=True):
         """Return live claims. ``refresh=False`` never writes (read-only tools)."""
         if not refresh:
-            return [dict(claim) for claim in _read_registry(self.registry_path, self.repo)["claims"]
+            return [dict(claim) for claim in _read_registry(self.registry_path, self.identity)["claims"]
                     if claim["lease_until"] > time.time()]
         with FileLock(self.lock_path, blocking=True):
-            state = _read_registry(self.registry_path, self.repo)
+            state = _read_registry(self.registry_path, self.identity)
             state, changed = self._prune(state)
             if changed:
                 save_json(self.registry_path, state)
@@ -198,7 +221,7 @@ class ProjectCoordinator:
         while True:
             conflicts = []
             with FileLock(self.lock_path, blocking=True):
-                state = _read_registry(self.registry_path, self.repo)
+                state = _read_registry(self.registry_path, self.identity)
                 state, changed = self._prune(state)
                 current = next((claim for claim in state["claims"] if claim["run_id"] == run_id), None)
                 if current is not None and current["owner"] == owner:
@@ -212,7 +235,7 @@ class ProjectCoordinator:
                 if not conflicts:
                     now = _utc_now()
                     claim = {"version": COORDINATION_VERSION, "run_id": run_id,
-                             "run_dir": str(Path(run_dir).resolve()), "repo": str(self.repo),
+                             "run_dir": str(Path(run_dir).resolve()), "repo": self.identity,
                              "paths": paths, "owner": owner, "pid": os.getpid(),
                              "creation_time": process_identity(os.getpid()),
                              "created_at": now, "heartbeat_at": now,
@@ -232,7 +255,7 @@ class ProjectCoordinator:
 
     def heartbeat(self, run_id, owner, lease_seconds=None):
         with FileLock(self.lock_path, blocking=True):
-            state = _read_registry(self.registry_path, self.repo)
+            state = _read_registry(self.registry_path, self.identity)
             state, changed = self._prune(state)
             claim = next((row for row in state["claims"]
                           if row["run_id"] == run_id and row["owner"] == owner), None)
@@ -248,7 +271,7 @@ class ProjectCoordinator:
 
     def release(self, run_id, owner):
         with FileLock(self.lock_path, blocking=True):
-            state = _read_registry(self.registry_path, self.repo)
+            state = _read_registry(self.registry_path, self.identity)
             state, changed = self._prune(state)
             before = len(state["claims"])
             state["claims"] = [claim for claim in state["claims"]

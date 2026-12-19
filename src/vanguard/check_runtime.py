@@ -90,7 +90,7 @@ def snapshot_workspace(directory):
         yield target
 
 
-def run_container_check(argv, directory, timeout, settings, *, log_root=None, log_secrets=()):
+def run_container_check(argv, directory, timeout, settings, *, log_root=None, log_secrets=(), cancel=None):
     validate_check_settings({**settings, "backend": "container"})
     command = ["python" if part == "{python}" else part for part in argv]
     if not command or not command[0] or command[0].startswith("-"):
@@ -108,8 +108,10 @@ def run_container_check(argv, directory, timeout, settings, *, log_root=None, lo
                   "--workdir", "/workspace", "--env", "PYTHONDONTWRITEBYTECODE=1",
                   "--env", "HOME=/tmp", "--entrypoint", command[0], settings["image"], *command[1:]]
         options = {"log_root": log_root, "log_secrets": log_secrets} if log_root is not None else {}
+        if cancel is not None:
+            options["cancel"] = cancel
         result = run(docker, directory, timeout, inherit_env=False, **options)
-        if result.get("timeout"):
+        if result.get("timeout") or result.get("cancelled"):
             cleanup = run([*_local_docker(), "rm", "--force", name], directory, 20, inherit_env=False)
             if cleanup["code"]:
                 result["output"] += "\nContainer cleanup could not be confirmed: " + name

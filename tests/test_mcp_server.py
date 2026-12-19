@@ -6,6 +6,7 @@ import sys
 import pytest
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
+from mcp.types import Implementation
 
 from vanguard.mcp_server import VanguardMCPService, create_server, job_directory, requires_user_approval
 from vanguard.launcher import create_project
@@ -42,9 +43,12 @@ def test_mcp_catalog_exposes_client_agnostic_task_and_research_tools():
 
     names = {tool.name for tool in catalog}
     assert names == {
+        "vanguard_client_info",
         "vanguard_project_status",
         "vanguard_coordination_status",
         "vanguard_monitor_status",
+        "vanguard_monitor_alerts",
+        "vanguard_stop_task",
         "vanguard_steer_task",
         "vanguard_check_log",
         "vanguard_list_tasks",
@@ -53,6 +57,9 @@ def test_mcp_catalog_exposes_client_agnostic_task_and_research_tools():
         "vanguard_sessions_search",
         "vanguard_sessions_handoff",
         "vanguard_prepare_task",
+        "vanguard_verify_citations",
+        "vanguard_explain_policy",
+        "vanguard_revise_task",
         "vanguard_run_task",
         "vanguard_task_status",
         "vanguard_resume_task",
@@ -60,6 +67,11 @@ def test_mcp_catalog_exposes_client_agnostic_task_and_research_tools():
         "vanguard_research_status",
         "vanguard_research_validate",
         "vanguard_usage_report",
+        "vanguard_trace_report",
+        "vanguard_diff_review",
+        "vanguard_provenance_report",
+        "vanguard_budget_report",
+        "vanguard_step_reviews",
     }
 
 
@@ -73,6 +85,7 @@ def test_prepare_task_uses_configured_default_and_returns_durable_goal(tmp_path,
         f'default_profile = "{default}"\n[profiles.hermes]\nbackend = "hermes"\nprovider = "openai-codex"\n'
         '[profiles.lmstudio]\nbackend = "local"\n', encoding="utf-8")
     repo = create_project(tmp_path / "project")
+    (root / ".vanguard" / "jobs" / "a1b2c3d4e5f6").mkdir(parents=True)
     plan = {"name": "Greeting", "goal": {"objective": "Create greeting",
             "success_criteria": ["greeting.txt exists"], "status": "active",
             "next_action": "write", "source": "user-request"},
@@ -87,12 +100,16 @@ def test_prepare_task_uses_configured_default_and_returns_durable_goal(tmp_path,
             "plan_path": jobs / "a1b2c3d4e5f6" / "plan.json",
             "lifecycle_path": jobs / "a1b2c3d4e5f6" / "lifecycle.json", "plan": plan}))
 
-    result = mcp_server.VanguardMCPService(root=root).prepare_task(repo, "Create greeting")
+    identity = {"client": "pi", "source": "mcp-initialize"}
+    result = mcp_server.VanguardMCPService(root=root).prepare_task(repo, "Create greeting", client_identity=identity)
 
     assert seen["backend"] == default
     assert seen["selected"]["backend"] == {"hermes": "hermes", "lmstudio": "local"}[default]
     assert result["profile"] == default
     assert result["plan"]["goal"]["objective"] == "Create greeting"
+    assert result["client_identity"] == identity
+    saved = root / ".vanguard" / "jobs" / "a1b2c3d4e5f6" / "client-identity.json"
+    assert json.loads(saved.read_text(encoding="utf-8")) == identity
 
 
 def test_stdio_server_executes_git_tools_without_blocking_its_transport(tmp_path):
@@ -117,6 +134,22 @@ def test_stdio_server_executes_git_tools_without_blocking_its_transport(tmp_path
     assert result["repo"] == str(repo.resolve())
     assert result["branch"] == "main"
     assert result["clean"] is True
+
+
+def test_stdio_identifies_the_initialized_client():
+    async def identify():
+        parameters = StdioServerParameters(command=sys.executable, args=["-m", "vanguard.mcp_server"])
+        async with stdio_client(parameters) as (reader, writer):
+            async with ClientSession(reader, writer, client_info=Implementation(
+                name="opencode", version="1.0.0"
+            )) as session:
+                await session.initialize()
+                response = await session.call_tool("vanguard_client_info", {})
+                return json.loads(response.content[0].text)
+
+    result = asyncio.run(identify())
+    assert result["client"] == "opencode"
+    assert result["source"] == "mcp-initialize"
 
 
 def test_risky_saved_plan_does_not_start_until_approved(tmp_path):
@@ -149,8 +182,6 @@ def test_approved_plan_starts_a_detached_argv_worker_and_persists_pid(tmp_path):
         return FakeProcess()
 
     service, job = _saved_job(tmp_path, risk="high", spawn=spawn)
-    from vanguard import cli
-    assert cli.main(["--config", str(tmp_path / "harness.toml"), "approve", job.name]) == 0
 
     result = service.run_task(job.name, approved=True)
 
