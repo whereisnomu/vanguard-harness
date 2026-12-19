@@ -96,6 +96,7 @@ def _isolated_env(root):
         "LOCALAPPDATA": str(home / "AppData" / "Local"),
         "VANGUARD_HOME": str(root / "данные-пользователя"),
         "PYTHONUTF8": "1",
+        "PYTHONIOENCODING": "utf-8",
     })
     return env
 
@@ -220,9 +221,9 @@ def main(argv=None):
     try:
         report = smoke(args.wheel, temp_root=args.temp_root, keep=args.keep, timeout=args.timeout)
     except SmokeError as error:
-        print(json.dumps({"ok": False, "error": str(error)}, ensure_ascii=False, indent=2))
+        print(json.dumps({"ok": False, "error": str(error)}, ensure_ascii=True, indent=2))
         return 1
-    print(json.dumps(report, ensure_ascii=False, indent=2))
+    print(json.dumps(report, ensure_ascii=True, indent=2))
     return 0
 
 

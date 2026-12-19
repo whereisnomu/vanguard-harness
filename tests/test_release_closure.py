@@ -42,6 +42,7 @@ def test_isolated_environment_redirects_user_paths(tmp_path, monkeypatch):
     assert "VANGUARD_CONFIG" not in env
     assert env["VANGUARD_HOME"].startswith(str(tmp_path))
     assert env["HOME"] == env["USERPROFILE"]
+    assert env["PYTHONIOENCODING"] == "utf-8"
     assert str(tmp_path / "real-home") not in env["USERPROFILE"]
 
 
@@ -61,6 +62,19 @@ def test_smoke_report_is_json_ready(tmp_path):
     report = json.loads(output.getvalue())
     assert report["ok"] is False
     assert "not found" in report["error"]
+
+
+def test_smoke_report_supports_legacy_windows_console(monkeypatch):
+    import io
+    from contextlib import redirect_stdout
+
+    monkeypatch.setattr(smoke_install, "smoke", lambda *args, **kwargs: {"ok": True, "path": "Путь"})
+    buffer = io.BytesIO()
+    output = io.TextIOWrapper(buffer, encoding="cp1252")
+    with redirect_stdout(output):
+        assert smoke_install.main(["--wheel", "unused.whl"]) == 0
+    output.flush()
+    assert json.loads(buffer.getvalue())["path"] == "Путь"
 
 
 def test_verify_workflow_runs_release_checks_on_windows_and_linux():

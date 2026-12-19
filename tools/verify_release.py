@@ -103,7 +103,7 @@ def main(argv=None):
     parser.add_argument("--wheel")
     args = parser.parse_args(argv)
     report = verify(args.checkout, args.wheel)
-    print(json.dumps(report, ensure_ascii=False, indent=2))
+    print(json.dumps(report, ensure_ascii=True, indent=2))
     return 0 if report["ok"] else 1
 
 
