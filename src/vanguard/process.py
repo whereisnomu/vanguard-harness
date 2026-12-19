@@ -93,7 +93,7 @@ def process_identity(pid):
         pid = int(pid)
     except (TypeError, ValueError):
         return None
-    if pid <= 0:
+    if pid <= 0 or pid > 2**31 - 1:
         return None
     if os.name == "nt":
         ctypes, wintypes, kernel32 = _kernel32()
@@ -123,7 +123,7 @@ def process_alive(pid, creation_time=None):
         pid = int(pid)
     except (TypeError, ValueError):
         return False
-    if pid <= 0:
+    if pid <= 0 or pid > 2**31 - 1:
         return False
     if os.name != "nt":
         try:

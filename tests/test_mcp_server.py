@@ -158,7 +158,10 @@ def test_approved_plan_starts_a_detached_argv_worker_and_persists_pid(tmp_path):
     assert not (job / "approval.json").exists()
     assert result["task_id"] == job.name
     argv, options = calls[0]
-    assert argv[0].endswith("python.exe")
+    import sys
+    from pathlib import Path
+
+    assert argv[0] == str(Path(sys.executable).absolute())
     assert "-m" in argv and "vanguard.cli" in argv and "worker-run" in argv
     assert options["shell"] is False
     assert options["stdin"] is not None

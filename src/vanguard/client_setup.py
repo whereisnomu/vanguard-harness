@@ -136,7 +136,7 @@ def connect_codex(root=ROOT, *, home=None, config_dir=None, executable=None,
     user_home = Path(home).expanduser().resolve() if home else Path.home()
     config_path = (Path(config_dir).expanduser().resolve() / "config.toml" if config_dir
                    else _client_config("codex", user_home))
-    python = str(Path(python_executable or sys.executable).expanduser().resolve())
+    python = str(Path(python_executable or sys.executable).expanduser().absolute())
     expected = {"command": python, "args": SERVER_ARGS, "env": _server_env(config_file, root)}
     cfg = _read_toml(config_path)
     existing = _object(cfg, "mcp_servers").get(MCP_NAME)
@@ -187,7 +187,7 @@ def connect_opencode(root=ROOT, *, home=None, python_executable=None, config_fil
 
     document = _read_json(config_path)
 
-    python = str(Path(python_executable or sys.executable).expanduser().resolve())
+    python = str(Path(python_executable or sys.executable).expanduser().absolute())
     server = _opencode_server(python, root, _server_env(config_file, root))
     servers = _object(_object(document, "mcp"), "servers")
     changed = _register(servers, server, config_path)
@@ -221,7 +221,7 @@ def connect_pi(root=ROOT, *, home=None, python_executable=None, config_file=None
     home = Path(home).expanduser().resolve() if home else Path.home()
     path = _client_config("pi", home)
     document = _read_json(path)
-    python = str(Path(python_executable or sys.executable).expanduser().resolve())
+    python = str(Path(python_executable or sys.executable).expanduser().absolute())
     changed = _register(_object(document, "mcpServers"), _pi_server(python, _server_env(config_file, root)), path)
     if changed:
         _atomic_json(path, document)
@@ -252,7 +252,7 @@ def check_connection(client, root=ROOT, *, home=None, project=None, python_execu
     home = Path(home).expanduser().resolve() if home else Path.home()
     project = Path(project or Path.cwd()).resolve()
     path = _client_config(client, home)
-    python = str(Path(python_executable or sys.executable).expanduser().resolve())
+    python = str(Path(python_executable or sys.executable).expanduser().absolute())
     env = _server_env(config_file, root)
     discovery = None
     if client == "opencode":
