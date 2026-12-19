@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Локальная запись пера</title>
+<style>
+body { max-width: 850px; margin: 2rem auto; padding: 0 1rem; font: 1rem system-ui; color: #17283e; }
+canvas { display: block; width: 100%; height: auto; outline: 1px solid #8794a8; background: #fff; touch-action: none; }
+button { margin: .25rem .4rem .8rem 0; padding: .5rem .8rem; }
+</style>
+</head>
+<body>
+<h1>Локальная запись пера</h1>
+<p>Запись остаётся в памяти страницы. Экспорт создаёт файл только по нажатию кнопки.</p>
+<div>
+<button id="start">Start</button><button id="stop" disabled>Stop</button>
+<button id="reset">Reset</button><button id="export" disabled>Export JSON</button>
+</div>
+<canvas id="pad" width="1200" height="600" aria-label="Поле для записи пера"></canvas>
+<p id="status" role="status" aria-live="polite">Ожидание</p>
+<script src="capture.js"></script>
+</body>
+</html>

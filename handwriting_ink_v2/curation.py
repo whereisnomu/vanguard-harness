@@ -141,7 +141,8 @@ def make_split(corpus: Corpus, *, seed: int, holdout_fraction: float = 0.2) -> d
 
     first = {}
     for sample in corpus.samples:
-        for key in (("writer", sample.writer_id), ("session", sample.session_id)):
+        for key in (("writer", sample.writer_id), ("session", sample.session_id),
+                    ("content", sample.content_sha256)):
             other = first.setdefault(key, sample.id)
             parents[representative(sample.id)] = representative(other)
 

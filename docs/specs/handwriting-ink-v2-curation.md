@@ -58,7 +58,10 @@ lock = make_split(corpus, seed=19, holdout_fraction=0.2)
 Predeclare the seed, requested fraction, and exact-match policy before inspecting results.
 The fraction applies to independent writer/session groups, not sample counts; the group count
 rounds to the nearest integer (ties up) and is constrained to leave both splits nonempty.
-Groups include transitive connections: sharing either a writer or a session links samples.
+Groups include transitive connections: sharing a writer, a session or identical file content links samples.
+For a single writer, this policy cannot produce an independent holdout even with multiple sessions.
+Use a separately designed, explicitly session-held-out evaluation if that is the intended question.
+Such an evaluation measures within-writer generalization and requires its own split policy.
 Membership is deterministic for the same seed and group IDs, independent of manifest row order.
 The split rejects byte-identical samples on opposite sides, even under different names. Do not
 reroll the seed to hide duplicates; resolve and document the enrollment issue before tuning.

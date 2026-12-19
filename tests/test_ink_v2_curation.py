@@ -103,9 +103,17 @@ class CurationTests(unittest.TestCase):
 
     def test_rejects_duplicate_content_crossing_splits(self):
         (self.root / "s2.bin").write_bytes((self.root / "s1.bin").read_bytes())
+        self.add_sample("s3", "w3", "c3", "z")
+        corpus = self.load()
+        for seed in range(10):
+            split = curation.make_split(corpus, seed=seed, holdout_fraction=0.5)
+            held = set(split["holdout_ids"])
+            self.assertEqual("s1" in held, "s2" in held)
+            curation.validate_split(corpus, split)
         with self.assertRaisesRegex(ValueError, "duplicate sample content"):
-            curation.make_split(self.load(), seed=19)
-        self.add_sample("s3", "w1", "c3", "z")
+            curation.validate_split(corpus, {"version": 1, "corpus_fingerprint": corpus.fingerprint,
+                                           "tuning_ids": ["s1", "s3"], "holdout_ids": ["s2"]})
+        self.rows[2]["writer_id"] = "w1"
         self.rows[1]["writer_id"] = "w1"
         self.add_sample("s4", "w4", "c4", "t")
         corpus = self.load()

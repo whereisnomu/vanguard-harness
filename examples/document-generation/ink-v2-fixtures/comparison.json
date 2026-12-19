@@ -1,0 +1,225 @@
+{
+  "version": 1,
+  "seed": 37,
+  "graphs": [
+    {
+      "coefficients": [
+        1,
+        2,
+        -1,
+        4
+      ],
+      "intersection": [
+        1.0,
+        3.0
+      ],
+      "baseline": {
+        "overlap_area": 0.0,
+        "clipped_labels": 0
+      },
+      "candidate": {
+        "overlap_area": 0.0,
+        "clipped_labels": 0
+      }
+    },
+    {
+      "coefficients": [
+        1.23456789012345,
+        1234.56789,
+        -2.3456789012345,
+        -987.654321
+      ],
+      "intersection": [
+        -620.6896732270054,
+        468.28434970272235
+      ],
+      "baseline": {
+        "overlap_area": 793.340790447179,
+        "clipped_labels": 0
+      },
+      "candidate": {
+        "overlap_area": 0.0,
+        "clipped_labels": 0
+      }
+    }
+  ],
+  "formulas": [
+    {
+      "expression": "\\frac{a}{b}",
+      "baseline": {
+        "tight_rule_gaps": 2,
+        "minimum_rule_gap": 1.374998680000001,
+        "rule_count": 1
+      },
+      "candidate": {
+        "tight_rule_gaps": 0,
+        "minimum_rule_gap": 2.7366352024000022,
+        "rule_count": 1
+      }
+    },
+    {
+      "expression": "\\frac{x^2+1}{y}",
+      "baseline": {
+        "tight_rule_gaps": 4,
+        "minimum_rule_gap": 1.375000550000001,
+        "rule_count": 1
+      },
+      "candidate": {
+        "tight_rule_gaps": 0,
+        "minimum_rule_gap": 2.692422540500001,
+        "rule_count": 1
+      }
+    },
+    {
+      "expression": "\\frac{\\frac{a}{b}}{c}",
+      "baseline": {
+        "tight_rule_gaps": 4,
+        "minimum_rule_gap": 0.9624991860000023,
+        "rule_count": 2
+      },
+      "candidate": {
+        "tight_rule_gaps": 0,
+        "minimum_rule_gap": 2.7099335271799987,
+        "rule_count": 2
+      }
+    },
+    {
+      "expression": "\\frac{1}{1+\\frac{1}{x}}",
+      "baseline": {
+        "tight_rule_gaps": 4,
+        "minimum_rule_gap": 0.9625005500000006,
+        "rule_count": 2
+      },
+      "candidate": {
+        "tight_rule_gaps": 0,
+        "minimum_rule_gap": 2.6551207388750004,
+        "rule_count": 2
+      }
+    },
+    {
+      "expression": "x^{2}+y_1",
+      "baseline": {
+        "tight_rule_gaps": 0,
+        "minimum_rule_gap": null,
+        "rule_count": 0
+      },
+      "candidate": {
+        "tight_rule_gaps": 0,
+        "minimum_rule_gap": null,
+        "rule_count": 0
+      }
+    }
+  ],
+  "carnot": [
+    {
+      "parameters": [
+        600,
+        300,
+        1.4
+      ],
+      "states": [
+        [
+          1,
+          1
+        ],
+        [
+          3.0,
+          0.3333333333333333
+        ],
+        [
+          16.970562748477153,
+          0.02946278254943946
+        ],
+        [
+          5.656854249492384,
+          0.08838834764831838
+        ]
+      ],
+      "baseline": {
+        "state_labels_near_curve": 1,
+        "legend_overlap_area": 0.0,
+        "clipped_labels": 0
+      },
+      "candidate": {
+        "state_labels_near_curve": 0,
+        "legend_overlap_area": 0.0,
+        "clipped_labels": 0
+      }
+    },
+    {
+      "parameters": [
+        500,
+        350,
+        1.4
+      ],
+      "states": [
+        [
+          1,
+          1
+        ],
+        [
+          3.0,
+          0.3333333333333333
+        ],
+        [
+          7.317726179598331,
+          0.09565812970039593
+        ],
+        [
+          2.4392420598661104,
+          0.2869743891011878
+        ]
+      ],
+      "baseline": {
+        "state_labels_near_curve": 1,
+        "legend_overlap_area": 0.0,
+        "clipped_labels": 0
+      },
+      "candidate": {
+        "state_labels_near_curve": 0,
+        "legend_overlap_area": 0.0,
+        "clipped_labels": 0
+      }
+    },
+    {
+      "parameters": [
+        600,
+        300,
+        1.67
+      ],
+      "states": [
+        [
+          1,
+          1
+        ],
+        [
+          3.0,
+          0.3333333333333333
+        ],
+        [
+          8.44150254443296,
+          0.059231161439350886
+        ],
+        [
+          2.8138341814776533,
+          0.17769348431805268
+        ]
+      ],
+      "baseline": {
+        "state_labels_near_curve": 1,
+        "legend_overlap_area": 0.0,
+        "clipped_labels": 0
+      },
+      "candidate": {
+        "state_labels_near_curve": 0,
+        "legend_overlap_area": 0.0,
+        "clipped_labels": 0
+      }
+    }
+  ],
+  "baseline_notes": {
+    "graphs": "Unstyled legacy fallback header geometry; styled runs use this proxy.",
+    "formulas": "Unadjusted mathtext vector geometry, not a handwriting-bank score.",
+    "carnot": "Unstyled legacy fallback labels versus candidate labels, measured against the same sampled exact curves."
+  }
+}
