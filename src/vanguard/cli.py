@@ -436,6 +436,7 @@ def parser():
                              help="Use directional contacts and guard bridges with a style profile")
     handwriting.add_argument("--natural-ink", action="store_true",
                              help="Vary pen motion and ink tone across words and lines")
+    handwriting.add_argument("--mood-map", help="JSON timeline of simulated writing care and energy")
     handwriting.add_argument("--scan-texture", action="store_true",
                              help="Apply reproducible scan texture to PDF and PNG output")
     handwriting.add_argument("--ink-report", action="store_true",
@@ -790,6 +791,7 @@ def main(argv=None):
                                               args.letter_variants, args.pace_variation, careful_joins=args.careful_joins,
                                               **({"specimen_banks": args.specimen_bank} if args.specimen_bank else {}),
                                               **({"natural_ink": True} if args.natural_ink else {}),
+                                                **({"mood_map": args.mood_map} if args.mood_map else {}),
                                               **({"scan_texture": True} if args.scan_texture else {}),
                                               **({"ink_report": True} if args.ink_report else {}))
             else:

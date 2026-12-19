@@ -303,16 +303,39 @@ def _supplement(bank, missing, font):
             bank[key] = [([pen.getCommands()], glyph.width * scale, 75)]
 
 
-def layout(doc, bank, seed=0, size=22, text_bank=None, style=None, pace_variation=.35, natural_ink=False):
+def layout(doc, bank, seed=0, size=22, text_bank=None, style=None, pace_variation=.35, natural_ink=False,
+           mood_map=None):
     """Return pages of paths and transforms in top down PDF points."""
     size = _number(size, "size", 8, 36)
     rng = random.Random(seed)
-    from .ink_pace import PaceState
+    from .ink_pace import MoodMap, PaceState
     pace = PaceState(_number(pace_variation, "writing variation", 0, 1), random.Random(seed ^ 0x51A7))
     if natural_ink and not style:
         raise ValueError("natural ink requires a personal style")
+    if mood_map is not None and not natural_ink:
+        raise ValueError("mood map requires natural ink")
+    mood_map = (mood_map or MoodMap.generated(seed)) if natural_ink else None
     from .ink_flow import InkFlow, pressure_outline, vary_outline
     flow = InkFlow(seed) if natural_ink else None
+
+    def units(value):
+        if isinstance(value, str):
+            return len(re.findall(r"\S+", value))
+        if isinstance(value, list):
+            return sum(units(part) for part in value)
+        if isinstance(value, dict):
+            return sum(1 if key == "math" else units(part) for key, part in value.items()
+                       if key in ("text", "heading", "math", "paragraph"))
+        return 0
+
+    total_units = max(1, units(doc["title"]) + units(doc["blocks"]))
+    mood_cursor = 0
+
+    def advance_mood():
+        nonlocal mood_cursor
+        if flow:
+            flow.set_mood(*mood_map.at((mood_cursor+.5)/total_units))
+            mood_cursor += 1
     text_bank = text_bank or bank
     if style:
         from .ink_proportions import readable_keys
@@ -391,8 +414,12 @@ def layout(doc, bank, seed=0, size=22, text_bank=None, style=None, pace_variatio
         motion = flow.word() if flow else (1, 1, 0, 0)
         if style:
             pace_at_word = pace.at(x, phase)
-            scale *= rng.uniform(.94, 1.07) * (1 + .035*pace_at_word)
+            care = flow.care if flow else .5
+            variation = 1+.55*(.5-care)
+            scale *= (1+rng.uniform(-.06, .07)*variation) * (1 + .035*pace_at_word)
             lean = rng.uniform(-.095, .03) + .035*pace_at_word + motion[2]
+            if flow:
+                lean += .045*(.5-care)
             offset = 0
         segments = list(_segments(word, keys, style.get("fragment_keys", ()) if style else (),
                                   style.get("synthetic_pairs", ()) if style else (),
@@ -540,8 +567,10 @@ def layout(doc, bank, seed=0, size=22, text_bank=None, style=None, pace_variatio
                 newline()
             elif token.isspace():
                 if line_used:
-                    x += scale * (style["space"]*.31*rng.uniform(.78,1.22) if style else .32)
+                    spacing = style["space"]*.31*rng.uniform(.78,1.22) if style else .32
+                    x += scale * spacing * (1+.10*(flow.care-.5) if flow else 1)
             else:
+                advance_mood()
                 used_phrase = False
                 # Whole-phrase crops hide individual word heights from the size guard.
                 if style and not flow:
@@ -580,6 +609,7 @@ def layout(doc, bank, seed=0, size=22, text_bank=None, style=None, pace_variatio
 
     def formula(value, scale, display):
         nonlocal x, y, line_used
+        advance_mood()
         ink = _ink_math(value, scale, bank, rng, pick if style else None)
         if ink:
             shapes, width, ascent, descent = ink
@@ -704,9 +734,11 @@ def _pdf(pages):
 def generate_handwriting(input_path, glyph_path, output_stem, formats, seed=0, size=22, fallback=None,
                          extra=(), style=None, plot=None, dpi=144, pair_banks=(), reference_banks=(), carnot=None,
                          letter_banks=(), pace_variation=.35, careful_joins=False, specimen_banks=(), natural_ink=False,
-                         scan_texture=False, ink_report=False):
+                         scan_texture=False, ink_report=False, mood_map=None):
     if careful_joins and not style:
         raise ValueError("--careful-joins requires --style")
+    if mood_map and not natural_ink:
+        raise ValueError("--mood-map requires --natural-ink")
     if not formats or set(formats) - {"svg", "pdf", "png"}:
         raise ValueError("formats must be svg, pdf or png")
     if scan_texture and not set(formats) & {"pdf", "png"}:
@@ -750,7 +782,10 @@ def generate_handwriting(input_path, glyph_path, output_stem, formats, seed=0, s
         if not fallback:
             raise ValueError(f"Missing text samples: {report['missing_text']}. Supply --fallback-font")
         _supplement(text_bank, report["missing_text"], fallback)
-    pages = (layout(doc, bank, seed, size, text_bank, style, pace_variation, natural_ink=True)
+    from .ink_pace import MoodMap
+
+    mood = (MoodMap.read(mood_map) if mood_map else MoodMap.generated(seed)) if natural_ink else None
+    pages = (layout(doc, bank, seed, size, text_bank, style, pace_variation, natural_ink=True, mood_map=mood)
              if natural_ink else layout(doc, bank, seed, size, text_bank, style, pace_variation))
     if plot:
         from .ink_plot import graph
@@ -799,6 +834,11 @@ def generate_handwriting(input_path, glyph_path, output_stem, formats, seed=0, s
         from .ink_scan import ink_metrics
 
         report = dict(seed=seed, dpi=dpi, scan_texture=scan_texture, pages=[ink_metrics(r) for r in rasters])
+        if mood:
+            report["writing_mood"] = mood.as_dict()
+            outputs[Path(str(stem) + "-mood-map.json")] = json.dumps(
+                mood.as_dict(), ensure_ascii=False, indent=2).encode("utf-8")
+            outputs[Path(str(stem) + "-mood-map.svg")] = mood.svg().encode("utf-8")
         outputs[Path(str(stem) + "-ink-report.json")] = json.dumps(report, indent=2).encode("utf-8")
     for path in outputs:
         if path.exists():

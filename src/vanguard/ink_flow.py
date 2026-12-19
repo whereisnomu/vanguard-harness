@@ -14,6 +14,11 @@ class InkFlow:
         self.phase = self.rng.uniform(0, math.tau)
         self.knots = [self.rng.uniform(-1, 1) for _ in range(7)]
         self.slope = self.rng.uniform(-.035, .035)
+        self.care = self.energy = .5
+
+    def set_mood(self, care, energy):
+        """Set simulated attention to neatness and available energy."""
+        self.care, self.energy = care, energy
 
     def next_line(self):
         self.line = max(-1, min(1, .72*self.line + .38*self.rng.uniform(-1, 1)))
@@ -27,13 +32,13 @@ class InkFlow:
         i = min(int(t), len(self.knots) - 2)
         f = t - i
         f = f * f * (3 - 2 * f)
-        return size * .18 * (self.knots[i] * (1 - f) + self.knots[i + 1] * f)
+        return size * .18 * (.75+.5*(1-self.care)) * (self.knots[i] * (1 - f) + self.knots[i + 1] * f)
 
     def pressure(self, index=0):
         """Quantized, correlated variation for individual ink outlines."""
         phase = round(((self.phase + index * .73) % math.tau) * 2) / 2
         amount = 1.1 if self.state[1] < -.25 else 1.65 if self.state[1] > .25 else 1.35
-        return phase, amount
+        return phase, round(amount * (.91+.12*(1-self.care)+.06*self.energy), 1)
 
     def tilt(self, x):
         """Slowly changing line angle, anchored at the left margin."""
@@ -44,11 +49,14 @@ class InkFlow:
             self.state[i] = max(-1, min(1, .70*self.state[i] + .42*self.rng.uniform(-1, 1)))
         a, b, c, d = self.state
         self.phase += self.rng.uniform(.22, .65)
-        return (round(1+.09*a, 4), round(1+.085*b, 4),
-                round(.075*c+.018*self.line, 4), round(2.1*d+.20*self.line, 4))
+        looseness = .75+.5*(1-self.care)
+        return (round(1+.09*a*looseness, 4), round(1+.085*b*looseness, 4),
+                round((.075*c+.018*self.line)*looseness, 4),
+                round((2.1*d+.20*self.line)*looseness, 4))
 
     def tone(self, index=0):
-        value = self.state[1]*.6 + self.state[3]*.4 + .20 * math.sin(self.phase + index * .8)
+        value = (self.state[1]*.6 + self.state[3]*.4 + .20 * math.sin(self.phase + index * .8)
+                 + .12*(.5-self.care) + .10*(.5-self.energy))
         palette = ("#142349", "#19294f", "#1e3059", "#273963", "#33456e", "#415276")
         return palette[max(0, min(5, round(2.2+5*value)))]
 

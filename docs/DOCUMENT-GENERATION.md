@@ -404,3 +404,22 @@ The renderer modestly enlarges small Cyrillic words using visible bounds.
 The adjustment is capped at 18% horizontally and 28% vertically. It prefers a
 different available outline for repeated capital Cyrillic Т. Single-form banks
 still render normally. Inspect the resulting text at page size.
+
+### Simulated writing mood
+
+With `--natural-ink`, a seeded timeline varies care and energy across the text.
+It influences letter motion, spacing, baseline variation and ink appearance.
+It is a fictional writing schedule, not an inference about the writer's emotions.
+With `--ink-report`, the renderer also writes `-mood-map.json` and a visual
+`-mood-map.svg`. Supply the JSON with `--mood-map PATH` to reuse or edit it.
+Each point has `at`, `care` and `energy` in the range 0–1. Points must start at
+0, end at 1 and have strictly increasing `at` values. Interpolation is smooth.
+
+```json
+{"points": [{"at": 0, "care": 0.9, "energy": 0.8},
+            {"at": 0.45, "care": 0.3, "energy": 0.5},
+            {"at": 1, "care": 0.7, "energy": 0.6}]}
+```
+
+Progress is measured by text tokens and formulas. Diagram pages retain their
+separate pen-stroke model.
