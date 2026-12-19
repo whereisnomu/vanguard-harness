@@ -423,3 +423,7 @@ Each point has `at`, `care` and `energy` in the range 0–1. Points must start a
 
 Progress is measured by text tokens and formulas. Diagram pages retain their
 separate pen-stroke model.
+
+### Local handwriting onboarding
+
+For photos, printable worksheets and reviewed SVG banks, see [the Russian workflow guide](specs/handwriting-ink-v2-onboarding.md).

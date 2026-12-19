@@ -360,6 +360,10 @@ def parser():
     sub.add_parser("start", help="Open the interactive local-agent launcher")
     document = sub.add_parser("document", help="Generate local documents with LaTeX mathematics")
     document_sub = document.add_subparsers(dest="document_command", required=True)
+    onboard = document_sub.add_parser("ink-onboard", help="Extract a local handwriting bank")
+    from .handwriting_onboarding.cli import add_commands
+
+    add_commands(onboard)
     render = document_sub.add_parser("render", help="Render structured JSON to new files")
     render.add_argument("input", help="UTF-8 document JSON")
     render.add_argument("--output", required=True, help="Output path without extension")
@@ -720,7 +724,11 @@ def main(argv=None):
             if args.repo is not None or args.auto_context_operation:
                 raise ValueError("--repo and adapter operations require --auto-context")
         if command == "document":
-            if args.document_command == "ink-style":
+            if args.document_command == "ink-onboard":
+                from .handwriting_onboarding.cli import run
+
+                return run(args)
+            elif args.document_command == "ink-style":
                 from .ink_style import extract
 
                 result = extract(args.mapping, args.output, args.fragments, args.thin, args.phrases)
