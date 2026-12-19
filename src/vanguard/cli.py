@@ -80,12 +80,17 @@ def dry_run_plan(plan, repo, run_dir, cfg, *, resume=False):
         if "red" in task:
             entry["red"] = task["red"]
         tasks.append(entry)
-    inherit = bool(cfg.get("checks", {}).get("inherit_env", False))
+    from .check_runtime import validate_check_settings
+
+    check_settings = cfg.get("checks", {})
+    check_backend = validate_check_settings(check_settings)
+    inherit = bool(check_settings.get("inherit_env", False))
     return {"status": "dry-run", "resume": resume, "repo": str(Path(repo).resolve()),
             "run_dir": str(Path(run_dir).resolve()), "would_dispatch": False,
             "tasks": tasks, "integration_checks": resolved(plan.get("integration_checks", [])),
             "writable_paths": sorted(writable),
-            "environment": {"checks_inherit_env": inherit,
+            "environment": {"checks_backend": check_backend,
+                            "checks_inherit_env": inherit,
                             "allowlist": [] if inherit else sorted(CHECK_ENV_ALLOWLIST)},
             "approval": evaluate_gate(plan),
             "note": "Nothing was started; no worktree, run directory, worker or check was created."}
@@ -514,6 +519,23 @@ def parser():
                        help="Print resolved checks, paths and environment without executing")
     s = sub.add_parser("status")
     s.add_argument("run_dir")
+    log = sub.add_parser("check-log", help="Read a bounded window of a saved check log")
+    log.add_argument("run_dir")
+    log.add_argument("ref")
+    log.add_argument("--start-line", type=int, default=1)
+    log.add_argument("--line-count", type=int, default=120)
+    steer = sub.add_parser("steer", help="Queue a clarification for a running built-in worker")
+    steer.add_argument("run_dir")
+    steer.add_argument("--task", required=True)
+    message = steer.add_mutually_exclusive_group(required=True)
+    message.add_argument("--message")
+    message.add_argument("--message-file", help="Read UTF-8 clarification from a file")
+    monitor = sub.add_parser("monitor", help="Emit project run heartbeats as JSON lines")
+    monitor.add_argument("--repo", required=True)
+    monitor.add_argument("--runs-root")
+    monitor.add_argument("--interval", type=int, default=10)
+    monitor.add_argument("--count", type=int, default=1, help="Number of heartbeats, 0 to watch continuously")
+    monitor.add_argument("--refresh-learning", action="store_true", help="Refresh review-only learning proposals")
     evidence = sub.add_parser("evidence", help="Show metadata-only evaluation evidence for a run")
     evidence.add_argument("run_dir")
     evidence.add_argument("--task")
@@ -523,6 +545,8 @@ def parser():
     replay.add_argument("check", choices=SAFE_CHECKS)
     u = sub.add_parser("usage", help="Summarize observed worker calls and API usage; no model call")
     u.add_argument("run_dir")
+    comparison = sub.add_parser("compare-runs", help="Compare saved run outcomes without invoking models")
+    comparison.add_argument("run_dirs", nargs="+")
     reconcile_parser = sub.add_parser("reconcile", help="Inspect saved run evidence without resuming")
     reconcile_parser.add_argument("run_dir")
     m = sub.add_parser("memory")
@@ -859,6 +883,7 @@ def main(argv=None):
                 for role, route in routes.items():
                     route = selected if override_route else route
                     effective_routes[role] = {**route, "api_timeout": cfg.get("api_timeout", 120)}
+            runtime["worker_backends"] = {role: route["backend"] for role, route in effective_routes.items()}
             for role in {task.get("role", "implementer") for task in plan["tasks"]}:
                 authorize_codex(effective_routes[role], root, codex_account_status)
 
@@ -895,6 +920,7 @@ def main(argv=None):
                                   web_search_enabled=web_search_settings(cfg).get("enabled", False),
                                   checks_inherit_env=cfg.get("checks", {}).get("inherit_env", False),
                                   checks_redact_output=cfg.get("checks", {}).get("redact_output", True),
+                                  check_settings=cfg.get("checks", {}),
                                   memory_path=(root / ".vanguard/memory.sqlite3"
                                                if cfg.get("memory", {}).get("backend") == "honcho" else None))
             result = runner.execute()
@@ -922,6 +948,10 @@ def main(argv=None):
             result = replay_evidence(args.run_dir, args.check)
         elif command == "usage":
             result = usage_report(args.run_dir)
+        elif command == "compare-runs":
+            from .run_comparison import compare_runs
+
+            result = compare_runs(args.run_dirs, usage_reader=usage_report)
         elif command == "memory":
             if not args.repo:
                 raise ValueError("memory requires --repo")
@@ -947,6 +977,23 @@ def main(argv=None):
             else:
                 recall = memory.recall(project, args.query)
                 result = recall if memory.backend == "honcho" else recall["facts"]
+        elif command == "check-log":
+            from .check_logs import read_log
+
+            result = read_log(args.run_dir, args.ref, args.start_line, args.line_count)
+        elif command == "steer":
+            from .steering import enqueue
+
+            message = Path(args.message_file).read_text(encoding="utf-8") if args.message_file else args.message
+            result = enqueue(args.run_dir, args.task, message)
+            result = {"id": result["id"], "at": result["at"], "status": "queued"}
+        elif command == "monitor":
+            from .monitor import watch
+
+            watch(args.runs_root or root / ".vanguard/runs", args.repo, root / ".vanguard/learning",
+                  interval=args.interval, count=args.count, refresh_learning=args.refresh_learning,
+                  emit=lambda line: print(line, flush=True))
+            return 0
         elif command == "learn":
             learning_root = root / ".vanguard/learning"
             if args.learn_command == "status":

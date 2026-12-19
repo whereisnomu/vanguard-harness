@@ -3,7 +3,11 @@ name: Verify release
 on:
   push:
     branches:
+      - master
+      - main
       - research/0.12-hardening
+    tags:
+      - "v*"
   pull_request:
   workflow_dispatch:
 
@@ -28,15 +32,15 @@ jobs:
 
       - name: Install dependencies
         shell: bash
-        run: uv sync --extra dev --extra clients
+        run: uv sync --locked --extra dev --extra clients --extra honcho --extra handwriting --extra web-search
 
       - name: Lint
         shell: bash
-        run: uv run ruff check src tests tools
+        run: uv run --no-sync ruff check src tests tools
 
       - name: Test
         shell: bash
-        run: uv run pytest -q
+        run: uv run --no-sync pytest -q
 
       - name: Build wheel
         shell: bash
@@ -46,10 +50,10 @@ jobs:
         shell: bash
         run: |
           WHEEL=$(ls dist/vanguard_harness-*.whl)
-          uv run python tools/verify_release.py --wheel "$WHEEL"
+          uv run --no-sync python tools/verify_release.py --wheel "$WHEEL"
 
       - name: Clean install smoke with Cyrillic paths
         shell: bash
         run: |
           WHEEL=$(ls dist/vanguard_harness-*.whl)
-          uv run python tools/smoke_install.py --wheel "$WHEEL"
+          uv run --no-sync python tools/smoke_install.py --wheel "$WHEEL"

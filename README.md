@@ -152,6 +152,7 @@ vanguard connect opencode
 - `vanguard reconcile <run-dir>` — сверка локальных артефактов и integration HEAD перед
   восстановлением остановленного запуска. [Интерпретация отчёта и restore drill](docs/CONTROL-PLANE.md#reconcile-before-recovery).
 - [System Design](docs/ARCHITECTURE.md) — модули, хранение и восстановление.
+- [Возможности harness](docs/HARNESS-CAPABILITIES.md) — журналы, уточнения, память и мониторинг.
 - [Software lifecycle](docs/SOFTWARE-LIFECYCLE.md) — от discovery до поддержки.
 - [Workflow](docs/WORKFLOW.md) — SDD, TDD, декомпозиция и приёмка.
 - [Git for agents](docs/GIT-FOR-AGENTS.md) — worktree, ownership, evidence, recovery и remote gates.

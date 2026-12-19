@@ -44,6 +44,9 @@ def test_mcp_catalog_exposes_client_agnostic_task_and_research_tools():
     assert names == {
         "vanguard_project_status",
         "vanguard_coordination_status",
+        "vanguard_monitor_status",
+        "vanguard_steer_task",
+        "vanguard_check_log",
         "vanguard_list_tasks",
         "vanguard_sessions_list",
         "vanguard_sessions_show",
@@ -230,6 +233,26 @@ def test_usage_report_is_read_only_and_scoped_to_the_task_project(tmp_path):
     other_repo = create_project(tmp_path / "other-project")
     with pytest.raises(ValueError, match="another Git project"):
         service.usage_report(str(other_repo), job.name)
+
+
+def test_monitor_and_steering_are_scoped_to_the_task_project(tmp_path):
+    service, job = _saved_job(tmp_path, risk="low")
+    repo = tmp_path / "project"
+    run_dir = tmp_path / ".vanguard" / "runs" / job.name
+    run_dir.mkdir(parents=True)
+    (run_dir / "state.json").write_text(json.dumps({
+        "repo": str(repo.resolve()), "status": "running",
+        "tasks": {"edit": {"status": "running", "attempt": 1}},
+    }), encoding="utf-8")
+    (run_dir / "plan.json").write_text(json.dumps({"tasks": [{"id": "edit"}]}), encoding="utf-8")
+    (run_dir / "runtime.json").write_text(json.dumps({"selected": {"backend": "local"}}), encoding="utf-8")
+    assert service.monitor_status(str(repo))["runs"][0]["status"] == "running"
+    assert service.steer_task(str(repo), job.name, "edit", "Inspect tests")["status"] == "queued"
+    from vanguard.launcher import create_project
+    other_repo = create_project(tmp_path / "other-project")
+    assert service.monitor_status(str(other_repo))["runs"] == []
+    with pytest.raises(ValueError, match="another Git project"):
+        service.steer_task(str(other_repo), job.name, "edit", "Inspect tests")
 
 
 def test_resume_refuses_a_plan_changed_after_approval(tmp_path):

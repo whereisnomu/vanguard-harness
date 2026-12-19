@@ -67,8 +67,11 @@ def test_verify_workflow_runs_release_checks_on_windows_and_linux():
     workflow = (ROOT / ".github" / "workflows" / "verify.yml").read_text(encoding="utf-8")
     assert "windows-latest" in workflow
     assert "ubuntu-latest" in workflow
-    assert "uv run ruff check src tests tools" in workflow
-    assert "uv run pytest -q" in workflow
+    assert "uv sync --locked" in workflow
+    for extra in ("dev", "clients", "honcho", "handwriting", "web-search"):
+        assert f"--extra {extra}" in workflow
+    assert "uv run --no-sync ruff check src tests tools" in workflow
+    assert "uv run --no-sync pytest -q" in workflow
     assert "tools/verify_release.py --wheel" in workflow
     assert "tools/smoke_install.py --wheel" in workflow
     assert "secrets." not in workflow

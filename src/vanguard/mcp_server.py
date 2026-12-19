@@ -187,6 +187,11 @@ class VanguardMCPService:
                 "plan_path": str((job / "plan.json").resolve())}
 
     def usage_report(self, repo_path, task_id):
+        repo, run_dir = self.project_run(repo_path, task_id)
+        report = build_usage_report(run_dir)
+        return {"repo": str(repo), "task_id": task_id, **report}
+
+    def project_run(self, repo_path, task_id):
         repo = _git_root(repo_path)
         job = job_directory(self.root, task_id)
         lifecycle = _read_json(job / "lifecycle.json")
@@ -207,8 +212,25 @@ class VanguardMCPService:
             raise ValueError("Vanguard run has an invalid project path.") from None
         if run_repo != repo:
             raise ValueError("Vanguard run belongs to another Git project.")
-        report = build_usage_report(run_dir)
-        return {"repo": str(repo), "task_id": task_id, **report}
+        return repo, run_dir
+
+    def monitor_status(self, repo_path):
+        from .monitor import snapshot
+
+        return snapshot(self.root / ".vanguard" / "runs", _git_root(repo_path))
+
+    def steer_task(self, repo_path, task_id, worker_task, message):
+        from .steering import enqueue
+
+        _, run_dir = self.project_run(repo_path, task_id)
+        item = enqueue(run_dir, worker_task, message)
+        return {"status": "queued", "id": item["id"], "at": item["at"]}
+
+    def check_log(self, repo_path, task_id, ref, start_line, line_count):
+        from .check_logs import read_log
+
+        _, run_dir = self.project_run(repo_path, task_id)
+        return read_log(run_dir, ref, start_line, line_count)
 
     def _approval_response(self, task_id, job, plan, lifecycle, approved):
         """Require a CLI-issued token when the derived gate demands a human."""
@@ -352,6 +374,22 @@ def create_server(service=None):
     async def vanguard_coordination_status(repo_path: str) -> str:
         """Read active path leases and owners for one Git project."""
         return await _async_json_result(service.coordination_status, repo_path)
+
+    @server.tool(annotations=READ_ONLY)
+    async def vanguard_monitor_status(repo_path: str) -> str:
+        """Read a project-scoped snapshot of saved run and worker statuses."""
+        return await _async_json_result(service.monitor_status, repo_path)
+
+    @server.tool(annotations=WRITES)
+    async def vanguard_steer_task(repo_path: str, task_id: str, worker_task: str, message: str) -> str:
+        """Queue a user clarification for a running built-in worker. External CLI workers cannot be steered."""
+        return await _async_json_result(service.steer_task, repo_path, task_id, worker_task, message)
+
+    @server.tool(annotations=READ_ONLY)
+    async def vanguard_check_log(repo_path: str, task_id: str, ref: str,
+                                 start_line: int = 1, line_count: int = 120) -> str:
+        """Read a bounded window of a redacted check log for this project run."""
+        return await _async_json_result(service.check_log, repo_path, task_id, ref, start_line, line_count)
 
     @server.tool(annotations=READ_ONLY)
     async def vanguard_sessions_list(repo_path: str, client: str, all_projects: bool = False,
