@@ -46,6 +46,14 @@ class MoodMap:
         return cls(points)
 
     @classmethod
+    def constant_care(cls, level):
+        """Create a fixed care schedule from the public 0..100 scale."""
+        from .ink_care import CareStyle
+
+        care = CareStyle.from_percent(level).care
+        return cls([dict(at=at, care=care, energy=.65) for at in (0, 1)])
+
+    @classmethod
     def read(cls, path):
         source = Path(path)
         if source.stat().st_size > 65536:

@@ -424,6 +424,25 @@ Each point has `at`, `care` and `energy` in the range 0–1. Points must start a
 Progress is measured by text tokens and formulas. Diagram pages retain their
 separate pen-stroke model.
 
+### Writing care scale
+
+With `--natural-ink` and a style profile, `--care-level` sets a constant
+level from 0 to 100. Lower levels allow wider variation in letter proportions,
+slant and outline motion. Higher levels favor the common proportions of the
+available samples. The scale adjusts the existing glyphs during rendering and
+does not install a system font. Formulas retain their separate layout rules.
+
+```text
+vanguard document handwriting solution.json --glyphs bank.svg --style style.svg --natural-ink --care-level 75 --output notes --format pdf png
+vanguard document ink-care-scale --text "Разность энергий и температура" --glyphs bank.svg --style style.svg --output care-preview
+```
+
+The comparison command writes a PNG and a PDF with the same text and seed at
+0, 25, 50, 75 and 100. Add `--extra-glyphs` and `--pair-bank` to use
+additional local samples. Existing output files are preserved. For changes
+within a document, use `--mood-map` with `care` values from 0 to 1.
+The constant level and timeline options are mutually exclusive.
+
 ### Local handwriting onboarding
 
 For photos, printable worksheets and reviewed SVG banks, see [the Russian workflow guide](specs/handwriting-ink-v2-onboarding.md).

@@ -410,8 +410,11 @@ def layout(doc, bank, seed=0, size=22, text_bank=None, style=None, pace_variatio
         line_used = False
 
     def glyphs(word, scale):
+        from .ink_care import CareStyle
+
         result = []
         motion = flow.word() if flow else (1, 1, 0, 0)
+        care_style = CareStyle(flow.care) if flow else None
         if style:
             pace_at_word = pace.at(x, phase)
             care = flow.care if flow else .5
@@ -429,7 +432,8 @@ def layout(doc, bank, seed=0, size=22, text_bank=None, style=None, pace_variatio
             raise ValueError(f"glyph bank has no entry for {missing!r} in {word!r}")
         if style:
             from .ink_selection import select_forms
-            forms = select_forms(segments, text_bank, style, recent, rng)
+            forms = (select_forms(segments, text_bank, style, recent, rng, care=flow.care) if flow
+                     else select_forms(segments, text_bank, style, recent, rng))
         else:
             forms = [rng.choice(text_bank[key]) for key in segments]
         for index, (key, (paths, advance, baseline)) in enumerate(zip(segments, forms, strict=True)):
@@ -439,9 +443,15 @@ def layout(doc, bank, seed=0, size=22, text_bank=None, style=None, pace_variatio
             angle = math.radians(rng.uniform(-.45 if group else -1.3, .45 if group else 1.3))
             sx *= motion[0]
             sy *= motion[1]
+            if care_style:
+                # The same proportions and slant apply across the word, preserving joins.
+                sx *= care_style.width
+                sy *= care_style.height
             skew = math.tan(math.radians(rng.uniform(-2, 2)))
             if style:
                 skew += lean
+                if care_style:
+                    skew += care_style.lean
                 if key.isalpha() or " " in key:
                     if len(key) == 1:
                         target = 36 * style["width"]
@@ -468,7 +478,8 @@ def layout(doc, bank, seed=0, size=22, text_bank=None, style=None, pace_variatio
             varied = [_warp_path(d, advance, variant) for d in paths]
             if flow:
                 ink_phase = round(flow.phase, 1)
-                varied = [vary_outline(d, advance, baseline, ink_phase, .55 if group else .85)
+                amount = care_style.outline * (.65 if group else 1)
+                varied = [vary_outline(d, advance, baseline, ink_phase, amount)
                           for d in varied]
             if style:
                 offset = offset*.65 + scale*rng.uniform(-.045 if flow else -.025, .045 if flow else .025)
@@ -734,7 +745,14 @@ def _pdf(pages):
 def generate_handwriting(input_path, glyph_path, output_stem, formats, seed=0, size=22, fallback=None,
                          extra=(), style=None, plot=None, dpi=144, pair_banks=(), reference_banks=(), carnot=None,
                          letter_banks=(), pace_variation=.35, careful_joins=False, specimen_banks=(), natural_ink=False,
-                         scan_texture=False, ink_report=False, mood_map=None):
+                         scan_texture=False, ink_report=False, mood_map=None, care_level=None):
+    from .ink_pace import MoodMap
+
+    if care_level is not None and mood_map is not None:
+        raise ValueError("--care-level and --mood-map are mutually exclusive")
+    if care_level is not None and not natural_ink:
+        raise ValueError("--care-level requires --natural-ink")
+    fixed_mood = MoodMap.constant_care(care_level) if care_level is not None else None
     if careful_joins and not style:
         raise ValueError("--careful-joins requires --style")
     if mood_map and not natural_ink:
@@ -782,9 +800,7 @@ def generate_handwriting(input_path, glyph_path, output_stem, formats, seed=0, s
         if not fallback:
             raise ValueError(f"Missing text samples: {report['missing_text']}. Supply --fallback-font")
         _supplement(text_bank, report["missing_text"], fallback)
-    from .ink_pace import MoodMap
-
-    mood = (MoodMap.read(mood_map) if mood_map else MoodMap.generated(seed)) if natural_ink else None
+    mood = (fixed_mood or (MoodMap.read(mood_map) if mood_map else MoodMap.generated(seed))) if natural_ink else None
     pages = (layout(doc, bank, seed, size, text_bank, style, pace_variation, natural_ink=True, mood_map=mood)
              if natural_ink else layout(doc, bank, seed, size, text_bank, style, pace_variation))
     if plot:

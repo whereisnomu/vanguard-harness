@@ -440,13 +440,25 @@ def parser():
                              help="Use directional contacts and guard bridges with a style profile")
     handwriting.add_argument("--natural-ink", action="store_true",
                              help="Vary pen motion and ink tone across words and lines")
-    handwriting.add_argument("--mood-map", help="JSON timeline of simulated writing care and energy")
+    care = handwriting.add_mutually_exclusive_group()
+    care.add_argument("--mood-map", help="JSON timeline of simulated writing care and energy")
+    care.add_argument("--care-level", type=float, help="Fixed writing care, 0 (loose) to 100 (neat)")
     handwriting.add_argument("--scan-texture", action="store_true",
                              help="Apply reproducible scan texture to PDF and PNG output")
     handwriting.add_argument("--ink-report", action="store_true",
                              help="Write descriptive raster metrics to an ink report")
     handwriting.add_argument("--pace-variation", type=float, default=.35,
                              help="Bounded variation across lines, 0..1; 0 disables it")
+    care_scale = document_sub.add_parser("ink-care-scale", help="Compare handwriting at five care levels")
+    care_scale.add_argument("--text", required=True, help="Short sample text, up to 70 characters")
+    care_scale.add_argument("--glyphs", required=True, help="SVG glyph bank")
+    care_scale.add_argument("--style", required=True, help="Personal SVG style profile")
+    care_scale.add_argument("--extra-glyphs", action="append", default=[], help="Additional SVG bank")
+    care_scale.add_argument("--pair-bank", action="append", default=[], help="Generated letter pairs")
+    care_scale.add_argument("--output", required=True, help="New output path without extension")
+    care_scale.add_argument("--seed", type=int, default=0, help="Repeatable variation seed")
+    care_scale.add_argument("--size", type=float, default=24, help="Text size in points")
+    care_scale.add_argument("--dpi", type=int, default=144, help="Preview resolution, 72..300 dpi")
     metrics = document_sub.add_parser("ink-metrics", help="Measure visible ink in a local image")
     metrics.add_argument("image", help="Local raster image")
     glyphs = document_sub.add_parser("glyph-bank", help="Trace isolated glyph images into an SVG bank")
@@ -833,6 +845,12 @@ def main(argv=None):
 
                 with Image.open(args.image) as image:
                     result = ink_metrics(image)
+            elif args.document_command == "ink-care-scale":
+                from .ink_care_scale import generate_care_scale
+
+                result = generate_care_scale(args.text, args.glyphs, args.style, args.output,
+                                             extra=args.extra_glyphs, pairs=args.pair_bank,
+                                             seed=args.seed, size=args.size, dpi=args.dpi)
             elif args.document_command == "handwriting":
                 from .handwriting import generate_handwriting
 
@@ -843,6 +861,8 @@ def main(argv=None):
                                               **({"specimen_banks": args.specimen_bank} if args.specimen_bank else {}),
                                               **({"natural_ink": True} if args.natural_ink else {}),
                                                 **({"mood_map": args.mood_map} if args.mood_map else {}),
+                                                **({"care_level": args.care_level}
+                                                   if args.care_level is not None else {}),
                                               **({"scan_texture": True} if args.scan_texture else {}),
                                               **({"ink_report": True} if args.ink_report else {}))
             else:
