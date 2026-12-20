@@ -14,6 +14,7 @@ from pathlib import Path, PurePosixPath
 
 from .agents import tools_for
 from .contracts import ContractError, safe_relative, task_risk_tier
+from .profiles import HTTP_BACKENDS
 from .storage import save_json
 
 
@@ -536,7 +537,7 @@ class RunEnvelopes:
             tid = task["id"]
             route = self.routes.get(task.get("role", "implementer"), {})
             backend = _envelope_identifier(route.get("backend"), "backend")
-            worker_timeout = (route.get("worker_timeout", 900) if backend in ("codex", "hermes")
+            worker_timeout = (route.get("worker_timeout", 900) if backend in ("codex", "hermes", "opencode")
                               else route.get("api_timeout", timeout))
             budgets = {
                 "check_timeout_seconds": timeout,
@@ -551,7 +552,7 @@ class RunEnvelopes:
                 "data_class": data_class, "allowed_paths": _envelope_paths(task["paths"]),
                 "allowed_tools": (sorted(schema["function"]["name"] for schema in tools_for(
                     task, web_search_enabled=self.web_search_enabled))
-                                  if backend == "local" else []),
+                                  if backend in HTTP_BACKENDS else []),
                 "backend": backend, "provider": _envelope_identifier(route.get("provider"), "provider"),
                 "model": _envelope_identifier(route.get("model"), "model"),
                 "model_version": _envelope_identifier(route.get("model_version"), "model_version"),

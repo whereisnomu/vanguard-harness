@@ -70,13 +70,13 @@ def test_packaged_defaults_are_expanded_and_usable_without_init(tmp_path, monkey
     monkeypatch.setenv(paths.INSTALL_ENV, str(install))
     plain = paths.default_config()
     assert "__INSTALL__" not in json.dumps(plain)
-    assert plain["default_profile"] == "lmstudio"
+    assert plain["default_profile"] == "openai_compatible"
     assert plain["profiles"]["lmstudio"]["backend"] == "local"
     assert plain["checks"]["inherit_env"] is False
 
     (install / ".tools").mkdir(parents=True)
     bundled = paths.default_config()
-    assert bundled["default_profile"] == "codex_luna_max"
+    assert bundled["default_profile"] == "openai_compatible"
     assert bundled["profiles"]["codex"]["executable"].startswith(install.as_posix())
 
 

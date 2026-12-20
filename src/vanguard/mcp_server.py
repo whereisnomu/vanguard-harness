@@ -32,6 +32,17 @@ WRITES = ToolAnnotations(read_only_hint=False, destructive_hint=False, idempoten
                          open_world_hint=False)
 
 
+def _check_opencode_route(selected):
+    model = selected.get("model")
+    model = model.lower() if isinstance(model, str) else ""
+    if (selected.get("backend") == "codex" or
+            (selected.get("backend") == "hermes" and
+             (not selected.get("provider") or "codex" in selected["provider"].lower())) or
+            (selected.get("backend") == "opencode" and
+             ("codex" in model or model.startswith("openai/")))):
+        raise ValueError("OpenCode cannot route to Codex. Select opencode or an explicit non-Codex profile.")
+
+
 class VanguardMCPService:
     """Bounded operations over the installed Harness and caller-selected Git projects."""
 
@@ -127,20 +138,41 @@ class VanguardMCPService:
         repo = _git_root(repo_path)
         return handoff_preview(client, session_id, repo, target_task, harness_root=self.root)
 
-    def prepare_task(self, repo_path, request, profile=None, client_identity=None, intake_id=None, answers=None):
+    def prepare_task(self, repo_path, request, profile=None, client_identity=None, intake_id=None, answers=None,
+                     client_model=None):
         repo = _git_root(repo_path)
         if not isinstance(request, str) or not request.strip() or len(request) > 12_000:
             raise ValueError("request must contain 1..12000 characters")
         jobs = self.root / ".vanguard/jobs"
         with intake.resume_lock(jobs, intake_id):
-            job, _, decision = intake.receive(jobs, "mcp", request, repo, {"profile": profile},
+            options = {"profile": profile}
+            if client_model is not None:
+                options["client_model"] = client_model
+            job, _, decision = intake.receive(jobs, "mcp", request, repo, options,
                                                intake_id=intake_id, answers=answers)
             if decision["gaps"]:
                 return intake.questions(job, decision)
-            return self.prepare_ready(repo, request, profile, client_identity, job, decision)
+            return self.prepare_ready(repo, request, profile, client_identity, job, decision, client_model)
 
-    def prepare_ready(self, repo, request, profile, client_identity, job, decision):
+    def prepare_ready(self, repo, request, profile, client_identity, job, decision, client_model=None):
+        from .client_identity import opencode_model
+
+        opencode_client = (client_identity or {}).get("client") == "opencode"
+        if opencode_client and profile is None:
+            profile = "opencode"
         profile, selected = resolve_profile(self.cfg, profile)
+        if client_model is not None:
+            if not opencode_client or selected["backend"] != "opencode":
+                raise ValueError("client_model is only supported for the OpenCode route")
+            from .opencode_adapter import _model
+
+            selected["model"] = _model(client_model)
+        if opencode_client:
+            _check_opencode_route(selected)
+        if selected["backend"] == "opencode" and not selected.get("model"):
+            selected["model"] = opencode_model(repo, client_identity or {})
+        if opencode_client:
+            _check_opencode_route(selected)
         authorize_codex(selected, self.root, codex_account_status)
         planner = planner_for(selected, self.cfg, self.root, repo)
         extra = {"job_dir": job, "requirements": decision} if job or decision["spec_block"] else {}
@@ -195,6 +227,29 @@ class VanguardMCPService:
         return {"task_id": new_job.name, "parent_task_id": task_id, "status": "planned",
                 "plan_path": str(new_job / "plan.json"), "plan": _plan_summary(plan),
                 "revision": plan["revision"], "next": "Review the new plan before starting it."}
+
+    def check_client_route(self, task_id, identity, profile=None, *, resume=False):
+        if (identity or {}).get("client") != "opencode":
+            return
+        job = job_directory(self.root, task_id)
+        lifecycle = _read_json(job / "lifecycle.json")
+        runtime = saved_runtime(self.root / ".vanguard" / "runs" / task_id) if resume else {}
+        if resume and not profile and runtime:
+            for selected in [runtime.get("selected", {}), *(runtime.get("routes") or {}).values()]:
+                _check_opencode_route(selected)
+            return
+        _, selected = resolve_profile(self.cfg, profile or lifecycle.get("backend"))
+        _check_opencode_route(selected)
+        if selected.get("backend") == "opencode" and lifecycle.get("model"):
+            _check_opencode_route({**selected, "model": lifecycle["model"]})
+
+    def run_for_client(self, task_id, approved, identity):
+        self.check_client_route(task_id, identity)
+        return self.run_task(task_id, approved)
+
+    def resume_for_client(self, task_id, retry_failed, approved, profile, identity):
+        self.check_client_route(task_id, identity, profile, resume=True)
+        return self.resume_task(task_id, retry_failed, approved, profile)
 
     def run_task(self, task_id, approved=False):
         job = job_directory(self.root, task_id)
@@ -558,10 +613,11 @@ def create_server(service=None):
 
     @server.tool(annotations=WRITES)
     async def vanguard_prepare_task(ctx: Context, repo_path: str, request: str, profile: str | None = None,
-                                    intake_id: str | None = None, answers: dict[str, str] | None = None) -> str:
+                                    intake_id: str | None = None, answers: dict[str, str] | None = None,
+                                    client_model: str | None = None) -> str:
         """Ask open requirements before planning. Repeat original arguments with intake_id and answers by gap ID."""
         return await _async_json_result(service.prepare_task, repo_path, request, profile, mcp_client_identity(ctx),
-                                        intake_id, answers)
+                                        intake_id, answers, client_model)
 
     @server.tool(annotations=READ_ONLY)
     async def vanguard_verify_citations(repo_path: str, revision: str, citations: list[dict],
@@ -581,9 +637,9 @@ def create_server(service=None):
         return await _async_json_result(service.revise_task, repo_path, task_id, candidate_json, reason, evidence)
 
     @server.tool(annotations=WRITES)
-    async def vanguard_run_task(task_id: str, approved: bool = False) -> str:
+    async def vanguard_run_task(ctx: Context, task_id: str, approved: bool = False) -> str:
         """Run a saved plan as a detached job; high-risk plans need explicit user approval first."""
-        return await _async_json_result(service.run_task, task_id, approved)
+        return await _async_json_result(service.run_for_client, task_id, approved, mcp_client_identity(ctx))
 
     @server.tool(annotations=READ_ONLY)
     async def vanguard_task_status(task_id: str) -> str:
@@ -621,10 +677,11 @@ def create_server(service=None):
         return await _async_json_result(service.usage_report, repo_path, task_id)
 
     @server.tool(annotations=WRITES)
-    async def vanguard_resume_task(task_id: str, retry_failed: bool = False, approved: bool = False,
+    async def vanguard_resume_task(ctx: Context, task_id: str, retry_failed: bool = False, approved: bool = False,
                                    profile: str | None = None) -> str:
         """Resume a saved task from its last durable checkpoint."""
-        return await _async_json_result(service.resume_task, task_id, retry_failed, approved, profile)
+        return await _async_json_result(service.resume_for_client, task_id, retry_failed, approved, profile,
+                                        mcp_client_identity(ctx))
 
     @server.tool(annotations=WRITES)
     async def vanguard_research_init(repo_path: str, slug: str, question: str,

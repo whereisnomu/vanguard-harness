@@ -20,9 +20,10 @@ from .contracts import load
 from .evaluation_replay import SAFE_CHECKS, replay as replay_evidence, summary as evidence_summary
 from .gate import evaluate as evaluate_gate
 from .memory import Memory
+from .opencode_adapter import OpenCodeClient, OpenCodeWorker
 from .learning import project_learning_dir, refresh_project_learning, review_learning
 from .process import CHECK_ENV_ALLOWLIST, git, python_executable, run
-from .profiles import authorize_codex, require_resume_profile, resolve_profile, saved_runtime, saved_selection
+from .profiles import HTTP_BACKENDS, authorize_codex, require_resume_profile, resolve_profile, saved_runtime, saved_selection
 from .research import checkpoint as research_checkpoint
 from .research import init_knowledge_base, init_workspace, propose_kb, status as research_status
 from .research import validate_workspace as validate_research_workspace
@@ -108,8 +109,12 @@ def profile(args, cfg):
 
 
 def client_for(p, cfg, *, local_only=False):
+    compatible = p.get("backend") == "openai-compatible"
     return ChatClient(base_url=p.get("base_url", "http://127.0.0.1:1234/v1"), model=p.get("model"),
-                      key_env=p.get("key_env", "LM_STUDIO_API_TOKEN"),
+                      key_env=p.get("key_env", None if compatible else "LM_STUDIO_API_TOKEN"),
+                      require_key=compatible and bool(p.get("key_env")),
+                      max_tokens_field=p.get("max_tokens_field", "max_tokens"),
+                      send_temperature=p.get("send_temperature", True),
                       timeout=cfg.get("api_timeout", 120), max_tokens=cfg.get("max_tokens", 3072),
                       prompt_cache_key=p.get("prompt_cache_key"),
                       prompt_cache_retention=p.get("prompt_cache_retention"), local_only=local_only,
@@ -117,6 +122,9 @@ def client_for(p, cfg, *, local_only=False):
 
 
 def planner_for(selected, cfg, root, cwd):
+    if selected["backend"] == "opencode":
+        return OpenCodeClient(selected.get("executable", "opencode"), cwd, selected.get("model"),
+                              selected.get("worker_timeout", 300))
     if selected["backend"] != "codex":
         if selected["backend"] == "hermes":
             executable = selected.get("executable", "hermes")
@@ -150,6 +158,9 @@ def worker_for(selected, cfg, root, max_turns=None, max_sessions=None, context_t
 
     fallback = local_fallback(selected)
     backend = selected["backend"]
+    if backend == "opencode":
+        return OpenCodeWorker(selected.get("executable", "opencode"), selected.get("model"),
+                              selected.get("worker_timeout", 900))
     if backend == "hermes":
         exe = resolve_install_path(root, selected["executable"])
         if not exe.exists():
@@ -1292,8 +1303,8 @@ def main(argv=None):
             result = {"valid": True, "name": plan["name"], "tasks": len(plan["tasks"])}
         elif command == "models":
             selected = profile(args, cfg)
-            if selected["backend"] != "local":
-                raise ValueError("Model listing requires a local API profile, e.g. --profile lmstudio")
+            if selected["backend"] not in HTTP_BACKENDS:
+                raise ValueError("Model listing requires an OpenAI-compatible API profile")
             result = client_for(selected, cfg).models()
         elif command == "plan":
             if Path(args.out).exists():

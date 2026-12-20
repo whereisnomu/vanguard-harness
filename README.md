@@ -119,11 +119,10 @@ upstream skill для создания новых CLI harness. Подробно:
 
 ## Профили моделей
 
-Новые задачи по умолчанию выполняет Codex CLI через профиль `codex_luna_max`: GPT-6 Luna с
-максимальным reasoning effort. Для ChatGPT-входа Codex CLI используйте `codex login`.
-CLI, MCP, терминальное меню и Vanguard Desktop читают профили из
-[harness.toml](harness.toml). Hermes и LM Studio остаются доступными как альтернативные профили;
-список моделей LM Studio показывает `vanguard models --profile lmstudio`.
+CLI и Desktop по умолчанию используют настраиваемый профиль `openai_compatible`.
+MCP из OpenCode выбирает профиль `opencode`. Codex и Hermes доступны по явному выбору.
+Адреса, модели и имена переменных окружения задаются в [harness.toml](harness.toml).
+Примеры настройки и ограничения описаны в [руководстве по провайдерам](docs/PROVIDER-PROFILES.md).
 
 Профиль `codex_luna_max` запускает не более одного дополнительного обращения к модели, только если
 контроллерный acceptance-check завершился ошибкой. В ремонтный проход передаются ограниченные

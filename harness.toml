@@ -1,5 +1,5 @@
 # Defaults for this checkout. All model identifiers remain configurable.
-default_profile = "codex_luna_max"
+default_profile = "openai_compatible"
 max_workers = 1
 max_turns = 24
 max_tokens = 3072
@@ -21,6 +21,18 @@ enabled = false
 # endpoint = "ws://127.0.0.1:9222/devtools/browser/example"
 
 # Optional [roles] worker routes override the default when no profile is selected.
+
+[profiles.openai_compatible]
+backend = "openai-compatible"
+base_url = "http://127.0.0.1:1234/v1"
+# Set model when the endpoint exposes more than one model.
+# For a cloud endpoint set base_url, model and key_env (an environment variable name).
+
+[profiles.opencode]
+backend = "opencode"
+# Set model to the exact OpenCode provider/model to pin it, or use its configured default via MCP.
+# executable = "C:/path/to/opencode.exe"
+worker_timeout = 900
 
 [profiles.lmstudio]
 backend = "local"

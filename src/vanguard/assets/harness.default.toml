@@ -1,7 +1,7 @@
 # Vanguard defaults, written by `vanguard init`.
 # All model identifiers remain configurable. Relative paths are resolved from
 # this file's directory; "__INSTALL__" is replaced by the install root.
-default_profile = "codex_luna_max"
+default_profile = "openai_compatible"
 max_workers = 1
 max_turns = 24
 max_tokens = 3072
@@ -31,6 +31,17 @@ inherit_env = false
 redact_output = true
 
 # Optional [roles] worker routes override the default when no profile is selected.
+
+[profiles.openai_compatible]
+backend = "openai-compatible"
+base_url = "http://127.0.0.1:1234/v1"
+# Set model when the endpoint exposes more than one model.
+# For a cloud endpoint set base_url, model and key_env (an environment variable name).
+
+[profiles.opencode]
+backend = "opencode"
+# Pin an exact provider/model, or use the OpenCode configured default via MCP.
+worker_timeout = 900
 
 [profiles.lmstudio]
 backend = "local"

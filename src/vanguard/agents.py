@@ -49,7 +49,7 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 class ChatClient:
     def __init__(self, base_url="http://127.0.0.1:1234/v1", model=None, key_env="LM_STUDIO_API_TOKEN",
                  timeout=120, max_tokens=3072, prompt_cache_key=None, prompt_cache_retention=None, local_only=False,
-                 seed=None):
+                 seed=None, require_key=False, max_tokens_field="max_tokens", send_temperature=True):
         parsed = urllib.parse.urlsplit(base_url)
         if parsed.scheme not in ("http", "https") or not parsed.hostname or parsed.username or parsed.password:
             raise ValueError("Expected an HTTP(S) API base URL without embedded credentials")
@@ -64,6 +64,10 @@ class ChatClient:
                                                 parsed.path, "", ""))
         self.base_url, self.model = base_url.rstrip("/"), model
         self.key_env, self.timeout, self.max_tokens = key_env, timeout, max_tokens
+        self.require_key = require_key
+        if max_tokens_field not in ("max_tokens", "max_completion_tokens") or type(send_temperature) is not bool:
+            raise ValueError("Invalid API token field or temperature setting")
+        self.max_tokens_field, self.send_temperature = max_tokens_field, send_temperature
         self.local_only = local_only
         if seed is not None and (type(seed) is not int or not 0 <= seed <= 2**32 - 1):
             raise ValueError("Model seed must be an unsigned 32-bit integer")
@@ -75,6 +79,8 @@ class ChatClient:
 
     def request(self, path, value=None):
         headers = {"Content-Type": "application/json"}
+        if self.require_key and not os.environ.get(self.key_env):
+            raise ValueError(f"Required API key environment variable is missing: {self.key_env}")
         if self.key_env and os.environ.get(self.key_env):
             headers["Authorization"] = "Bearer " + os.environ[self.key_env]
         base = self.base_url
@@ -85,8 +91,12 @@ class ChatClient:
                                      data=json.dumps(value).encode() if value is not None else None,
                                      headers=headers)
         try:
-            open_request = (urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect()).open
-                            if self.local_only else urllib.request.urlopen)
+            if self.local_only:
+                open_request = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect()).open
+            elif "Authorization" in headers:
+                open_request = urllib.request.build_opener(_NoRedirect()).open
+            else:
+                open_request = urllib.request.urlopen
             with open_request(req, timeout=self.timeout) as response:
                 data = response.read(2 * 1024 * 1024 + 1)
                 if len(data) > 2 * 1024 * 1024:
@@ -132,8 +142,9 @@ class ChatClient:
 
     def complete(self, messages, tools=None):
         self.resolve_model()
-        payload = {"model": self.model, "messages": messages, "max_tokens": self.max_tokens,
-                   "temperature": 0.2}
+        payload = {"model": self.model, "messages": messages, self.max_tokens_field: self.max_tokens}
+        if self.send_temperature:
+            payload["temperature"] = 0.2
         if self.prompt_cache_key:
             payload["prompt_cache_key"] = self.prompt_cache_key
         if self.prompt_cache_retention:
@@ -382,7 +393,7 @@ def messages_for(task, directory, context, *, backend="local"):
     rules = []
     if (directory / "AGENTS.md").exists():
         rules.append(read_bounded(directory / "AGENTS.md", 16000))
-    if backend not in ("local", "codex", "hermes"):
+    if backend not in ("local", "codex", "hermes", "opencode"):
         raise ValueError(f"Unknown worker context backend: {backend}")
     context_instructions = (
         "Your work can span fresh contexts in the SAME worktree. Save decisions and next steps with "

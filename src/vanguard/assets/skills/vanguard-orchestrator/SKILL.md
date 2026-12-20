@@ -48,11 +48,13 @@ Skip re-interview for status, resume and workers executing an already reviewed a
    `vanguard_list_tasks(repo_path)`. Resume a matching active task using its saved ID and status.
    Otherwise use the installed Vanguard CLI yourself; never ask the user to run routine commands.
 3. For a new multi-step request in this Vanguard checkout, call
-   `vanguard_prepare_task(repo_path, request, profile="hermes")`. Use `profile="codex"` only when
-   the user explicitly asks Codex CLI to be the planner/worker or Hermes readiness is unavailable
-   and the user accepts that fallback.
-   Read the persisted spec and plan. Check scope, task dependencies, path ownership, acceptance
-   commands, risk, and whether a prototype or research stage is needed. Keep independent tasks
+   `vanguard_prepare_task(repo_path, request)`. Use the configured profile.
+   For OpenCode, omit the profile. Never select Codex or a Codex-backed Hermes
+   profile for an OpenCode request. If the exact session model is known, pass it
+   as client_model. Never guess a model identifier.
+   Read the persisted spec and plan. Check scope, dependencies, path ownership,
+   acceptance commands, risk and whether a prototype or research stage is needed.
+   Keep independent tasks
    small enough for one fresh agent context; move durable findings, evidence, and decisions to files.
    When a task needs a third-party app CLI and the exact tool is unknown, first use the read-only
    `vanguard anything search "<capability>" --json` and `info` commands. Treat catalog data as

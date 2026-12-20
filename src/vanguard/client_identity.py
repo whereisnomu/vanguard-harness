@@ -69,6 +69,32 @@ def _configured_defaults(client, env, home):
     return None, None
 
 
+def opencode_model(repo, identity, *, environ=None, home=None):
+    """Resolve an explicit client model or OpenCode's configured default, without credentials."""
+    env = os.environ if environ is None else environ
+    home = Path(home) if home else Path.home()
+    model = None
+    if identity.get("model_source") == "declared":
+        model = identity.get("model")
+        if model and "/" not in model and identity.get("provider"):
+            model = f"{identity['provider']}/{model}"
+    if not model:
+        roots = [Path(repo), Path(env.get("XDG_CONFIG_HOME") or home / ".config") / "opencode"]
+        for root in roots:
+            for filename in ("opencode.jsonc", "opencode.json"):
+                path = root / filename
+                if path.is_file():
+                    model = _read_config(path, jsonc=path.suffix == ".jsonc").get("model")
+                    if model:
+                        break
+            if model:
+                break
+    model = _identifier(model)
+    if not model or "/" not in model or not all(model.split("/", 1)):
+        raise ValueError("Set an OpenCode model as provider/model in the opencode profile or OpenCode config")
+    return model
+
+
 def detect_client(client_info=None, environ=None, *, home=None):
     """Report evidence and uncertainty. MCP clientInfo is self-reported, not authenticated."""
     env = os.environ if environ is None else environ

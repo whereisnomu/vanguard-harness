@@ -319,7 +319,8 @@ def test_menu_defaults_to_hermes_for_new_tasks(tmp_path, monkeypatch):
     root = tmp_path / "harness"
     root.mkdir()
     repo = create_project(tmp_path / "user-project")
-    cfg = {"profiles": {"hermes": {"backend": "hermes", "model": "gpt-6.2-sol"},
+    cfg = {"default_profile": "hermes",
+           "profiles": {"hermes": {"backend": "hermes", "model": "gpt-6.2-sol"},
                         "codex": {"backend": "codex", "model": "gpt-6.2-sol"},
                         "lmstudio": {"backend": "local"}}}
     inputs = iter(["1", str(repo), "Add a small feature", ".", "", "0"])

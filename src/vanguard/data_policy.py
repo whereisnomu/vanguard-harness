@@ -3,7 +3,7 @@
 import ipaddress
 from urllib.parse import urlsplit
 
-from .profiles import local_fallback, resolve_profile
+from .profiles import HTTP_BACKENDS, local_fallback, resolve_profile
 
 BOUNDARIES = {"loopback_endpoint", "configured_endpoint", "external_cli_provider"}
 DATA_CLASSES = {"unclassified", "public", "internal", "confidential", "restricted"}
@@ -26,10 +26,10 @@ def explain_routes(plan, routes, policy=None):
         role = task.get("role", "implementer")
         route = routes.get(role, {})
         backend = route.get("backend")
-        if backend == "local":
+        if backend in HTTP_BACKENDS:
             boundary = _endpoint_boundary(route.get("base_url", "http://127.0.0.1:1234/v1"))
             data = ["task", "specification", "instructions", "project_memory", "conversation", "tool_results"]
-        elif backend in ("codex", "hermes"):
+        elif backend in ("codex", "hermes", "opencode"):
             boundary = "external_cli_provider"
             data = ["task", "specification", "workspace_access_via_cli"]
         else:

@@ -5,7 +5,9 @@ import re
 from pathlib import Path
 from urllib.parse import urlsplit
 
-DEFAULT_PROFILE = "hermes"
+DEFAULT_PROFILE = "openai_compatible"
+HTTP_BACKENDS = frozenset({"local", "openai-compatible"})
+SUPPORTED_BACKENDS = HTTP_BACKENDS | {"codex", "hermes", "opencode"}
 
 
 def local_fallback(selected):
@@ -39,6 +41,10 @@ def resolve_profile(cfg, name=None):
         selected = dict(cfg.get("profiles", {})[candidate])
     except KeyError:
         raise ValueError(f"Unknown agent profile: {candidate}") from None
+    if selected.get("backend") not in SUPPORTED_BACKENDS:
+        raise ValueError(f"Unsupported backend for profile {candidate!r}")
+    if selected["backend"] == "openai-compatible" and not selected.get("base_url"):
+        raise ValueError(f"Profile {candidate!r} requires base_url")
     effort = selected.get("reasoning_effort")
     if (effort is not None
             and effort not in ("none", "minimal", "low", "medium", "high", "xhigh", "max")):
@@ -58,9 +64,13 @@ def saved_runtime(run_dir):
 
 def saved_selection(runtime):
     selected = runtime.get("selected")
-    if not isinstance(selected, dict) or selected.get("backend") not in ("local", "codex", "hermes"):
+    if not isinstance(selected, dict) or selected.get("backend") not in SUPPORTED_BACKENDS:
         return None
     if selected["backend"] == "hermes" and not all(selected.get(key) for key in ("executable", "home")):
+        return None
+    if selected["backend"] == "opencode" and not selected.get("model"):
+        return None
+    if selected["backend"] == "openai-compatible" and not selected.get("base_url"):
         return None
     return selected
 
