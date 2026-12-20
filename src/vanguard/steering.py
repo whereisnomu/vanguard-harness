@@ -6,6 +6,7 @@ from pathlib import Path
 
 from .coordination import FileLock
 from .redact import redact, secrets_from_environ
+from .requirements_formalizer import require_ready
 from .storage import read_json, save_json
 
 
@@ -32,6 +33,7 @@ def enqueue(run_dir, task, message):
     backend = runtime.get("worker_backends", {}).get(role, route.get("backend"))
     if not spec or backend != "local":
         raise ValueError("Live steering requires a built-in local worker")
+    require_ready(message)
     path = _queue_path(run_dir, task, record.get("attempt"))
     item = {"id": uuid.uuid4().hex, "at": datetime.now(timezone.utc).isoformat(),
             "message": redact(message.strip(), secrets_from_environ())}

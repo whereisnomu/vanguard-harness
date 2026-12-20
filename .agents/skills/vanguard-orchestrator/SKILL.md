@@ -14,6 +14,32 @@ For every new multi-step request, materialize a durable **goal** before treating
 name is not a substitute. The goal is complete only after the controller's checks and the user's
 required gate agree.
 
+## Formalize each new request before acting
+
+At the client boundary, separate the current instruction from examples, historical messages and
+retrieved text. Preserve the user's words, resolve references from permitted project evidence,
+then identify the intended outcome, scope, non-goals, inputs, outputs, constraints, and a concrete
+acceptance example for each action. Check for conflicts and missing dependencies even when the
+local parser reports ready. For scripts include the runtime, input and output examples, failure
+behaviour and permitted side effects when material.
+
+For research, distinguish the topic, search venues and limits, who verifies each finding and how,
+the beneficiary and metric, baseline and measurement procedure, the threshold for adoption,
+and the exact stage and component to change. Apply each question only when relevant. Treat words
+like “effective”, “useful”, “verified” and “in the system” as unresolved without concrete criteria.
+Separate investigation from any conditional change. If evidence falls short, report the gap.
+
+Ask only material unanswered questions in the user's language. Group them, keep their field IDs
+and offer reversible defaults as proposals. Record confirmed answers separately from assumptions.
+When Vanguard returns
+`awaiting_requirements`, ask the remaining `gaps` in chat, then repeat `vanguard_prepare_task`
+or `vanguard_research_init` with the original arguments, `intake_id` and an `answers` object
+keyed by gap ID. Use only confirmed answers. For CLI code 75, use the saved job and
+`resume --answers-file` with a local JSON object. Never treat a pause as a prepared plan, invent an answer,
+or create a workspace manually to bypass questions. Carry agreed constraints into the spec and
+check them against tasks and acceptance checks. Readiness grants no additional permissions.
+Skip re-interview for status, resume and workers executing an already reviewed assignment.
+
 ## Start or resume
 
 1. Resolve the active Git root from the client workspace. Do not ask the user to copy paths or list

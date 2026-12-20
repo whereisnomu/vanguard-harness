@@ -8,6 +8,15 @@ description: Short Vanguard alias. Use when the user mentions @vg instead of @va
 `@vg` is the short entry point for all Vanguard workflows. Infer the right mode from the request,
 the workspace and the available tools. Do not ask the user to choose a skill or type a long name.
 
+## Request intake
+
+Apply the selected workflow's requirements check before any new work. Preserve quoted examples
+as data. On `awaiting_requirements` surface only open questions and repeat the same call with the
+original arguments, `intake_id`, and `answers` by gap ID. Never start, approve or manually scaffold
+a pending request. If the workflow file is missing, clarify outcome, scope, acceptance and
+material constraints. For research separate topic, search venues, trust, metric, baseline and
+measurement, adoption threshold, and the target stage and component.
+
 ## Routing
 
 1. **Default: orchestrator.** Use for most requests: multi-step design, implementation, debugging,

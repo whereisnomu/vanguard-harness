@@ -86,4 +86,7 @@ def import_bundle(path, target_task, prepare, *, stdin=None, stdout=None, input_
         answer = ""
     if answer != challenge:
         return {"status": "cancelled", "written": False}
-    return {"status": "planned", "payload_sha256": digest, "plan": prepare(payload), "started": False}
+    prepared = prepare(payload)
+    if isinstance(prepared, dict) and prepared.get("status") == "awaiting_requirements":
+        return {**prepared, "started": False, "payload_sha256": digest}
+    return {"status": "planned", "payload_sha256": digest, "plan": prepared, "started": False}

@@ -14,7 +14,7 @@ from pathlib import Path
 from mcp.server.fastmcp import Context, FastMCP
 from mcp.types import ToolAnnotations
 
-from . import __version__, approvals, gate, paths
+from . import __version__, approvals, gate, paths, requirements_intake as intake
 from .cli import planner_for, usage_report as build_usage_report
 from .client_identity import mcp_client_identity
 from .contracts import PLAN_SCHEMA
@@ -84,7 +84,10 @@ class VanguardMCPService:
         jobs_root = self.root / ".vanguard" / "jobs"
         if not jobs_root.is_dir():
             return {"repo": str(repo), "tasks": []}
-        jobs = sorted(jobs_root.glob("*/lifecycle.json"), key=lambda path: path.stat().st_mtime, reverse=True)
+        manifests = list(jobs_root.glob("*/lifecycle.json"))
+        manifests.extend(path for path in jobs_root.glob("*/requirements.json")
+                         if not (path.parent / "lifecycle.json").exists())
+        jobs = sorted(manifests, key=lambda path: path.stat().st_mtime, reverse=True)
         for manifest in jobs:
             lifecycle = _read_json(manifest)
             try:
@@ -93,7 +96,12 @@ class VanguardMCPService:
                 continue
             if task_repo != repo:
                 continue
-            rows.append(self.task_status(manifest.parent.name))
+            if manifest.name == "requirements.json" and (lifecycle.get("completed")
+                    or lifecycle.get("route") not in ("mcp", "mcp-research")):
+                continue
+            row = self.task_status(manifest.parent.name)
+            row.pop("request", None)
+            rows.append(row)
             if len(rows) >= limit:
                 break
         return {"repo": str(repo), "tasks": rows}
@@ -119,15 +127,25 @@ class VanguardMCPService:
         repo = _git_root(repo_path)
         return handoff_preview(client, session_id, repo, target_task, harness_root=self.root)
 
-    def prepare_task(self, repo_path, request, profile=None, client_identity=None):
+    def prepare_task(self, repo_path, request, profile=None, client_identity=None, intake_id=None, answers=None):
         repo = _git_root(repo_path)
         if not isinstance(request, str) or not request.strip() or len(request) > 12_000:
             raise ValueError("request must contain 1..12000 characters")
+        jobs = self.root / ".vanguard/jobs"
+        with intake.resume_lock(jobs, intake_id):
+            job, _, decision = intake.receive(jobs, "mcp", request, repo, {"profile": profile},
+                                               intake_id=intake_id, answers=answers)
+            if decision["gaps"]:
+                return intake.questions(job, decision)
+            return self.prepare_ready(repo, request, profile, client_identity, job, decision)
+
+    def prepare_ready(self, repo, request, profile, client_identity, job, decision):
         profile, selected = resolve_profile(self.cfg, profile)
         authorize_codex(selected, self.root, codex_account_status)
         planner = planner_for(selected, self.cfg, self.root, repo)
+        extra = {"job_dir": job, "requirements": decision} if job or decision["spec_block"] else {}
         prepared = prepare_request(repo, request, self.root / ".vanguard" / "jobs", planner,
-                                  backend=profile, model=selected.get("model"))
+                                   backend=profile, model=selected.get("model"), **extra)
         if client_identity is not None:
             save_json(prepared["job_dir"] / "client-identity.json", client_identity)
         from .data_policy import configured_routes, explain_routes
@@ -215,6 +233,13 @@ class VanguardMCPService:
         return self._launch(task_id, ["worker-run", str(job)], mode="run")
 
     def task_status(self, task_id):
+        jobs = self.root / ".vanguard/jobs"
+        if isinstance(task_id, str) and JOB_ID_RE.fullmatch(task_id):
+            state = intake.load_pending(jobs, jobs / task_id)
+            if state and not state.get("completed") and state["route"] in ("mcp", "mcp-research"):
+                decision = intake.collect(jobs / task_id, state, interactive=False)
+                return {**intake.questions(jobs / task_id, decision), "repo": state["repo"],
+                        "route": state["route"], "request": state["request"], "options": state["options"]}
         job = job_directory(self.root, task_id)
         lifecycle = _read_json(job / "lifecycle.json")
         run_dir = self.root / ".vanguard" / "runs" / task_id
@@ -374,10 +399,19 @@ class VanguardMCPService:
             args.append("--retry-failed")
         return self._launch(task_id, args, mode="resume")
 
-    def research_init(self, repo_path, slug, question):
+    def research_init(self, repo_path, slug, question, intake_id=None, answers=None):
+        from .research import validate_workspace_request
         repo = _git_root(repo_path)
-        workspace = init_workspace(repo, slug, question)
-        return {"repo": str(repo), "slug": slug, "workspace": str(workspace),
+        validate_workspace_request(repo, slug, question)
+        jobs = self.root / ".vanguard/jobs"
+        with intake.resume_lock(jobs, intake_id):
+            job, state, decision = intake.receive(jobs, "mcp-research", question, repo, {"slug": slug},
+                                                  intake_id=intake_id, answers=answers)
+            if decision["gaps"]:
+                return intake.questions(job, decision)
+            workspace = init_workspace(repo, slug, question, requirements_spec=decision["spec_block"])
+            intake.complete(job, state)
+        return {"repo": str(repo), "slug": slug, "workspace": str(workspace["workspace"]),
                 "status": "chartered", "question": question.strip(),
                 "next": "Use the vanguard-research skill to scope the question, collect sources and save checkpoints."}
 
@@ -523,9 +557,11 @@ def create_server(service=None):
                                                 session_id, target_task)
 
     @server.tool(annotations=WRITES)
-    async def vanguard_prepare_task(ctx: Context, repo_path: str, request: str, profile: str | None = None) -> str:
-        """Inspect a Git project and persist a validated spec, task DAG, risk review and lifecycle."""
-        return await _async_json_result(service.prepare_task, repo_path, request, profile, mcp_client_identity(ctx))
+    async def vanguard_prepare_task(ctx: Context, repo_path: str, request: str, profile: str | None = None,
+                                    intake_id: str | None = None, answers: dict[str, str] | None = None) -> str:
+        """Ask open requirements before planning. Repeat original arguments with intake_id and answers by gap ID."""
+        return await _async_json_result(service.prepare_task, repo_path, request, profile, mcp_client_identity(ctx),
+                                        intake_id, answers)
 
     @server.tool(annotations=READ_ONLY)
     async def vanguard_verify_citations(repo_path: str, revision: str, citations: list[dict],
@@ -591,9 +627,10 @@ def create_server(service=None):
         return await _async_json_result(service.resume_task, task_id, retry_failed, approved, profile)
 
     @server.tool(annotations=WRITES)
-    async def vanguard_research_init(repo_path: str, slug: str, question: str) -> str:
-        """Create a project-local research workspace with charter, protocol and durable state."""
-        return await _async_json_result(service.research_init, repo_path, slug, question)
+    async def vanguard_research_init(repo_path: str, slug: str, question: str,
+                                     intake_id: str | None = None, answers: dict[str, str] | None = None) -> str:
+        """Clarify before creating research files. Repeat with intake_id and answers keyed by gap ID."""
+        return await _async_json_result(service.research_init, repo_path, slug, question, intake_id, answers)
 
     @server.tool(annotations=READ_ONLY)
     async def vanguard_research_status(repo_path: str, slug: str) -> str:

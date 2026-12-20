@@ -252,6 +252,8 @@ def confirmed_handoff_import(client, session_id, repo, target_task, prepare_task
     if response != challenge or hashlib.sha256(payload.encode("utf-8")).hexdigest() != digest:
         return {"status": "cancelled", "written": False, "message": "Confirmation did not match; no plan was created."}
     prepared = prepare_task(payload)
+    if isinstance(prepared, dict) and prepared.get("status") == "awaiting_requirements":
+        return {**prepared, "started": False, "payload_sha256": digest}
     return {"status": "planned", "client": client, "source_id": preview["id"],
             "payload_sha256": digest, "plan": prepared, "started": False, "source_changed": False}
 

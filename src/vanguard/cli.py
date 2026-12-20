@@ -13,7 +13,7 @@ import traceback
 import uuid
 from pathlib import Path
 
-from . import __version__, approvals, paths
+from . import __version__, approvals, paths, requirements_intake
 from .agents import (ChatClient, CodexClient, CodexWorker, HermesClient, HermesWorker, LocalWorker,
                      hermes_config_preflight, make_plan, read_bounded)
 from .contracts import load
@@ -660,6 +660,10 @@ def parser():
     approve_parser.add_argument("task_id")
     approve_parser.add_argument("--ttl", type=int, default=approvals.DEFAULT_TTL,
                                help="Token lifetime in seconds (30..3600)")
+    intake = sub.add_parser("formalize", help="Check a request locally without planning or saving a job")
+    intake.add_argument("--request-file", required=True, help="UTF-8 request")
+    intake.add_argument("--kind", choices=("task", "research"), default="task")
+    intake.add_argument("--answers-file", help="UTF-8 JSON object keyed by question ID")
     plan = sub.add_parser("plan", help="Draft and validate a JSON plan; does not execute it")
     plan.add_argument("--request-file", required=True)
     plan.add_argument("--repo", required=True)
@@ -674,6 +678,7 @@ def parser():
         else:
             r.add_argument("run_dir")
             r.add_argument("--retry-failed", action="store_true", help="Retry failed tasks in new worktrees")
+            r.add_argument("--answers-file", help="UTF-8 JSON object keyed by pending requirement IDs")
         r.add_argument("--workers", type=int)
         r.add_argument("--max-turns", type=int)
         r.add_argument("--max-sessions", type=int, help="Fresh contexts per invocation; then pause durably")
@@ -925,6 +930,52 @@ def skills_command(args):
     raise ValueError("Unknown skills command")
 
 
+def _finish_intake(job, state, decision, cfg, root, config_path):
+    if decision["gaps"]:
+        return requirements_intake.waiting(job, decision, config_path)
+    repo, options, request = state["repo"], state["options"], state["request"]
+    if state["route"] == "plan":
+        from .agents import private
+        from .launcher import codex_account_status
+
+        out = Path(options["out"])
+        if out.exists():
+            raise ValueError("Output plan already exists; choose a new path")
+        files = [f for f in git(repo, "ls-files").splitlines() if not private(f)]
+        selected = profile(argparse.Namespace(**options), cfg)
+        authorize_codex(selected, root, codex_account_status)
+        plan = make_plan(planner_for(selected, cfg, root, repo), request, files, decision)
+        save_json(out, plan)
+        result = {"plan": str(out), "tasks": len(plan["tasks"]),
+                  "next": "Read the spec, scopes and executable check commands, then run this plan"}
+    elif state["route"] == "import":
+        from .mcp_server import VanguardMCPService
+        service = VanguardMCPService(root, config_file=config_path)
+        if job is None:
+            result = service.prepare_task(repo, request, options["profile"])
+        else:
+            result = service.prepare_ready(repo, request, options["profile"], None, job, decision)
+    elif state["route"] == "research":
+        result = init_workspace(repo, options["slug"], request, requirements_spec=decision["spec_block"])
+    else:
+        raise ValueError("Unknown requirements intake route")
+    requirements_intake.complete(job, state)
+    return result
+
+
+def _start_intake(route, request, repo, options, cfg, root, config_path):
+    job, state, decision = requirements_intake.start(
+        root / ".vanguard" / "jobs", route, request, repo, options)
+    if job is not None:
+        decision = requirements_intake.collect(job, state, decision)
+    return _finish_intake(job, state, decision, cfg, root, config_path)
+
+
+def _intake_exit(result):
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+    return 75 if result.get("status") == "awaiting_requirements" else 0
+
+
 def main(argv=None):
     args = parser().parse_args(argv)
     try:
@@ -935,6 +986,17 @@ def main(argv=None):
             result = run_red_team()
             print(json.dumps(result, ensure_ascii=False, indent=2))
             return 0 if result["ok"] else 1
+        if command == "formalize":
+            from .requirements_formalizer import formalize
+
+            answers = {}
+            if args.answers_file:
+                answers = json.loads(read_bounded(args.answers_file))
+                if not isinstance(answers, dict):
+                    raise ValueError("Expected an object keyed by question ID")
+            result = formalize(read_bounded(args.request_file), kind=args.kind, answers=answers)
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+            return 2 if result["gaps"] or result["answer_errors"] else 0
         if command == "templates":
             from .task_templates import templates
 
@@ -1169,6 +1231,10 @@ def main(argv=None):
             from .client_sessions import (confirmed_handoff_import, handoff_preview, list_sessions,
                                           search_sessions, show_session)
             repo = Path(getattr(args, "repo", None) or ".").expanduser().resolve()
+            def prepare_import(payload):
+                # Called only after the user has confirmed these exact bytes.
+                return _start_intake("import", payload, repo, {"profile": args.profile}, cfg, root, config_path)
+
             if args.sessions_command.startswith("bundle-"):
                 from .session_bundle import export_bundle, import_bundle, inspect_bundle
 
@@ -1177,11 +1243,9 @@ def main(argv=None):
                 elif args.sessions_command == "bundle-inspect":
                     result = inspect_bundle(args.file)
                 else:
-                    from .mcp_server import VanguardMCPService
-
-                    service = VanguardMCPService(root, config_file=args.config)
-                    result = import_bundle(args.file, args.task,
-                                           lambda request: service.prepare_task(str(repo), request, args.profile))
+                    result = import_bundle(args.file, args.task, prepare_import)
+                    if result["status"] == "awaiting_requirements":
+                        return _intake_exit(result)
                     if result["status"] != "planned":
                         print(json.dumps(result, ensure_ascii=False, indent=2))
                         return 1
@@ -1199,14 +1263,11 @@ def main(argv=None):
                 result = search_sessions(args.query, repo, client=args.client, content=args.content,
                                          all_projects=args.all_projects, limit=args.limit, harness_root=root)
             elif args.sessions_command == "import":
-                from .mcp_server import VanguardMCPService
-
-                service = VanguardMCPService(root, config_file=args.config)
                 result = confirmed_handoff_import(
-                    args.client, args.id, repo, args.task,
-                    lambda request: service.prepare_task(str(repo), request, profile=args.profile),
-                    harness_root=root,
+                    args.client, args.id, repo, args.task, prepare_import, harness_root=root,
                 )
+                if result["status"] == "awaiting_requirements":
+                    return _intake_exit(result)
                 if result["status"] != "planned":
                     print(json.dumps(result, ensure_ascii=False, indent=2))
                     return 1 if result["status"] == "interactive-required" else 0
@@ -1237,23 +1298,33 @@ def main(argv=None):
         elif command == "plan":
             if Path(args.out).exists():
                 raise ValueError("Output plan already exists; choose a new path")
-            files = git(args.repo, "ls-files").splitlines()
-            from .agents import private
-            from .launcher import codex_account_status
-
-            files = [f for f in files if not private(f)]
-            selected = profile(args, cfg)
-            authorize_codex(selected, root, codex_account_status)
-            result = make_plan(planner_for(selected, cfg, root, args.repo),
-                               read_bounded(args.request_file), files)
-            save_json(args.out, result)
-            result = {"plan": str(Path(args.out).resolve()), "tasks": len(result["tasks"]),
-                      "next": "Read the spec, scopes and executable check commands, then run this plan"}
+            options = {key: getattr(args, key) for key in ("profile", "model", "base_url", "key_env")}
+            options["out"] = str(Path(args.out).resolve())
+            return _intake_exit(_start_intake("plan", read_bounded(args.request_file), args.repo,
+                                              options, cfg, root, config_path))
         elif command in ("run", "resume"):
             from .launcher import codex_account_status
 
             resume = command == "resume"
             run_dir = Path(args.run_dir).resolve() if args.run_dir else root / ".vanguard/runs" / uuid.uuid4().hex[:12]
+            if resume:
+                pending = requirements_intake.load_pending(root / ".vanguard" / "jobs", run_dir)
+                if pending is not None:
+                    if pending["route"] not in ("plan", "research", "import"):
+                        raise ValueError("Continue this intake through its original client")
+                    if pending.get("completed"):
+                        raise ValueError("Требования уже обработаны; повторное планирование не запущено.")
+                    if args.dry_run:
+                        raise ValueError("--dry-run для ожидающего задания недоступен; план ещё не создан.")
+                    jobs = root / ".vanguard/jobs"
+                    with requirements_intake.resume_lock(jobs, run_dir.name):
+                        pending = requirements_intake.load_pending(jobs, run_dir)
+                        if not pending or pending.get("completed"):
+                            raise ValueError("Intake already completed")
+                        decision = requirements_intake.collect(run_dir, pending, answers_file=args.answers_file)
+                        return _intake_exit(_finish_intake(run_dir, pending, decision, cfg, root, config_path))
+                if args.answers_file is not None:
+                    raise ValueError("--answers-file requires a pending requirements job")
             plan = load(run_dir / "plan.json" if resume else args.plan)
             repo = json.loads((run_dir / "state.json").read_text(encoding="utf-8"))["repo"] if resume else args.repo
             if getattr(args, "dry_run", False):
@@ -1481,7 +1552,11 @@ def main(argv=None):
             return run_cli_anything(args.repo, root, args.hub_args, args.approve)
         elif command == "research":
             if args.research_command == "init":
-                result = init_workspace(args.repo, args.slug, args.question)
+                from .research import validate_workspace_request
+
+                repo, _ = validate_workspace_request(args.repo, args.slug, args.question)
+                return _intake_exit(_start_intake("research", args.question, repo, {"slug": args.slug},
+                                                  cfg, root, config_path))
             elif args.research_command == "status":
                 result = research_status(args.workspace)
             elif args.research_command == "validate":

@@ -26,6 +26,21 @@ Codex, OpenCode или Pi. Установка клиента и настройк
 [инструкции для клиентов](docs/CLIENT-CONNECTIONS.md). Для терминальной работы дважды щёлкните
 `Start Vanguard.cmd` или выполните `vanguard start`.
 
+## Формализация требований
+
+Новый запрос проверяется до планирования. При существенном пробеле Vanguard задаёт вопросы и
+сохраняет уже принятые ответы. Готовность требований и разрешение на запуск проверяются отдельно.
+Уточнения доступны через меню, Desktop, MCP и CLI. Для скриптов есть локальная проверка без модели
+и без создания задания. Пример для PowerShell в этом репозитории
+
+```powershell
+.venv/Scripts/python.exe -X utf8 -m vanguard formalize --request-file research/prompt-intake/notes/example.txt
+```
+
+[Интерактивная карта и форма](research/prompt-intake/architecture.html) ·
+[Правила диалога](research/prompt-intake/formalizer.md) ·
+[Контракт CLI, MCP и примеры](docs/specs/requirements-formalizer-ru.md)
+
 ## История сессий AgentOS
 
 Найдите прошлую сессию из Harness, Codex, OpenCode или Pi: `vanguard sessions search --client all --query migration`.
