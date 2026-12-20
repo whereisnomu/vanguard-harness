@@ -33,9 +33,18 @@ def revision(directory):
     head = git_bytes(directory, "rev-parse", "HEAD").decode("ascii").strip()
     index = git_bytes(directory, "ls-files", "--stage", "-z")
     names = git_bytes(directory, "ls-files", "--cached", "--others", "--exclude-standard", "-z")
+    # Submodule entries (mode 160000) are gitlinks: the path is a directory of
+    # another repository, not a file we can fingerprint here.
+    gitlinks = set()
+    for record in index.split(b"\0"):
+        if record.startswith(b"160000 "):
+            gitlinks.add(record.split(b"\t", 1)[1].decode("utf-8"))
     files = []
     for raw in sorted(set(names.split(b"\0")) - {b""}):
         name = raw.decode("utf-8")
+        if name in gitlinks:
+            files.append((name, "gitlink", None))
+            continue
         relative = Path(name)
         if relative.is_absolute() or ".." in relative.parts or relative.drive:
             raise ValueError("Invalid Git path in evaluation snapshot")
