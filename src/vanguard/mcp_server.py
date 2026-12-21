@@ -20,7 +20,7 @@ from .client_identity import mcp_client_identity
 from .contracts import PLAN_SCHEMA
 from .coordination import ProjectCoordinator
 from .launcher import codex_account_status, prepare_request
-from .process import git, process_alive, process_identity
+from .process import git, process_identity
 from .profiles import authorize_codex, require_resume_profile, resolve_profile, saved_runtime
 from .research import init_workspace, status as research_status, validate_workspace
 from .runner import save_json
@@ -86,6 +86,21 @@ class VanguardMCPService:
             poll_seconds=self.cfg.get("coordination_poll_seconds", 2),
         )
         return {"repo": str(repo), "claims": coordinator.active_claims(refresh=False)}
+
+    def project_view(self, repo_path):
+        from .project_view import project_view
+
+        return project_view(_git_root(repo_path), self.root / ".vanguard/runs")
+
+    def project_events(self, repo_path, cursor=None, limit=50):
+        from .project_view import project_events
+
+        return project_events(_git_root(repo_path), cursor, limit, self.root / ".vanguard/runs")
+
+    def project_integrate(self, repo_path, run_ids, timeout=120):
+        from .project_integration import integrate_runs
+
+        return integrate_runs(_git_root(repo_path), run_ids, timeout)
 
     def list_tasks(self, repo_path, limit=20):
         repo = _git_root(repo_path)
@@ -298,14 +313,9 @@ class VanguardMCPService:
         job = job_directory(self.root, task_id)
         lifecycle = _read_json(job / "lifecycle.json")
         run_dir = self.root / ".vanguard" / "runs" / task_id
-        state_path = run_dir / "state.json"
-        state = _read_json(state_path) if state_path.is_file() else {}
-        status = state.get("status", lifecycle.get("phase", "unknown"))
-        coordination = _read_json(run_dir / "coordination.json") if (run_dir / "coordination.json").is_file() else None
-        if not state and coordination and coordination.get("status") in ("waiting", "blocked"):
-            status = coordination["status"]
-        if status == "running" and not _pid_is_running(job / "worker.json"):
-            status = "interrupted"
+        from .job_status import job_status
+
+        status, state, coordination = job_status(job, run_dir, lifecycle)
         identity_path = job / "client-identity.json"
         return {"task_id": task_id, "status": status,
                 "repo": lifecycle.get("repo"), "profile": lifecycle.get("backend"),
@@ -555,6 +565,21 @@ def create_server(service=None):
         return await _async_json_result(service.list_tasks, repo_path, limit)
 
     @server.tool(annotations=READ_ONLY)
+    async def vanguard_project_view(repo_path: str) -> str:
+        """Read shared project run cards, task dependencies and active leases."""
+        return await _async_json_result(service.project_view, repo_path)
+
+    @server.tool(annotations=READ_ONLY)
+    async def vanguard_project_events(repo_path: str, cursor: str | None = None, limit: int = 50) -> str:
+        """Read bounded project events; pass the returned cursor to reconnect."""
+        return await _async_json_result(service.project_events, repo_path, cursor, limit)
+
+    @server.tool(annotations=WRITES)
+    async def vanguard_project_integrate(repo_path: str, run_ids: list[str], timeout: int = 120) -> str:
+        """Verify completed runs together in a new local worktree; never modifies the user checkout."""
+        return await _async_json_result(service.project_integrate, repo_path, run_ids, timeout)
+
+    @server.tool(annotations=READ_ONLY)
     async def vanguard_coordination_status(repo_path: str) -> str:
         """Read active path leases and owners for one Git project."""
         return await _async_json_result(service.coordination_status, repo_path)
@@ -763,16 +788,6 @@ def _plan_summary(plan):
                        "risk_review": task.get("risk_review"),
                        "checks": task["checks"]} for task in plan.get("tasks", [])],
             "integration_checks": plan.get("integration_checks", [])}
-
-
-def _pid_is_running(path):
-    if not Path(path).is_file():
-        return False
-    try:
-        record = _read_json(path)
-        return process_alive(record.get("pid"), record.get("creation_time"))
-    except (OSError, ValueError, TypeError, KeyError):
-        return False
 
 
 def main():

@@ -100,6 +100,20 @@ def repo_identity(repo):
     return str(common_path.resolve())
 
 
+def project_metadata_dir(repo):
+    """Return storage shared by all clients and linked worktrees of this Git project."""
+    path = Path(repo).expanduser().resolve()
+    try:
+        common = git(path, "rev-parse", "--git-common-dir")
+    except (OSError, RuntimeError):
+        return None
+    if not common:
+        return None
+    common_path = Path(common)
+    if not common_path.is_absolute():
+        common_path = path / common_path
+    return common_path.resolve() / "vanguard"
+
 def _repo_key(identity):
     return hashlib.sha256(str(identity).casefold().encode("utf-8")).hexdigest()[:16]
 
@@ -189,7 +203,9 @@ class ProjectCoordinator:
         self.storage_root = Path(storage_root).resolve()
         self.repo = Path(repo).resolve()
         self.identity = repo_identity(self.repo)
-        self.directory = self.storage_root / "coordination" / _repo_key(self.identity)
+        metadata = project_metadata_dir(self.repo)
+        self.directory = (metadata / "coordination" if metadata is not None
+                          else self.storage_root / "coordination" / _repo_key(self.identity))
         self.registry_path = self.directory / "claims.json"
         self.lock_path = self.directory / "claims.lock"
         self.lease_seconds = lease_seconds

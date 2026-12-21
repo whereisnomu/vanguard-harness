@@ -69,6 +69,7 @@ def cli(layout, capsys, *args):
 def test_check_missing_client_has_separate_states(layout, monkeypatch, capsys, client):
     root, home, _ = layout
     if client == "opencode":
+        monkeypatch.setattr("vanguard.client_setup._opencode_on_path", lambda: None)
         monkeypatch.setenv("LOCALAPPDATA", str(root / "no-installed-opencode"))
         monkeypatch.delenv("VANGUARD_OPENCODE_EXE", raising=False)
         monkeypatch.setattr("vanguard.client_setup._opencode_on_path", lambda: None)

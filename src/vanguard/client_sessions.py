@@ -17,6 +17,7 @@ from pathlib import Path
 
 from .client_setup import resolve_opencode
 from .conversations import list_conversations, read_conversation
+from .job_status import job_status
 
 MAX_SESSIONS = 100
 MAX_SOURCE_BYTES = 4 * 1024 * 1024
@@ -289,7 +290,7 @@ def _list_harness(repo, all_projects, limit, harness_root):
         project = record.get("project")
         rows.append({"id": f"harness:{directory.name}", "client": "harness",
                      "title": _title(record.get("title"), directory.name), "project": project,
-                     "status": record.get("phase", "unknown"),
+                     "status": job_status(directory, jobs.parent / "runs" / directory.name)[0],
                      "updated_at": record.get("updated_at", ""), "source": "local Vanguard job"})
         if len(rows) >= limit:
             break

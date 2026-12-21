@@ -1,6 +1,7 @@
 """Validate untrusted model output before creating any process or worktree."""
 
 import json
+import os
 import re
 from pathlib import Path, PurePosixPath
 
@@ -24,7 +25,13 @@ def safe_relative(value):
 
 
 def owns(path, prefixes):
-    return any(path == p.rstrip("/") or (p.endswith("/") and path.startswith(p)) for p in prefixes)
+    def canonical(value):
+        value = str(PurePosixPath(value))
+        return value.casefold() if os.name == "nt" else value
+
+    path = canonical(path)
+    return any(path == canonical(p) or (p.endswith("/") and path.startswith(canonical(p) + "/"))
+               for p in prefixes)
 
 
 def overlap(left, right):

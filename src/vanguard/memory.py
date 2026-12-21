@@ -5,6 +5,7 @@ import math
 import os
 import re
 import sqlite3
+from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -47,7 +48,7 @@ class Memory:
         if readonly:
             return
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        with self.connect() as db:
+        with closing(self.connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")
             schema = ("(id TEXT, project TEXT, kind TEXT, content TEXT, evidence TEXT, "
                       "created TEXT, PRIMARY KEY(project, id))")
@@ -86,7 +87,7 @@ class Memory:
                 raise ValueError("Provide nonempty reviewed export_content")
             entry = self._outbox_entry(project, self._target(project), key,
                                        content, evidence, export_content)
-        with self.connect() as db:
+        with closing(self.connect()) as db, db:
             db.execute("INSERT OR REPLACE INTO facts VALUES (?,?,?,?,?,?)",
                        (key, project, kind, content, evidence,
                         datetime.now(timezone.utc).isoformat()))
@@ -98,7 +99,7 @@ class Memory:
 
     def _local_search(self, project, query="", limit=5):
         # BM25 over this project's corpus keeps document frequencies project-local.
-        with self.connect() as db:
+        with closing(self.connect()) as db, db:
             db.row_factory = sqlite3.Row
             rows = [dict(row) for row in db.execute(
                 "SELECT * FROM facts WHERE project=? ORDER BY created DESC, id", (project,))]
@@ -156,7 +157,7 @@ class Memory:
         if not self.path.is_file():
             raise ValueError("The local fact ledger does not exist")
         actions, seen = [], set()
-        with self.connect() as db:
+        with closing(self.connect()) as db, db:
             db.execute("BEGIN" if dry_run else "BEGIN IMMEDIATE")
             outbox_exists = self._has_table(db, "memory_outbox")
             for item in selection:
@@ -205,7 +206,7 @@ class Memory:
     def _deliveries(self, project, target, states):
         if not self.path.is_file():
             return []
-        with self.connect() as db:
+        with closing(self.connect()) as db, db:
             db.row_factory = sqlite3.Row
             if not self._has_table(db, "memory_outbox"):
                 return []
@@ -226,7 +227,7 @@ class Memory:
         if self.backend == "sqlite" or not self.path.is_file():
             return []
         rows = self._deliveries(project, self._target(project), ("pending",))
-        with self.connect() as db:
+        with closing(self.connect()) as db, db:
             return [{"id": row["id"], "action": "send" if self._current_fact(db, row) else "skip"}
                     for row in rows]
 
@@ -262,7 +263,7 @@ class Memory:
         actions = []
         for row in self._deliveries(project, transport.target, (queued_state,)):
             key = row["id"]
-            with self.connect() as db:
+            with closing(self.connect()) as db, db:
                 db.execute("BEGIN IMMEDIATE")
                 db.row_factory = sqlite3.Row
                 row = db.execute("SELECT * FROM memory_outbox WHERE id=? AND state=?",
@@ -299,7 +300,7 @@ class Memory:
                 (row["fact_id"], row["evidence_id"]))
 
     def _delivery_state(self, key, state):
-        with self.connect() as db:
+        with closing(self.connect()) as db, db:
             db.execute("UPDATE memory_outbox SET state=? WHERE id=? AND state='uncertain'", (state, key))
 
     def status(self, project):
@@ -316,7 +317,7 @@ class Memory:
                     source, status = "honcho", "unprobed"
         counts = dict.fromkeys(("pending", "retryable", "uncertain", "sent", "superseded"), 0)
         if target and self.path.is_file():
-            with self.connect() as db:
+            with closing(self.connect()) as db, db:
                 if self._has_table(db, "memory_outbox"):
                     counts.update(db.execute("SELECT state, count(*) FROM memory_outbox "
                                              "WHERE project=? AND target=? GROUP BY state",
@@ -348,13 +349,13 @@ class Memory:
             references = transport.search(self._redact(query), remote_limit)
         except Exception:
             status, source = "degraded", "cache"
-            with self.connect() as db:
+            with closing(self.connect()) as db, db:
                 cached = db.execute("SELECT refs FROM semantic_cache WHERE target=? AND query=?",
                                     cache_key).fetchone()
             references = json.loads(cached[0]) if cached else []
         else:
             status, source = "ok", "honcho"
-        with self.connect() as db:
+        with closing(self.connect()) as db, db:
             db.execute("INSERT OR REPLACE INTO semantic_health VALUES (?,?)", (transport.target, status))
             if status == "ok":
                 db.execute("INSERT OR REPLACE INTO semantic_cache VALUES (?,?,?)",

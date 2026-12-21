@@ -341,3 +341,31 @@ def test_successful_retry_replaces_current_error_and_keeps_history(repo, tmp_pat
     assert result["status"] == "complete"
     assert "error" not in result["tasks"]["one"]
     assert "first attempt failed" in (run_dir / "events.jsonl").read_text()
+
+
+def test_external_edit_in_owned_path_blocks_integration(repo, tmp_path):
+    def edit_from_another_client(t, directory, context):
+        result = worker(t, directory, context)
+        (repo / "one.txt").write_text("external edit", encoding="utf-8")
+        return result
+
+    run = tmp_path / "run"
+    result = Orchestrator(repo, contract([task("one")]), run, worker=edit_from_another_client).execute()
+    assert result["status"] == "failed"
+    assert result["tasks"]["one"]["blocker_code"] == "external_edit"
+    assert (repo / "one.txt").read_text(encoding="utf-8") == "external edit"
+    assert '"event": "integration_blocked"' in (run / "events.jsonl").read_text(encoding="utf-8")
+
+
+def test_changed_base_blocks_integration(repo, tmp_path):
+    def commit_from_another_client(t, directory, context):
+        result = worker(t, directory, context)
+        (repo / "README.md").write_text("new base", encoding="utf-8")
+        git(repo, "add", "README.md")
+        git(repo, "-c", "user.name=Other", "-c", "user.email=other@localhost", "commit", "-m", "other")
+        return result
+
+    result = Orchestrator(repo, contract([task("one")]), tmp_path / "run",
+                          worker=commit_from_another_client).execute()
+    assert result["status"] == "failed"
+    assert result["tasks"]["one"]["blocker_code"] == "stale_base"

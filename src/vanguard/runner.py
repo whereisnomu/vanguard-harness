@@ -36,6 +36,22 @@ def changed_paths(directory, base="HEAD"):
     return sorted({p.decode("utf-8", errors="surrogateescape") for p in (tracked + untracked).split(b"\0") if p})
 
 
+class IntegrationBlocked(ValueError):
+    def __init__(self, code, message):
+        super().__init__(message)
+        self.code = code
+
+
+def assert_project_current(repo, base, paths):
+    if git(repo, "rev-parse", "HEAD") != base:
+        raise IntegrationBlocked("stale_base", "Project HEAD changed; prepare a new task from the new base")
+    staged = git_bytes(repo, "diff", "--cached", "--name-only", "--no-renames", "-z", base)
+    staged_paths = [p.decode("utf-8", errors="surrogateescape") for p in staged.split(b"\0") if p]
+    changed = set(changed_paths(repo, base) + staged_paths)
+    if any(owns(path, paths) for path in changed):
+        raise IntegrationBlocked("external_edit", "An external edit overlaps the declared paths; inspect it first")
+
+
 def assert_scope(directory, paths, base="HEAD"):
     staged = git_bytes(directory, "diff", "--cached", "--name-only", "--no-renames", "-z", base)
     staged_paths = staged.decode("utf-8", errors="surrogateescape").split("\0")
@@ -207,8 +223,13 @@ class Orchestrator:
         })
 
     def _acquire_coordination(self, run_id):
+        from .project_view import register_project_run
+
+        save_json(self.root / "plan.json", self.plan)
+        register_project_run(self.repo, run_id, self.root)
         paths = self._plan_paths()
         self._write_coordination_status("waiting", run_id, paths)
+        self.event("coordination_waiting", status="waiting")
 
         def waiting(conflicts, waited):
             self._write_coordination_status("waiting", run_id, paths,
@@ -222,6 +243,7 @@ class Orchestrator:
         except CoordinationConflict as error:
             self._write_coordination_status("blocked", run_id, paths,
                                             conflicts=error.conflicts, waited_seconds=error.waited_seconds)
+            self.event("coordination_blocked", status="blocked")
             raise
         except BaseException:
             self._write_coordination_status("aborted", run_id, paths)
@@ -229,6 +251,7 @@ class Orchestrator:
         self.coordination_lease = lease
         lease.start_heartbeat()
         self._write_coordination_status("active", run_id, paths)
+        self.event("coordination_acquired", status="active")
 
     def _release_coordination(self, status="released"):
         lease = self.coordination_lease
@@ -239,6 +262,7 @@ class Orchestrator:
         finally:
             self._write_coordination_status(status, lease.run_id, lease.record["paths"])
             self.coordination_lease = None
+            self.event("coordination_released", status=status)
 
     def _control_plane_envelope(self, run_id, base):
         review = self.plan.get("risk_review") or {}
@@ -311,6 +335,7 @@ class Orchestrator:
             saved_policy = self.state.get("check_policy", {"backend": "native", "image": None, "inherit_env": False})
             if saved_policy != self.check_policy:
                 raise ValueError("Resume requires the original check execution policy")
+            assert_project_current(self.repo, self.state["base"], self._plan_paths())
             self.envelopes.initialize(self.state, resume=True)
             integration = Path(self.state["integration_path"])
             if git(integration, "status", "--porcelain"):
@@ -379,6 +404,7 @@ class Orchestrator:
 
     def prepare(self, task):
         record = self.state["tasks"][task["id"]]
+        record.pop("blocker_code", None)
         envelope = self.envelopes.tasks.get(task["id"])
         if envelope is not None:
             record["envelope_sha256"] = digest(envelope)
@@ -446,10 +472,13 @@ class Orchestrator:
                 result["output"] = redact(result["output"], self.redaction_secrets)
             return result
 
-        return self.evaluation.observe(
+        result = self.evaluation.observe(
             key, phase, index, directory, execute,
             argv=argv, stable=phase != "red", links=links, expected=expected,
         )
+        self.event("check_completed", task=key[0], phase=phase, index=index,
+                   code=result["code"], timeout=bool(result.get("timeout")))
+        return result
 
     def run_quality(self, key, phase, directory, base, candidate, links=None):
         settings = self.quality_settings
@@ -680,6 +709,7 @@ class Orchestrator:
                 f"{lease.error}")
 
     def integrate(self, task, evidence):
+        assert_project_current(self.repo, self.state["base"], self._plan_paths())
         self.budget.check()
         self._assert_lease_healthy()
         directory = Path(self.state["integration_path"])
@@ -698,7 +728,12 @@ class Orchestrator:
         merge_evidence = {"task_commit": evidence["commit"], "worker_delta": worker_delta,
                           "git_before": git_snapshot(directory)}
         try:
-            git(directory, "-c", "core.hooksPath=", "merge", "--no-ff", "--no-commit", evidence["commit"])
+            try:
+                git(directory, "-c", "core.hooksPath=", "merge", "--no-ff", "--no-commit", evidence["commit"])
+            except RuntimeError:
+                if git(directory, "ls-files", "-u"):
+                    raise IntegrationBlocked("git_conflict", "Git could not combine the task") from None
+                raise
             staged_tree = git(directory, "write-tree")
             candidate = revision(directory)
             # Recheck earlier tasks too: a worker may have started from an older tip.
@@ -710,7 +745,7 @@ class Orchestrator:
             )} for t in selected for index, argv in enumerate(t["checks"])]
             merge_evidence["checks"] = checks
             if any(c["code"] for c in checks):
-                raise ValueError("Merged task regressed acceptance checks")
+                raise IntegrationBlocked("acceptance_failed", "Merged task regressed acceptance checks")
             merge_evidence["quality"] = self.run_quality(
                 self.attempt_key(task["id"]), "integration", directory, self.state["base"], candidate,
                 links=[self.attempt_key(task["id"])],
@@ -837,6 +872,13 @@ class Orchestrator:
                                     self.transition_goal("paused", f"resume:{task['id']}", "task_paused")
                                     self.event("task_paused", task=task["id"], reason=str(error))
                                     self.persist()
+                                except IntegrationBlocked as error:
+                                    self.state["tasks"][task["id"]].update(
+                                        status="failed", error=str(error), blocker_code=error.code)
+                                    self.transition_goal("active", "inspect:" + task["id"], "integration_blocked")
+                                    self.event("integration_blocked", task=task["id"], status="blocked",
+                                               blocker_code=error.code)
+                                    self.persist()
                                 except Exception as error:
                                     self.state["tasks"][task["id"]].update(status="failed", error=str(error))
                                     self.transition_goal("active", f"inspect:{task['id']}", "task_failed")
@@ -853,6 +895,7 @@ class Orchestrator:
                         final_candidate = revision(final_directory)
                         quality_error = None
                         try:
+                            assert_project_current(self.repo, self.state["base"], self._plan_paths())
                             for index, argv in enumerate(self.plan["integration_checks"]):
                                 checks.append(self.observe_check(
                                     (None, None), "final", index, argv, final_directory,
@@ -861,6 +904,10 @@ class Orchestrator:
                             self.state["quality"] = self.run_quality(
                                 (None, None), "final", final_directory, self.state["base"], final_candidate, links=links,
                             )
+                            assert_project_current(self.repo, self.state["base"], self._plan_paths())
+                        except IntegrationBlocked as error:
+                            quality_error = str(error)
+                            self.state["blocker_code"] = error.code
                         except WorkPaused as error:
                             self.state["budget_stop"] = str(error)
                         except RevisionChanged as error:

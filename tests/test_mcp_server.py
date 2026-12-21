@@ -45,6 +45,9 @@ def test_mcp_catalog_exposes_client_agnostic_task_and_research_tools():
     assert names == {
         "vanguard_client_info",
         "vanguard_project_status",
+        "vanguard_project_view",
+        "vanguard_project_events",
+        "vanguard_project_integrate",
         "vanguard_coordination_status",
         "vanguard_monitor_status",
         "vanguard_monitor_alerts",
@@ -335,7 +338,7 @@ def test_resume_recovers_running_state_when_worker_process_is_gone(tmp_path, mon
         },
     }), encoding="utf-8")
     (job / "worker.json").write_text(json.dumps({"pid": 987654321}), encoding="utf-8")
-    monkeypatch.setattr("vanguard.mcp_server._pid_is_running", lambda path: False)
+    monkeypatch.setattr("vanguard.job_status.process_alive", lambda *args: False)
     launches = []
     monkeypatch.setattr(
         service,
