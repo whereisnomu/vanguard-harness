@@ -697,6 +697,16 @@ def parser():
         r.add_argument("--progress", action="store_true", help="Print task/tool/context progress to stderr")
         r.add_argument("--dry-run", action="store_true",
                        help="Print resolved checks, paths and environment without executing")
+    project_view = sub.add_parser("project-view", help="Show shared local project tasks and leases")
+    project_view.add_argument("--repo", required=True)
+    project_events = sub.add_parser("project-events", help="Read the local project event feed")
+    project_events.add_argument("--repo", required=True)
+    project_events.add_argument("--cursor")
+    project_events.add_argument("--limit", type=int, default=50)
+    project_integrate = sub.add_parser("project-integrate", help="Verify completed runs in a new local worktree")
+    project_integrate.add_argument("--repo", required=True)
+    project_integrate.add_argument("--runs", nargs="+", required=True)
+    project_integrate.add_argument("--timeout", type=int, default=120)
     s = sub.add_parser("status")
     s.add_argument("run_dir")
     log = sub.add_parser("check-log", help="Read a bounded window of a saved check log")
@@ -1426,6 +1436,17 @@ def main(argv=None):
                               "integration_path": result["integration_path"],
                               "tasks": {k: v["status"] for k, v in result["tasks"].items()}}, ensure_ascii=False, indent=2))
             return 0 if result["status"] == "complete" else 75 if result["status"] == "paused" else 1
+        elif command == "project-integrate":
+            from .project_integration import integrate_runs
+
+            result = integrate_runs(args.repo, args.runs, args.timeout)
+        elif command in ("project-view", "project-events"):
+            from .project_view import project_events, project_view
+
+            if command == "project-view":
+                result = project_view(args.repo, root / ".vanguard/runs")
+            else:
+                result = project_events(args.repo, args.cursor, args.limit, root / ".vanguard/runs")
         elif command == "status":
             run_path = Path(args.run_dir)
             state_path = run_path / "state.json"
@@ -1594,6 +1615,8 @@ def main(argv=None):
         else:
             raise ValueError("Unknown command")
         print(json.dumps(result, ensure_ascii=False, indent=2))
+        if command == "project-integrate" and result["status"] != "verified":
+            return 1
         return 0
     except (Exception, KeyboardInterrupt) as exc:
         if getattr(args, "debug", False) and not isinstance(exc, KeyboardInterrupt):

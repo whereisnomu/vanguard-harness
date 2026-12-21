@@ -163,3 +163,16 @@ def test_heartbeat_extends_live_claim_and_owner_can_release(tmp_path):
     time.sleep(1.8)
     assert lease.record["lease_until"] >= old_expiry
     assert lease.release() is True
+
+
+def test_equivalent_literal_paths_cannot_bypass_a_claim(tmp_path):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    owner = coordinator(tmp_path, repo)
+    other = coordinator(tmp_path, repo)
+    lease = owner.acquire("run-a", tmp_path / "a", ["src/app.py"])
+    try:
+        with pytest.raises(CoordinationConflict):
+            other.acquire("run-b", tmp_path / "b", ["src/./app.py"])
+    finally:
+        lease.release()
