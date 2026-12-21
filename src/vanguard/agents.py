@@ -1372,7 +1372,10 @@ def make_plan(client, request, project_files=(), requirements=None):
                          "paths": ["src/", "tests/"], "skills": [],
                          "checks": [["{python}", "-m", "unittest", "discover", "-s", "tests"]]}],
               "integration_checks": [["{python}", "-m", "unittest", "discover", "-s", "tests"]]}
-    message, _ = client.complete([
+    from . import onnx_shadow
+
+    observation = onnx_shadow.observe(request)
+    message, planning_usage = client.complete([
         {"role": "system", "content": "Produce a JSON task plan only. Use 1..8 small, independently testable "
          "vertical slices, dependency IDs, literal POSIX writable file/directory paths. Directory prefixes end /. "
          "Minimize orchestration overhead: keep a small cohesive request in one task; use 2–4 tasks for a "
@@ -1414,18 +1417,23 @@ def make_plan(client, request, project_files=(), requirements=None):
          "Do not invent installed tools. Use {python} for Python, or the project's existing runner. "
          "No external publishing. Follow this shape: " + json.dumps(schema)},
         {"role": "user", "content": json.dumps(planner_input)}])
-    text = (message.get("content") or "").strip()
-    if text.startswith("```"):
-        text = "\n".join(text.splitlines()[1:-1])
-    from .contracts import validate
-    plan = json.loads(text)
-    if "goal" not in plan:
-        plan["goal"] = {"objective": request.strip()[:4000],
-                         "success_criteria": [plan.get("spec", "")[:1000]],
-                         "status": "active",
-                         "next_action": plan.get("tasks", [{}])[0].get("id", "review-plan"),
-                         "source": "user-request"}
-    plan = validate(plan)
-    if spec_block:
-        plan["spec"] = spec_block + "\n\n" + plan.get("spec", "")
+    try:
+        text = (message.get("content") or "").strip()
+        if text.startswith("```"):
+            text = "\n".join(text.splitlines()[1:-1])
+        from .contracts import validate
+        plan = json.loads(text)
+        if "goal" not in plan:
+            plan["goal"] = {"objective": request.strip()[:4000],
+                             "success_criteria": [plan.get("spec", "")[:1000]],
+                             "status": "active",
+                             "next_action": plan.get("tasks", [{}])[0].get("id", "review-plan"),
+                             "source": "user-request"}
+        plan = validate(plan)
+        if spec_block:
+            plan["spec"] = spec_block + "\n\n" + plan.get("spec", "")
+    except Exception:
+        onnx_shadow.record_plan(observation, request, None, planning_usage)
+        raise
+    onnx_shadow.record_plan(observation, request, plan, planning_usage)
     return plan

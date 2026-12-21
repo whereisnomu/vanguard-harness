@@ -4,9 +4,9 @@ from vanguard.client_identity import detect_client
 from vanguard.cli import main
 
 
-def test_handshake_beats_inherited_environment_and_does_not_guess_provider():
+def test_handshake_beats_inherited_environment_and_does_not_guess_provider(tmp_path):
     result = detect_client({"name": "opencode", "version": "1.2.3"},
-                           {"CODEX_THREAD_ID": "secret-session", "OPENAI_API_KEY": "secret-key"})
+                           {"CODEX_THREAD_ID": "secret-session", "OPENAI_API_KEY": "secret-key"}, home=tmp_path)
     assert result["client"] == "opencode"
     assert result["source"] == "mcp-initialize"
     assert result["provider"] is None and result["model"] is None
