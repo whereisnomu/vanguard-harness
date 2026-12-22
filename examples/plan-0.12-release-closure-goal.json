@@ -1,0 +1,70 @@
+{
+  "version": 1,
+  "name": "Vanguard 0.12 release closure",
+  "spec": "Close the remaining release-readiness gaps after the 0.12 hardening pass: automate clean-wheel verification in CI, verify the MCP contract from an installed wheel, compare process creation time on POSIX systems, and record the final evidence and residual risks.",
+  "goal": {
+    "objective": "Make the Vanguard 0.12 release check repeatable in CI and close the non-Windows PID-reuse gap without weakening the existing approval and version contracts.",
+    "success_criteria": [
+      "CI workflow runs ruff, full pytest, wheel build, tools/verify_release.py --wheel and a clean-install smoke test on Windows and Linux",
+      "tools/smoke_install.py installs the wheel into a fresh venv under a Cyrillic path, runs the CLI and checks the MCP stdio handshake and version",
+      "process_identity returns creation time on Linux and macOS, and process_alive rejects a reused PID on those systems",
+      "Regression tests cover POSIX PID identity and smoke-script failure paths",
+      "Full pytest and ruff pass on the branch",
+      "docs/HARDENING.md records the new verification and updates the remaining-risk list"
+    ],
+    "status": "completed",
+    "next_action": "Push the branch and record the first green run of .github/workflows/verify.yml.",
+    "source": "user-request"
+  },
+  "risk_review": {
+    "risk": "moderate",
+    "human_gate_required": true,
+    "threats": [
+      "A smoke script that touches the real user profile or client configuration",
+      "CI that passes on a checkout but not on an installed wheel",
+      "A PID check that treats a reused PID as the original process on Linux or macOS",
+      "A workflow that depends on secrets or network access unavailable in forks"
+    ],
+    "controls": [
+      "The smoke script uses an isolated temporary home, config and state directory",
+      "CI builds the wheel and installs it into a clean venv before probing",
+      "POSIX identity uses kernel creation data and is compared exactly",
+      "CI uses no secrets and runs only local checks"
+    ]
+  },
+  "integration_checks": [["{python}", "-m", "pytest", "-q"]],
+  "tasks": [
+    {
+      "id": "posix-pid",
+      "title": "POSIX process creation time",
+      "prompt": "Implement process_identity and process_alive creation-time comparison on Linux (/proc/<pid>/stat) and macOS (libproc or ps fallback), with tests for both matching and mismatching identity.",
+      "depends_on": [],
+      "paths": ["src/vanguard/process.py", "tests/test_hardening_completion.py", "tests/test_release_closure.py"],
+      "checks": [["{python}", "-m", "pytest", "-q", "tests/test_hardening_completion.py"]]
+    },
+    {
+      "id": "smoke-install",
+      "title": "Automated clean-install smoke",
+      "prompt": "Add tools/smoke_install.py that builds or accepts a wheel, creates a fresh venv with a Cyrillic path, installs the wheel with the clients extra, runs --version/init/paths/validate/doctor/connect opencode and checks the MCP stdio handshake in an isolated home and config.",
+      "depends_on": ["posix-pid"],
+      "paths": ["tools/smoke_install.py", "tests/test_release_closure.py"],
+      "checks": [["{python}", "-m", "pytest", "-q", "tests/test_release_closure.py"]]
+    },
+    {
+      "id": "ci-release",
+      "title": "Release verification CI",
+      "prompt": "Add a GitHub Actions workflow that runs ruff, full pytest, builds the wheel, runs tools/verify_release.py --wheel and runs tools/smoke_install.py on Windows and Linux without secrets.",
+      "depends_on": ["smoke-install"],
+      "paths": [".github/workflows/verify.yml", "tools/smoke_install.py", "tests/test_release_closure.py"],
+      "checks": [["{python}", "-m", "pytest", "-q", "tests/test_release_closure.py"]]
+    },
+    {
+      "id": "docs-verify",
+      "title": "Final verification record",
+      "prompt": "Run the relevant checks, update docs/HARDENING.md with the new verification evidence and close or reword the remaining risks that were addressed.",
+      "depends_on": ["posix-pid", "smoke-install", "ci-release"],
+      "paths": ["docs/HARDENING.md", "tests/test_release_closure.py"],
+      "checks": [["{python}", "-m", "pytest", "-q", "tests/test_release_closure.py", "tests/test_hardening_completion.py"]]
+    }
+  ]
+}

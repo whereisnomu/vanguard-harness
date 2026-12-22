@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "id": "v011-fork-comparison",
+  "repo": "C:\\Users\\admin\\Desktop\\projects\\vanguard-harness",
+  "question": "Чем рабочая копия vanguard-harness-fork отличается от тега v0.11.0 и насколько существенны изменения?",
+  "phase": "review",
+  "created_at": "2026-12-16T16:33:08.530310+00:00",
+  "updated_at": "2026-12-16T16:39:26.764874+00:00",
+  "next_action": "Review the uncommitted swarm changes and run the complete suite and a controlled local-model benchmark before adopting the fork.",
+  "done": [
+    "Compared release tag, fork commits, tracked and untracked changes; reviewed implementation and ran 72 focused tests, Ruff and release version check."
+  ],
+  "open_questions": [
+    "Full test suite, clean wheel installation and live-model performance remain unverified."
+  ],
+  "budget": {
+    "max_sessions": null,
+    "max_minutes": null,
+    "max_model_calls": null
+  }
+}

@@ -10,7 +10,8 @@ Which evidence-backed practices should Vanguard adopt for simple UI-driven softw
   lifecycle (discovery, prototype, specification, decomposed work, implementation, integration,
   security review, release and maintenance); durable, context-bounded agents; project and shared
   knowledge; and a safe improvement loop for the Harness itself.
-- Treat the current Vanguard 0.5.x checkout as the target. The existing user requirement is that
+- Original 2026-11-27 findings use the Vanguard 0.5.x baseline. The 2026-12-11 follow-up maps checkout
+  HEAD `f26b6674277292c47056caadc11da40debf84f09`. The existing user requirement is that
   routine operation should not require typing PowerShell commands or manually maintaining checkpoints.
 - Exclusions: choosing a vendor or model based on marketing claims; replacing Git, tests or user review
   with model judgement; unrestricted automatic source/code/skill changes; multi-agent parallelism as an
@@ -29,3 +30,11 @@ Which evidence-backed practices should Vanguard adopt for simple UI-driven softw
 
 - Owner: user
 - Started: 2026-11-27T20:35:42.254863+00:00
+
+## Follow-up question (2026-12-11)
+
+Which recommendations in Anthropic's *Unhobbling agent harnesses* (published 2026-12-08) are
+supported by the article's evidence, transferable to Vanguard's current model-agnostic harness, and
+worth validating locally? The follow-up covers verification, fixed process guidance, tool breadth,
+delegation, visible resource limits, effort signals and bounded retries. It does not authorize code
+changes or treat Anthropic's internal benchmark results as general effect estimates.

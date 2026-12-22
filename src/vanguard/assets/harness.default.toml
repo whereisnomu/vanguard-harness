@@ -1,0 +1,108 @@
+# Vanguard defaults, written by `vanguard init`.
+# All model identifiers remain configurable. Relative paths are resolved from
+# this file's directory; "__INSTALL__" is replaced by the install root.
+default_profile = "openai_compatible"
+max_workers = 1
+max_turns = 24
+max_tokens = 3072
+check_timeout = 120
+api_timeout = 120
+# Overlapping runs wait safely for up to one day; independent path sets still run in parallel.
+coordination_wait_seconds = 86400
+coordination_poll_seconds = 2
+coordination_lease_seconds = 300
+
+[continuation]
+# Context is discovered from the loaded LM Studio instance; fallback: 16384.
+# Set context_tokens to impose a smaller cap. Generation/tool reserves are separate.
+max_sessions = 8
+
+[web_search]
+# Trusted operator setting for a locally verified Obscura CDP deployment.
+enabled = false
+# endpoint = "ws://127.0.0.1:9222/devtools/browser/example"
+
+[checks]
+# Acceptance checks inherit the full environment only when this is true.
+# The default allowlist keeps API tokens and provider credentials out of
+# check output, evidence files and model context.
+inherit_env = false
+# Redact credential-shaped strings before persisting check output.
+redact_output = true
+
+# Optional [roles] worker routes override the default when no profile is selected.
+
+[profiles.openai_compatible]
+backend = "openai-compatible"
+base_url = "http://127.0.0.1:1234/v1"
+# Set model when the endpoint exposes more than one model.
+# For a cloud endpoint set base_url, model and key_env (an environment variable name).
+
+[profiles.opencode]
+backend = "opencode"
+# Pin an exact provider/model, or use the OpenCode configured default via MCP.
+worker_timeout = 900
+
+[profiles.lmstudio]
+backend = "local"
+base_url = "http://127.0.0.1:1234/v1"
+key_env = "LM_STUDIO_API_TOKEN"
+# Set model to the exact id returned by `vanguard models --profile lmstudio`.
+# The two prompt-cache fields are optional and only sent to the endpoint when set.
+# prompt_cache_key = "my-project"
+# prompt_cache_retention = "24h"
+
+[profiles.hermes]
+backend = "hermes"
+home = "__INSTALL__/.tools/hermes-home"
+executable = "__INSTALL__/.tools/hermes-env/Scripts/hermes.exe"
+# Explicit provider keeps the Codex route deterministic. Authenticate Hermes separately.
+provider = "openai-codex"
+model = "gpt-6.2-sol"
+worker_timeout = 900
+
+[profiles.codex]
+backend = "codex"
+executable = "__INSTALL__/.tools/codex/node_modules/@openai/codex-win32-x64/vendor/x86_64-pc-windows-msvc/bin/codex.exe"
+worker_timeout = 900
+windows_sandbox = "mxc"
+
+[profiles.codex_luna_max]
+backend = "codex"
+executable = "__INSTALL__/.tools/codex/node_modules/@openai/codex-win32-x64/vendor/x86_64-pc-windows-msvc/bin/codex.exe"
+model = "gpt-6-luna"
+reasoning_effort = "max"
+worker_timeout = 900
+windows_sandbox = "mxc"
+# One repair call is made only when controller-run acceptance checks fail.
+verified_repair_attempts = 1
+
+[profiles.claude]
+backend = "claude"
+transport = "fcc"
+base_url = "http://127.0.0.1:8082"
+key_env = "ANTHROPIC_AUTH_TOKEN"
+worker_timeout = 900
+# Set model to the original FCC model ID.
+
+[profiles.anthropic]
+backend = "claude"
+transport = "direct"
+base_url = "https://api.anthropic.com"
+key_env = "ANTHROPIC_API_KEY"
+worker_timeout = 900
+# Set model to pin the Claude model for this profile.
+
+[memory]
+# Opt in with "honcho" to send recall queries to the configured endpoint.
+backend = "sqlite"
+honcho_workspace = "vanguard"
+honcho_base_url = "https://api.honcho.dev"
+honcho_key_env = "HONCHO_API_KEY"
+# Optional exact resolved project paths and case-insensitive literal redactions.
+# honcho_projects = ['C:\path\to\project'] # Use the path spelling reported by Vanguard.
+honcho_redact = []
+
+[research]
+# Shared KB is separate; project research workspaces stay in their source repositories.
+# knowledge_base = "../vanguard-knowledge-base"
