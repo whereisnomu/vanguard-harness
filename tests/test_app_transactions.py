@@ -1,6 +1,7 @@
 import json
 import multiprocessing
 import math
+import os
 import threading
 from concurrent.futures import ThreadPoolExecutor
 
@@ -183,6 +184,31 @@ def test_simultaneous_processes_allow_only_one_active_operation(tmp_path):
     outcomes = [results.get(timeout=3) for _ in processes]
     assert sorted(status for status, _ in outcomes) == ["applied", "blocked"]
     assert sum(writes for _, writes in outcomes) == 1
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows byte-range locking")
+def test_transaction_waits_for_an_empty_locked_file(tmp_path):
+    import msvcrt
+
+    path = tmp_path / "journal.json"
+    started = threading.Event()
+
+    def plan():
+        started.set()
+        return AppTransactionJournal(path).plan(
+            operation_id="op-lock", adapter=FakeAdapter(), target="settings", value=4)
+
+    with (tmp_path / "journal.json.lock").open("w+b") as lock, ThreadPoolExecutor(1) as pool:
+        msvcrt.locking(lock.fileno(), msvcrt.LK_LOCK, 1)
+        try:
+            pending = pool.submit(plan)
+            assert started.wait(timeout=3)
+            with pytest.raises(TimeoutError):
+                pending.result(timeout=0.3)
+        finally:
+            lock.seek(0)
+            msvcrt.locking(lock.fileno(), msvcrt.LK_UNLCK, 1)
+        assert pending.result(timeout=5)["status"] == "planned"
 
 
 def test_non_finite_numbers_are_rejected_before_adapter_read(tmp_path):
