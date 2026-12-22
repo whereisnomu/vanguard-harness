@@ -6,8 +6,8 @@
 
 ## Scope and exclusions
 
-- Scope: to be completed before source collection.
-- Exclusions: to be completed before source collection.
+- Scope: независимая оценка конкретной версии локального изображения, свидетельства по рубрике, бюджет доработки, безопасное возобновление и человеческая проверка.
+- Exclusions: новый UI, универсальный benchmark, установка генератора или пакетов, внешняя публикация и обязательные сторонние workflow/PNG.
 
 ## Completion criteria
 
