@@ -179,3 +179,23 @@ def test_project_skill_catalog_is_valid():
     assert report["valid"] is True, report["errors"]
     assert "vanguard-orchestrator" in report["skills"]
     assert "vg" in report["skills"]
+
+
+def test_failed_replacement_preserves_existing_skill(tmp_path, monkeypatch):
+    import pytest
+
+    source = _skill(tmp_path / "source", "demo")
+    target = tmp_path / "client" / "demo"
+    target.mkdir(parents=True)
+    (target / "SKILL.md").write_text("local edit", encoding="utf-8")
+    real_replace = skills.os.replace
+
+    def fail_install(src, dst):
+        if Path(dst) == target and Path(src).name != "original":
+            raise OSError("simulated installation failure")
+        return real_replace(src, dst)
+
+    monkeypatch.setattr(skills.os, "replace", fail_install)
+    with pytest.raises(OSError, match="simulated installation failure"):
+        skills.install(source.parent, ["demo"], targets={"agents": target.parent}, replace=True)
+    assert (target / "SKILL.md").read_text(encoding="utf-8") == "local edit"
