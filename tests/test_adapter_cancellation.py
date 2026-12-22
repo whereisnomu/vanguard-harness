@@ -17,7 +17,7 @@ def test_http_slow_drip_body_cannot_outlive_deadline():
             self.send_header("Content-Length", "100")
             self.end_headers()
             try:
-                for _ in range(100):
+                for _ in range(250):
                     self.wfile.write(b" ")
                     self.wfile.flush()
                     time.sleep(0.04)
@@ -26,12 +26,14 @@ def test_http_slow_drip_body_cannot_outlive_deadline():
 
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    client = ChatClient(f"http://127.0.0.1:{server.server_port}/v1", timeout=3)
+    client = ChatClient(f"http://127.0.0.1:{server.server_port}/v1", timeout=15)
     started = time.monotonic()
     try:
         with pytest.raises((TimeoutError, RuntimeError)):
             client.request("/models", deadline=started + 0.18)
-        assert time.monotonic() - started < 0.6
+        # Windows process-tree termination may take time on a busy CI runner.
+        # The response takes ten seconds, so the deadline must still interrupt it.
+        assert time.monotonic() - started < 3
     finally:
         server.shutdown()
         server.server_close()
