@@ -95,7 +95,12 @@ def test_pi_setup_rerun_and_project_trust(layout, monkeypatch, capsys):
     saved = config.read_bytes()
     assert json.loads(saved)["custom"] == "keep"
     assert json.loads(saved)["mcpServers"]["other"] == {"command": "other"}
-    assert json.loads(saved)["mcpServers"]["vanguard"]["command"] == sys.executable
+    expected = Path(sys.executable)
+    if sys.platform == "win32" and expected.name.lower() == "python.exe":
+        hidden = expected.with_name("pythonw.exe")
+        if hidden.is_file():
+            expected = hidden
+    assert json.loads(saved)["mcpServers"]["vanguard"]["command"] == str(expected.absolute())
     assert (home / ".agents" / "skills" / "vanguard-orchestrator" / "SKILL.md").is_file()
     assert cli(layout, capsys, "pi")["configured"] is False
     assert config.read_bytes() == saved

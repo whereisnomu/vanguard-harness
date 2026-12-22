@@ -375,3 +375,14 @@ def test_resume_model_override_cannot_silently_replace_a_saved_claude_route(tmp_
     assert cli.main(["resume", str(tmp_path), "--model", "upstream/model"]) == 1
     assert "Specify --profile explicitly" in capsys.readouterr().err
     assert observed == []
+
+
+def test_packaged_claude_profiles_use_distinct_transports():
+    from vanguard import paths
+    from vanguard.profiles import resolve_profile
+
+    config = paths.default_config()
+    _, fcc = resolve_profile(config, "claude")
+    _, direct = resolve_profile(config, "anthropic")
+    assert (fcc["transport"], fcc["key_env"]) == ("fcc", "ANTHROPIC_AUTH_TOKEN")
+    assert (direct["transport"], direct["key_env"]) == ("direct", "ANTHROPIC_API_KEY")
