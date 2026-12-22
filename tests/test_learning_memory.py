@@ -36,3 +36,10 @@ def test_search_excludes_legacy_rows_without_evidence(tmp_path):
     memory.put("verified", "project", "Review the route", "evidence/verified")
 
     assert [fact["id"] for fact in memory.search("project", "route review")] == ["verified"]
+
+
+def test_automatic_recall_requires_all_cues_when_explicit_search_can_find_partial(tmp_path):
+    memory = Memory(tmp_path / "memory.sqlite3")
+    memory.put("a", "project", "database migration rollback procedure", "evidence/a")
+    assert memory.recall("project", "rollback migration unknown")["facts"] == []
+    assert [fact["id"] for fact in memory.search("project", "rollback migration unknown")] == ["a"]

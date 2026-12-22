@@ -95,9 +95,14 @@ class Memory:
                 self._queue(db, entry)
 
     def search(self, project, query="", limit=5):
-        return self.recall(project, query, limit)["facts"]
+        facts = self.recall(project, query, limit)["facts"]
+        # Explicit searches may find partial matches when no complete cue matches.
+        # Automatic recall keeps its stricter matching rules.
+        if not facts and self.backend == "sqlite" and limit > 0 and len(_cue_tokens(query)) >= 3:
+            return self._local_search(project, query, limit, partial=True)
+        return facts
 
-    def _local_search(self, project, query="", limit=5):
+    def _local_search(self, project, query="", limit=5, *, partial=False):
         # BM25 over this project's corpus keeps document frequencies project-local.
         with closing(self.connect()) as db, db:
             db.row_factory = sqlite3.Row
@@ -115,7 +120,7 @@ class Memory:
         frequency = {term: sum(term in document for document in documents) for term in terms}
         ranked = []
         for position, (row, document, length) in enumerate(zip(rows, documents, lengths)):
-            if not terms.issubset(document):
+            if not terms.issubset(document) and not (partial and len(terms.intersection(document)) >= 2):
                 continue
             score = 0.0
             for term in sorted(terms):
