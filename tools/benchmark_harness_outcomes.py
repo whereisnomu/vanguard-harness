@@ -10,12 +10,22 @@ import json
 import math
 import os
 import shlex
+import stat
 import subprocess
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-_LABELS = ("offline_fixture", "synthetic_process", "live_browser", "live_native_ui", "live_model")
+
+def _expected_live_label(kind, manifest_case):
+    if kind == "ui":
+        return "live_browser"
+    if kind == "application" and manifest_case.get("requires_live_native_ui") is True:
+        return "live_native_ui"
+    return "live_model"
+
+
 _USAGE = {"prompt_tokens": None, "completion_tokens": None, "total_tokens": None,
           "cost_usd": None, "coverage": "unknown"}
 
@@ -28,13 +38,24 @@ def _file_hash(path):
     return _sha256(path.read_bytes())
 
 
+def _is_link_or_reparse(path):
+    info = path.lstat()
+    return stat.S_ISLNK(info.st_mode) or bool(
+        getattr(info, "st_file_attributes", 0)
+        & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0)
+    )
+
+
 def _tree_hash(root):
+    root = Path(root)
+    if _is_link_or_reparse(root):
+        raise ValueError(f"fixture root is a link: {root}")
     root = root.resolve(strict=True)
     if not root.is_dir():
         raise ValueError(f"fixture root is not a directory: {root}")
     entries = []
     for path in sorted(root.rglob("*")):
-        if path.is_symlink():
+        if _is_link_or_reparse(path):
             raise ValueError(f"fixture contains a link: {path}")
         if path.is_file():
             entries.append([path.relative_to(root).as_posix(), _file_hash(path)])
@@ -42,6 +63,10 @@ def _tree_hash(root):
 
 
 def _read_inputs(seed_path, scenarios_path):
+    seed_path = Path(seed_path)
+    scenarios_path = Path(scenarios_path)
+    if _is_link_or_reparse(seed_path) or _is_link_or_reparse(scenarios_path):
+        raise ValueError("benchmark seed and catalogue may not be links")
     seed_path = seed_path.resolve(strict=True)
     scenarios_path = scenarios_path.resolve(strict=True)
     seed = json.loads(seed_path.read_text(encoding="utf-8"))
@@ -53,9 +78,33 @@ def _read_inputs(seed_path, scenarios_path):
     if not isinstance(cases, list) or len(cases) != 12:
         raise ValueError("benchmark requires exactly the frozen 12-case catalogue")
     roots, oracle_files, manifests = {}, {}, {}
+
+    def resolve_seed_path(value):
+        if not isinstance(value, str) or not value:
+            raise ValueError("seed fixture and oracle paths must be relative to the seed file")
+        candidate = Path(value)
+        if (candidate.is_absolute()
+                or ".." in candidate.parts or candidate.drive):
+            raise ValueError("seed fixture and oracle paths must be relative to the seed file")
+        path = seed_path.parent / candidate
+        current = seed_path.parent
+        for part in candidate.parts:
+            current = current / part
+            if _is_link_or_reparse(current):
+                raise ValueError("seed fixture and oracle paths may not cross symlinks")
+        return path.resolve(strict=True)
+
+    fixture_pins = seed.get("fixture_sha256_by_kind")
+    oracle_pins = seed.get("oracle_sha256_by_kind")
+    if not isinstance(fixture_pins, dict) or not isinstance(oracle_pins, dict):
+        raise ValueError("benchmark seed must pin each fixture tree and oracle file hash")
     for kind in ("software", "ui", "application"):
-        roots[kind] = Path(seed["fixture_roots"][kind]).resolve(strict=True)
-        oracle_files[kind] = Path(seed["oracle_roots"][kind]).resolve(strict=True)
+        roots[kind] = resolve_seed_path(seed["fixture_roots"][kind])
+        oracle_files[kind] = resolve_seed_path(seed["oracle_roots"][kind])
+        if _tree_hash(roots[kind]) != fixture_pins.get(kind):
+            raise ValueError(f"frozen fixture hash does not match the benchmark seed: {kind}")
+        if _file_hash(oracle_files[kind]) != oracle_pins.get(kind):
+            raise ValueError(f"frozen oracle hash does not match the benchmark seed: {kind}")
         if not oracle_files[kind].is_file():
             raise ValueError(f"controller oracle is missing: {kind}")
         manifest_path = roots[kind] / "manifest.json"
@@ -89,10 +138,28 @@ def _identity(row):
 
 
 def _verified_adapter_hash(command):
+    if not isinstance(command, list) or not command or any(not isinstance(part, str) for part in command):
+        raise ValueError("adapter command must be a non-empty argv array")
     executable = Path(command[0]).expanduser()
-    if not executable.is_absolute() or executable.is_symlink() or not executable.is_file():
+    if not executable.is_absolute() or _is_link_or_reparse(executable) or not executable.is_file():
         raise ValueError("adapter must start with an explicit local regular executable path")
-    return _file_hash(executable)
+    cwd = Path.cwd().resolve()
+    files = []
+    for index, argument in enumerate(command[1:], 1):
+        candidate = Path(argument).expanduser()
+        candidate = candidate if candidate.is_absolute() else cwd / candidate
+        if candidate.exists() and _is_link_or_reparse(candidate):
+            raise ValueError("adapter command files may not be symlinks")
+        if candidate.is_file():
+            files.append({"argv_index": index, "path": str(candidate.resolve()),
+                          "sha256": _file_hash(candidate)})
+    identity = {
+        "cwd": str(cwd),
+        "argv": command,
+        "executable": {"path": str(executable.resolve()), "sha256": _file_hash(executable)},
+        "file_arguments": files,
+    }
+    return _sha256(json.dumps(identity, sort_keys=True, separators=(",", ":")).encode())
 
 
 def _run_adapter(command, request):
@@ -109,32 +176,50 @@ def _run_adapter(command, request):
             or not isinstance(result.get("result_ref"), str) or not result["result_ref"]
             or len(result["result_ref"]) > 512):
         raise RuntimeError("adapter result requires observed status, matching label and evidence reference")
-    observed = {"status": result["status"]}
+    attempts, retries = result.get("attempts"), result.get("retries")
+    if type(attempts) is not int or attempts < 1:
+        raise RuntimeError("adapter result requires attempts >= 1")
+    if type(retries) is not int or retries < 0 or retries >= attempts:
+        raise RuntimeError("adapter result requires retries from 0 to attempts - 1")
+    latency = result.get("latency_seconds")
+    if type(latency) not in (int, float) or not math.isfinite(latency) or latency < 0:
+        raise RuntimeError("adapter result requires finite non-negative latency_seconds")
+    observed = {"status": result["status"], "attempts": attempts, "retries": retries,
+                "latency_seconds": latency}
     result_ref = result.get("result_ref")
     if isinstance(result_ref, str) and len(result_ref) <= 512:
         observed["result_ref"] = result_ref
-    latency = result.get("latency_seconds")
-    if type(latency) in (int, float) and math.isfinite(latency) and latency >= 0:
-        observed["latency_seconds"] = latency
-    for field in ("attempts", "retries"):
-        value = result.get(field)
-        if type(value) is int and value >= 0:
-            observed[field] = value
     correction = result.get("human_correction_minutes")
-    if type(correction) in (int, float) and math.isfinite(correction) and correction >= 0:
+    if correction is not None and (type(correction) not in (int, float)
+                                   or not math.isfinite(correction) or correction < 0):
+        raise RuntimeError("adapter human_correction_minutes must be null or finite and non-negative")
+    if correction is not None:
         observed["human_correction_minutes"] = correction
     usage = result.get("usage")
+    if usage is not None and not isinstance(usage, dict):
+        raise RuntimeError("adapter usage must be an object or null")
     if isinstance(usage, dict):
         observed_usage = {}
         for field in ("prompt_tokens", "completion_tokens", "total_tokens"):
             value = usage.get(field)
-            if type(value) is int and value >= 0:
+            if value is not None and (type(value) is not int or value < 0):
+                raise RuntimeError(f"adapter usage.{field} must be null or a non-negative integer")
+            if value is not None:
                 observed_usage[field] = value
         cost = usage.get("cost_usd")
-        if type(cost) in (int, float) and math.isfinite(cost) and cost >= 0:
+        if cost is not None and (type(cost) not in (int, float)
+                                 or not math.isfinite(cost) or cost < 0):
+            raise RuntimeError("adapter usage.cost_usd must be null or finite and non-negative")
+        if cost is not None:
             observed_usage["cost_usd"] = cost
-        if usage.get("coverage") in ("complete", "partial", "unknown"):
-            observed_usage["coverage"] = usage["coverage"]
+        coverage = usage.get("coverage", "unknown")
+        if coverage not in ("complete", "partial", "unknown"):
+            raise RuntimeError("adapter usage.coverage must be complete, partial or unknown")
+        if (coverage == "complete"
+                and any(field not in observed_usage for field in (
+                    "prompt_tokens", "completion_tokens", "total_tokens"))):
+            raise RuntimeError("adapter complete usage requires all token counters")
+        observed_usage["coverage"] = coverage
         observed["usage"] = observed_usage
     return observed
 
@@ -177,25 +262,42 @@ def main(argv=None):
     parser.add_argument("--profile")
     parser.add_argument("--model")
     parser.add_argument("--versions", help="JSON object of adapter/toolchain versions")
-    parser.add_argument("--label", choices=_LABELS, default="live_model")
     parser.add_argument("--environment", type=Path, help="JSON fingerprint shared by both variants")
     args = parser.parse_args(argv)
     try:
         if args.mode == "report":
             from vanguard.scorecard import build_profile_comparison
-            if not args.results or not args.baseline_profile or not args.candidate_profile:
-                raise ValueError("report mode requires results and two explicit profiles")
+            from vanguard.scenario_catalog import scenario_class
+            if (not args.results or not args.baseline_profile or not args.candidate_profile
+                    or not args.seed or not args.scenarios):
+                raise ValueError("report mode requires results, frozen seed, scenarios and both profiles")
+            seed, scenarios, fixture_roots, oracle_files, manifests = _read_inputs(args.seed, args.scenarios)
+            fixture_hashes = {kind: _tree_hash(root) for kind, root in fixture_roots.items()}
+            oracle_hashes = {kind: _file_hash(path) for kind, path in oracle_files.items()}
+            expected_labels = {}
+            for case in scenarios["cases"]:
+                kind = scenario_class(case["id"])
+                manifest_case = next((item for item in manifests[kind].get("cases", [])
+                                      if item.get("case") == case["id"]), None)
+                if manifest_case is None:
+                    raise ValueError(f"fixture manifest does not describe {case['id']}")
+                expected_labels[case["id"]] = _expected_live_label(kind, manifest_case)
             rows = _load_existing(args.results)
             report = build_profile_comparison(rows, baseline_profile=args.baseline_profile,
                                               candidate_profile=args.candidate_profile,
                                               baseline_workers=args.baseline_workers,
-                                              candidate_workers=args.candidate_workers)
+                                              candidate_workers=args.candidate_workers,
+                                              expected_cases=[case["id"] for case in scenarios["cases"]],
+                                              expected_labels=expected_labels,
+                                              expected_inputs={"catalogue_hash": seed["catalogue_sha256"],
+                                                               "fixture_hashes": fixture_hashes,
+                                                               "oracle_hashes": oracle_hashes})
             args.output.parent.mkdir(parents=True, exist_ok=True)
             args.output.write_text(json.dumps(report, sort_keys=True, indent=2, allow_nan=False) + "\n",
                                    encoding="utf-8")
-            print(json.dumps({"status": "complete", "matched_scenarios": report["matched_scenarios"],
+            print(json.dumps({"status": report["status"], "matched_scenarios": report["matched_scenarios"],
                               "output": str(args.output)}, sort_keys=True))
-            return 0
+            return 0 if report["status"] == "complete" else 2
         if not args.seed or not args.scenarios:
             raise ValueError("benchmark mode requires --seed and --scenarios")
         seed, scenarios, fixture_roots, oracle_files, manifests = _read_inputs(args.seed, args.scenarios)
@@ -246,12 +348,15 @@ def main(argv=None):
             environment_hash = None
         if args.live and environment_hash is None:
             raise ValueError("live benchmark requires a shared --environment fingerprint")
-        kinds = {"CODE-": "software", "UI-": "ui", "APP-": "application"}
+        from vanguard.scenario_catalog import scenario_class
+
         fixture_hashes = {kind: _tree_hash(root) for kind, root in fixture_roots.items()}
         oracle_hashes = {kind: _file_hash(path) for kind, path in oracle_files.items()}
         jobs = []
         for case in scenarios["cases"]:
-            kind = next(value for prefix, value in kinds.items() if case["id"].startswith(prefix))
+            kind = scenario_class(case["id"])
+            if kind is None:
+                raise ValueError(f"unknown scenario class for {case['id']}")
             manifest_case = next((item for item in manifests[kind].get("cases", [])
                                   if item.get("case") == case["id"]), None)
             if manifest_case is None:
@@ -265,9 +370,11 @@ def main(argv=None):
                     jobs.append((case, kind, manifest_case, variant, repeat, adapter))
         for case, kind, manifest_case, variant, repeat, adapter in jobs:
             required_native = manifest_case.get("requires_live_native_ui") is True
-            label = ("live_native_ui" if required_native else args.label) if args.live else "offline_fixture"
+            expected_live_label = _expected_live_label(kind, manifest_case)
+            label = expected_live_label if args.live else "offline_fixture"
             base = {
                 "case": case["id"], "variant": variant, "repeat": repeat, "label": label,
+                "expected_live_label": expected_live_label,
                 "fixture_hash": fixture_hashes[kind], "oracle_hash": oracle_hashes[kind],
                 "catalogue_hash": seed["catalogue_sha256"], "environment_hash": environment_hash,
                 "adapter_hash": adapter_hashes.get(variant),
@@ -299,8 +406,8 @@ def main(argv=None):
             result = _run_adapter(adapter, request)
             row = {**base, **result}
             row["accepted"] = result["status"] == "accepted"
-            row["attempts"] = result.get("attempts", 1)
-            row["retries"] = result.get("retries", max(0, row["attempts"] - 1))
+            row["attempts"] = result["attempts"]
+            row["retries"] = result["retries"]
             row["usage"] = {**_USAGE, **result.get("usage", {})}
             _append(output, row)
             seen.add(key)

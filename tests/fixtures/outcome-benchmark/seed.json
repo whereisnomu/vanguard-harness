@@ -1,16 +1,26 @@
 {
   "version": 1,
-  "catalogue": "examples/harness-outcomes-2026/scenarios.json",
+  "catalogue": "../../../examples/harness-outcomes-2026/scenarios.json",
   "catalogue_sha256": "279e926da2aef1086123e9070cdd764eae86f48217915a59cca0c1f5d0bf6263",
   "fixture_roots": {
-    "software": "C:/Users/admin/Desktop/projects/vanguard-harness-outcomes-2026/.vanguard/harness-outcomes-2026-execution/g6-frozen-software-v1",
-    "ui": "C:/Users/admin/Desktop/projects/vanguard-harness-outcomes-2026/.vanguard/harness-outcomes-2026-execution/g6-frozen-ui-v1",
-    "application": "C:/Users/admin/Desktop/projects/vanguard-harness-outcomes-2026/.vanguard/harness-outcomes-2026-execution/g6-frozen-app-v1"
+    "software": "frozen/software",
+    "ui": "frozen/ui",
+    "application": "frozen/application"
   },
   "oracle_roots": {
-    "software": "C:/Users/admin/Desktop/projects/vanguard-harness-outcomes-2026/.vanguard/harness-outcomes-2026-execution/g6-software-oracle.py",
-    "ui": "C:/Users/admin/Desktop/projects/vanguard-harness-outcomes-2026/.vanguard/harness-outcomes-2026-execution/g6-ui-oracle.py",
-    "application": "C:/Users/admin/Desktop/projects/vanguard-harness-outcomes-2026/.vanguard/harness-outcomes-2026-execution/g6-app-oracle.py"
+    "software": "frozen/oracles/software.py",
+    "ui": "frozen/oracles/ui.py",
+    "application": "frozen/oracles/application.py"
+  },
+  "fixture_sha256_by_kind": {
+    "software": "5bc500d11605296c918a682fd66388758e91379659048042a02bbbdf7958437a",
+    "ui": "296d437ea92a5ad6734d06831884a33a9351b428704489e924136896c7f73c40",
+    "application": "4322c024cca2e501123628aca83216532249b81f26df1f954924c5f90c0d39af"
+  },
+  "oracle_sha256_by_kind": {
+    "software": "7340022fdf4471e271718a3e74b7aaee0cbd9dbf51f6ebce0df5c248270d8f76",
+    "ui": "cd2711a51129c4fc801a8f2a9043879b2627ede396576c0b21e746ae22489ec2",
+    "application": "f2962df5f2feced1880fb89f7759dac9893d32ecbbad06ff863dcfa78572cde5"
   },
   "status": "controller-owned-targets-read-only"
 }
