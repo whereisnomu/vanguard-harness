@@ -394,3 +394,24 @@ def test_invalid_classified_route_stops_before_worktree_or_dispatch(
                      worker_routes={"implementer": {"backend": backend}}).execute()
     assert not dispatched
     assert git(repo, "worktree", "list", "--porcelain") == before
+
+
+def test_integration_works_without_global_git_identity(tmp_path, monkeypatch):
+    empty = tmp_path / "empty-git-config"
+    empty.touch()
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(empty))
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    monkeypatch.setenv("GIT_CONFIG_COUNT", "1")
+    monkeypatch.setenv("GIT_CONFIG_KEY_0", "user.useConfigOnly")
+    monkeypatch.setenv("GIT_CONFIG_VALUE_0", "true")
+    for name in ("GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_NAME",
+                 "GIT_COMMITTER_EMAIL", "EMAIL"):
+        monkeypatch.delenv(name, raising=False)
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    git(repo, "init", "-b", "main")
+    (repo / "README.md").write_text("baseline\n", encoding="utf-8")
+    git(repo, "add", ".")
+    git(repo, "-c", "user.name=Test", "-c", "user.email=test@localhost", "commit", "-m", "initial")
+    result = Orchestrator(repo, contract([task("one")]), tmp_path / "run", worker=worker).execute()
+    assert result["status"] == "complete", result["tasks"]

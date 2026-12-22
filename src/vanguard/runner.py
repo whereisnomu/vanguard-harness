@@ -874,7 +874,8 @@ class Orchestrator:
                           "git_before": git_snapshot(directory)}
         try:
             try:
-                git(directory, "-c", "core.hooksPath=", "merge", "--no-ff", "--no-commit", evidence["commit"])
+                git(directory, "-c", "user.name=Vanguard", "-c", "user.email=vanguard@localhost",
+                    "-c", "core.hooksPath=", "merge", "--no-ff", "--no-commit", evidence["commit"])
             except RuntimeError:
                 if git(directory, "ls-files", "-u"):
                     raise IntegrationBlocked("git_conflict", "Git could not combine the task") from None
