@@ -1,10 +1,11 @@
 import json
+from hashlib import sha256
 from pathlib import Path
 
 import pytest
 
-from vanguard.learning import refresh_project_learning, review_learning
 from vanguard.cli import main
+from vanguard.learning import project_learning_dir, refresh_project_learning, review_learning
 from vanguard.memory import Memory
 
 
@@ -52,6 +53,101 @@ def test_learning_waits_for_repeated_evidence_and_keeps_context_metrics(tmp_path
     repeated = refresh_project_learning(runs, learning, repo)
     assert len(repeated["pending_proposals"]) == 1
     assert repeated["pending_proposals"][0]["id"] == proposal["id"]
+
+
+@pytest.mark.parametrize(("status", "error", "kind", "legacy_kind"), [
+    pytest.param("failed", "Acceptance check failed", "acceptance-check", "worker-or-integration", id="failed"),
+    pytest.param("paused", "Context budget exhausted", "context-budget", "paused-work", id="paused"),
+])
+@pytest.mark.parametrize(("journal", "task_count", "expected_tasks"), [
+    pytest.param("mixed", 1, {"Add API": "api"}, id="mixed"),
+    pytest.param("goal-only-with-state", 2, {"Add API": "api", "Write docs": "docs"}, id="goal-only-fallback"),
+    pytest.param("goal-only-without-matching-state", 0, {}, id="goal-only-zero"),
+])
+def test_learning_distinguishes_goal_events_from_task_events(
+    tmp_path, status, error, kind, legacy_kind, journal, task_count, expected_tasks,
+):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    runs = tmp_path / "runs"
+    learning = tmp_path / "learning"
+    event_name = f"task_{status}"
+    goal_event = {"event": event_name, "status": "paused" if status == "paused" else "active",
+                  "next_action": "inspect"}
+    run_ids = ("run-a", "run-b")
+    for run_id in run_ids:
+        run = runs / run_id
+        run.mkdir(parents=True)
+        tasks = {"api": {"status": status, "error": error}, "docs": {"status": status, "error": error}}
+        if journal == "mixed":
+            tasks["ship"] = {"status": "paused" if status == "failed" else "failed"}
+        elif journal == "goal-only-without-matching-state":
+            tasks = {"api": {"status": "merged"}}
+        (run / "state.json").write_text(json.dumps({
+            "run_id": run_id, "repo": str(repo.resolve()), "status": status, "tasks": tasks,
+        }), encoding="utf-8")
+        (run / "plan.json").write_text(json.dumps({
+            "tasks": [{"id": "api", "title": "Add API"}, {"id": "docs", "title": "Write docs"},
+                      {"id": "ship", "title": "Ship release"}],
+        }), encoding="utf-8")
+        events = [goal_event, goal_event, {"event": "context_rollover", "task": "api", "session": 2}]
+        if journal == "mixed":
+            detail = "reason" if status == "paused" else "error"
+            task_event = {"event": event_name, "task": "api", detail: error}
+            events.extend([task_event, task_event])
+        (run / "events.jsonl").write_text(
+            "".join(json.dumps(event) + "\n" for event in events), encoding="utf-8",
+        )
+
+    legacy_id, legacy_path, legacy_bytes = None, None, b""
+    if journal == "goal-only-without-matching-state":
+        # Seed the same legacy signal that these taskless events used to extend.
+        legacy_id = sha256(f"{legacy_kind}\0unknown".encode()).hexdigest()[:16]
+        legacy_path = project_learning_dir(learning, repo) / "proposals" / f"{legacy_id}.json"
+        legacy_path.parent.mkdir(parents=True)
+        legacy_bytes = json.dumps({
+            "id": legacy_id, "project": str(repo.resolve()), "status": "needs-human-review",
+            "signal": {"kind": legacy_kind, "task": "unknown"}, "lesson": "Historical lesson",
+            "evidence_total": 2,
+            "evidence": [{"run_id": old_run, "task_id": "unknown",
+                          "state": str(runs / old_run / "state.json"), "events": None}
+                         for old_run in ("old-a", "old-b")],
+        }).encode()
+        legacy_path.write_bytes(legacy_bytes)
+
+    report = refresh_project_learning(runs, learning, repo)
+    task_counts = {"failed_tasks": 0, "paused_tasks": 0, f"{status}_tasks": task_count}
+    assert {row["run_id"]: (row["status"], row["context_rollovers"], row["failed_tasks"], row["paused_tasks"])
+            for row in report["runs"]} == {
+        run_id: (status, 1, task_counts["failed_tasks"], task_counts["paused_tasks"])
+        for run_id in run_ids
+    }
+    assert report["metrics"] == {
+        "runs": 2, "complete": 0, "failed": 0, "paused": 0, "interrupted": 0, "running": 0,
+        "context_rollovers": 2, status: 2,
+        **{name: 2 * count for name, count in task_counts.items()},
+    }
+
+    new_proposals = [p for p in report["proposals"] if p["id"] != legacy_id]
+    assert sorted((p["signal"]["kind"], p["signal"]["task"]) for p in new_proposals) == [
+        (kind, title) for title in sorted(expected_tasks)
+    ]
+    assert sorted(signal["task"] for signal in report["repeated_signals"]) == sorted(expected_tasks)
+    for proposal in new_proposals:
+        assert proposal["status"] == "needs-human-review"
+        assert proposal["evidence_total"] == 2
+        assert [(row["run_id"], row["task_id"]) for row in proposal["evidence"]] == [
+            (run_id, expected_tasks[proposal["signal"]["task"]]) for run_id in run_ids
+        ]
+    if legacy_path is not None:
+        assert [p["id"] for p in report["pending_proposals"]] == [legacy_id]
+        assert legacy_path.read_bytes() == legacy_bytes
+
+    repeated = refresh_project_learning(runs, learning, repo)
+    assert repeated["proposals"] == report["proposals"]
+    assert repeated["repeated_signals"] == report["repeated_signals"]
+    if legacy_path is not None:
+        assert legacy_path.read_bytes() == legacy_bytes
 
 
 def test_only_approved_lessons_enter_project_memory(tmp_path):

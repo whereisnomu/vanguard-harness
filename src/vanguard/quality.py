@@ -1,325 +1,152 @@
-"""Fail-closed quality decisions for local model artifacts.
+"""Project-configured quality checks, changed-line coverage and benchmark comparisons."""
 
-The module deliberately keeps the evaluator at an untrusted data seam.  It
-accepts already decoded JSON, reads the artifact only from the manifest, and
-returns a bounded decision assembled by the controller.
-"""
-
-from __future__ import annotations
-
-import hashlib
 import json
 import math
 import re
 from pathlib import Path
 
-
-SCHEMA_VERSION = 1
-MIN_CONFIDENCE = 0.8
-MAX_JSON_BYTES = 1_000_000
-MAX_CRITERIA = 64
-ID_RE = re.compile(r"^[a-z][a-z0-9_-]{0,63}$")
-HEX64_RE = re.compile(r"^[0-9a-f]{64}$")
-VERDICTS = {"pass", "fail", "abstain"}
-SEVERITIES = {"none", "repairable", "blocking", "insufficient_evidence"}
-OVERALLS = {"pass", "revise", "reject", "abstain"}
-REASONS = {
-    "accepted",
-    "disabled",
-    "manifest_invalid",
-    "artifact_unavailable",
-    "artifact_digest_mismatch",
-    "artifact_identity_mismatch",
-    "rubric_mismatch",
-    "evaluator_failure",
-    "evaluator_response_invalid",
-    "criteria_missing",
-    "criteria_duplicate",
-    "criteria_invalid",
-    "evidence_missing",
-    "evidence_invalid",
-    "insufficient_evidence",
-    "blocking_criterion_failed",
-    "repairable_criteria_failed",
-    "revision_budget_exhausted",
-    "evaluator_decision_mismatch",
-}
+from .contracts import safe_relative
+from .evaluation import git_bytes
 
 
-def _safe_id(value):
-    return isinstance(value, str) and bool(ID_RE.fullmatch(value))
+def _number(value):
+    return type(value) in (int, float) and math.isfinite(value) and value >= 0
 
 
-def _safe_version(value):
-    return type(value) is int and 1 <= value <= 1_000_000
+def _argv(value):
+    if (not isinstance(value, list) or not value
+            or any(not isinstance(part, str) or not part or "\0" in part for part in value)):
+        raise ValueError("Quality commands must be nonempty argv arrays")
 
 
-def _safe_digest(value):
-    return isinstance(value, str) and bool(HEX64_RE.fullmatch(value))
+def validate_quality(settings):
+    settings = settings or {}
+    if not isinstance(settings, dict) or set(settings) - {
+            "after_edit_checks", "task_checks", "final_checks", "coverage", "benchmarks", "eval_manifest"}:
+        raise ValueError("Invalid quality settings")
+    if "eval_manifest" in settings:
+        safe_relative(settings["eval_manifest"])
+    for key in ("after_edit_checks", "task_checks", "final_checks"):
+        checks = settings.get(key, [])
+        if not isinstance(checks, list):
+            raise ValueError("Quality checks must be a list")
+        for check in checks:
+            if not isinstance(check, dict) or set(check) != {"name", "argv"} or not check["name"]:
+                raise ValueError("Each quality check requires name and argv")
+            _argv(check["argv"])
+    coverage = settings.get("coverage")
+    if coverage is not None:
+        if not isinstance(coverage, dict) or set(coverage) - {"argv", "minimum", "suffixes"}:
+            raise ValueError("Invalid coverage settings")
+        _argv(coverage.get("argv"))
+        if "{coverage_file}" not in coverage["argv"] or not _number(coverage.get("minimum")) or coverage["minimum"] > 100:
+            raise ValueError("Coverage needs a {coverage_file} argument and minimum in 0..100")
+        suffixes = coverage.get("suffixes", [".py"])
+        if not isinstance(suffixes, list) or not suffixes or any(
+                not isinstance(s, str) or not s.startswith(".") for s in suffixes):
+            raise ValueError("Invalid coverage suffixes")
+    benchmarks = settings.get("benchmarks", [])
+    if not isinstance(benchmarks, list):
+        raise ValueError("Benchmarks must be a list")
+    for bench in benchmarks:
+        if not isinstance(bench, dict) or set(bench) != {"name", "argv", "baseline", "max_regression"}:
+            raise ValueError("Invalid benchmark settings")
+        _argv(bench["argv"])
+        safe_relative(bench["baseline"])
+        limits = bench["max_regression"]
+        if ("{benchmark_file}" not in bench["argv"] or not isinstance(limits, dict) or not limits
+                or any(not isinstance(k, str) or not _number(v) for k, v in limits.items())):
+            raise ValueError("Benchmark needs {benchmark_file} and nonnegative regression ratios")
+    return settings
 
 
-def _canonical(value):
-    return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+def git_document(repo, revision, path):
+    safe_relative(path)
+    if not re.fullmatch(r"[a-fA-F0-9]{40,64}", revision):
+        raise ValueError("Expected a commit OID for quality baseline")
+    data = git_bytes(repo, "cat-file", "blob", f"{revision}:{path}")
+    if len(data) > 2 * 1024 * 1024:
+        raise ValueError("Quality baseline exceeds 2 MiB")
+    return json.loads(data.decode("utf-8-sig"))
 
 
-def _hash(value):
-    return hashlib.sha256(_canonical(value).encode("utf-8")).hexdigest()
+def load_evals(repo, manifest, revision=None):
+    """Load a project-owned suite of task, prompt and skill regression checks."""
+    from .plan_revision import read_document
+
+    safe_relative(manifest)
+    root = Path(repo).resolve()
+    path = (root / manifest).resolve()
+    if not path.is_relative_to(root):
+        raise ValueError("Eval manifest escapes the project")
+    suite = git_document(root, revision, manifest) if revision else read_document(path)
+    if not isinstance(suite, dict) or suite.get("version") != 1:
+        raise ValueError("Expected eval manifest version 1")
+    cases = suite.get("cases")
+    if not isinstance(cases, list) or not 1 <= len(cases) <= 100:
+        raise ValueError("Expected 1..100 eval cases")
+    names = set()
+    for case in cases:
+        if (not isinstance(case, dict) or set(case) != {"id", "kind", "argv"}
+                or not isinstance(case["id"], str) or not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,63}", case["id"])
+                or case["id"] in names or case["kind"] not in ("task", "prompt", "skill")):
+            raise ValueError("Invalid or duplicate eval case")
+        _argv(case["argv"])
+        names.add(case["id"])
+    return cases
 
 
-def _safe_budget(manifest):
-    raw = manifest.get("revision_budget", 0)
-    if isinstance(raw, dict):
-        limit, spent = raw.get("limit"), raw.get("spent", 0)
-    else:
-        limit, spent = raw, 0
-    if type(limit) is not int or type(spent) is not int or not 0 <= spent <= limit <= 100:
-        return None
-    return {"limit": limit, "spent": spent, "remaining": limit - spent}
-
-
-def _manifest_summary(manifest, digest=None):
-    artifact = manifest.get("artifact") if isinstance(manifest, dict) else None
-    if not isinstance(artifact, dict):
-        artifact = {}
-    return {
-        "id": artifact.get("id") if _safe_id(artifact.get("id")) else None,
-        "version": artifact.get("version") if _safe_version(artifact.get("version")) else None,
-        "sha256": digest if _safe_digest(digest) else None,
-    }
-
-
-def _base_result(manifest=None, *, decision="review_required", reason="manifest_invalid",
-                 artifact_digest=None, budget=None, criteria=None):
-    manifest = manifest if isinstance(manifest, dict) else {}
-    budget = budget or _safe_budget(manifest) or {"limit": 0, "spent": 0, "remaining": 0}
-    safe_reason = reason if reason in REASONS else "manifest_invalid"
-    result = {
-        "schema_version": SCHEMA_VERSION,
-        "decision": decision,
-        "reason": safe_reason,
-        "artifact": _manifest_summary(manifest, artifact_digest),
-        "criteria": criteria or [],
-        "revision_budget": budget,
-        "live_model_gate": "not_verified",
-    }
-    result["input_digest"] = _hash({
-        "artifact": result["artifact"],
-        "criteria": result["criteria"],
-        "budget": budget,
-    })
+def changed_lines(directory, base, suffixes):
+    names = git_bytes(directory, "diff", "--no-renames", "--name-only", "-z", "--diff-filter=AM", base, "--")
+    result = {}
+    for raw in names.split(b"\0"):
+        if not raw:
+            continue
+        name = raw.decode("utf-8", errors="surrogateescape")
+        if not any(name.endswith(suffix) for suffix in suffixes):
+            continue
+        diff = git_bytes(directory, "--literal-pathspecs", "diff", "--no-ext-diff", "--no-renames",
+                         "--unified=0", base, "--", name).decode("utf-8", errors="replace")
+        lines = set()
+        for match in re.finditer(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@", diff, re.MULTILINE):
+            start, count = int(match[1]), int(match[2]) if match[2] is not None else 1
+            lines.update(range(start, start + count))
+        if lines:
+            result[name] = lines
     return result
 
 
-def _invalid(manifest, reason, *, digest=None, budget=None):
-    return _base_result(manifest, reason=reason, artifact_digest=digest, budget=budget)
+def changed_coverage(changes, coverage, suffixes=(".py",)):
+    files = coverage.get("files")
+    if not isinstance(files, dict):
+        raise ValueError("Invalid coverage JSON")
+    normalized = {str(name).replace("\\", "/").removeprefix("./"): value for name, value in files.items()}
+    covered = total = 0
+    for name, lines in changes.items():
+        if not any(name.endswith(s) for s in suffixes):
+            continue
+        entry = normalized.get(name)
+        if not isinstance(entry, dict):
+            raise ValueError(f"Coverage missing for changed file: {name}")
+        executed, missing = entry.get("executed_lines"), entry.get("missing_lines")
+        if (not isinstance(executed, list) or not isinstance(missing, list)
+                or any(type(n) is not int or n < 1 for n in executed + missing)):
+            raise ValueError("Invalid coverage line numbers")
+        hit, executable = set(executed), set(executed) | set(missing)
+        covered += len(lines & hit)
+        total += len(lines & executable)
+    return {"covered": covered, "total": total, "percent": 100 * covered / total if total else None}
 
 
-def _validate_manifest(manifest):
-    if not isinstance(manifest, dict) or manifest.get("schema_version") != SCHEMA_VERSION:
-        return None, "manifest_invalid"
-    if not isinstance(manifest.get("rubric_version"), str) or not 1 <= len(manifest["rubric_version"]) <= 64:
-        return None, "manifest_invalid"
-    artifact = manifest.get("artifact")
-    if not isinstance(artifact, dict) or not _safe_id(artifact.get("id")) or not _safe_version(artifact.get("version")):
-        return None, "manifest_invalid"
-    path = artifact.get("path")
-    if not isinstance(path, str) or not path or len(path) > 4096:
-        return None, "manifest_invalid"
-    expected = artifact.get("sha256")
-    if expected is not None and not _safe_digest(expected):
-        return None, "manifest_invalid"
-    criteria = manifest.get("criteria")
-    if not isinstance(criteria, list) or not 1 <= len(criteria) <= MAX_CRITERIA:
-        return None, "manifest_invalid"
-    if any(not _safe_id(item) for item in criteria):
-        return None, "manifest_invalid"
-    if len(set(criteria)) != len(criteria):
-        return None, "criteria_duplicate"
-    budget = _safe_budget(manifest)
-    if budget is None:
-        return None, "manifest_invalid"
-    return {"artifact": artifact, "criteria": criteria, "budget": budget}, None
-
-
-def _safe_evidence(value):
-    if not isinstance(value, dict) or set(value) - {"kind", "x", "y", "width", "height"}:
-        return None
-    kind = value.get("kind")
-    if kind == "frame" and set(value) == {"kind"}:
-        return {"kind": "frame"}
-    if kind != "region" or set(value) != {"kind", "x", "y", "width", "height"}:
-        return None
-    coords = [value.get(key) for key in ("x", "y", "width", "height")]
-    if any(type(item) is not int for item in coords):
-        return None
-    x, y, width, height = coords
-    if not (0 <= x <= 4096 and 0 <= y <= 4096 and 1 <= width <= 4096 and 1 <= height <= 4096):
-        return None
-    return {"kind": "region", "x": x, "y": y, "width": width, "height": height}
-
-
-def _criterion_result(item):
-    if not isinstance(item, dict):
-        return None, "criteria_invalid"
-    criterion_id = item.get("id")
-    verdict = item.get("verdict")
-    severity = item.get("severity")
-    confidence = item.get("confidence")
-    evidence = item.get("evidence")
-    if not _safe_id(criterion_id) or verdict not in VERDICTS or severity not in SEVERITIES:
-        return None, "criteria_invalid"
-    if type(confidence) not in (int, float) or not math.isfinite(confidence) or not 0 <= confidence <= 1:
-        return None, "criteria_invalid"
-    safe_evidence = _safe_evidence(evidence) if evidence is not None else None
-    if verdict == "abstain":
-        if severity != "insufficient_evidence":
-            return None, "criteria_invalid"
-    elif safe_evidence is None:
-        return None, "evidence_missing" if evidence is None else "evidence_invalid"
-    if verdict == "pass" and severity != "none":
-        return None, "criteria_invalid"
-    if verdict == "fail" and severity not in {"repairable", "blocking"}:
-        return None, "criteria_invalid"
-    return {
-        "id": criterion_id,
-        "verdict": verdict,
-        "severity": severity,
-        "confidence": round(float(confidence), 4),
-        "evidence": safe_evidence,
-    }, None
-
-
-def _response_digest(response, artifact):
-    criteria = response.get("criteria", []) if isinstance(response, dict) else []
-    safe = []
-    for item in criteria if isinstance(criteria, list) else []:
-        if isinstance(item, dict):
-            safe.append({key: item.get(key) for key in ("id", "verdict", "severity", "confidence", "evidence")})
-    return _hash({
-        "artifact": {key: artifact.get(key) for key in ("id", "version", "sha256")},
-        "rubric_version": response.get("rubric_version") if isinstance(response, dict) else None,
-        "overall": response.get("overall") if isinstance(response, dict) else None,
-        "criteria": safe,
-    })
-
-
-def evaluate_quality(manifest, response):
-    """Return a bounded, controller-computed quality decision.
-
-    Invalid or uncertain input returns review_required instead of raising.  The
-    returned object never contains the artifact path, evaluator observation or
-    exception text.
-    """
-    if isinstance(manifest, dict) and manifest.get("enabled") is False:
-        return _base_result(manifest, decision="disabled", reason="disabled")
-    parsed, manifest_error = _validate_manifest(manifest)
-    if manifest_error:
-        return _invalid(manifest, manifest_error)
-    artifact = parsed["artifact"]
-    budget = parsed["budget"]
-    path = Path(artifact["path"]).expanduser()
-    try:
-        if path.is_symlink() or not path.is_file():
-            return _invalid(manifest, "artifact_unavailable", budget=budget)
-        data = path.read_bytes()
-    except (OSError, ValueError):
-        return _invalid(manifest, "artifact_unavailable", budget=budget)
-    digest = hashlib.sha256(data).hexdigest()
-    if artifact.get("sha256") and artifact["sha256"] != digest:
-        return _invalid(manifest, "artifact_digest_mismatch", digest=digest, budget=budget)
-    if not isinstance(response, dict):
-        return _invalid(manifest, "evaluator_failure", digest=digest, budget=budget)
-    if response.get("schema_version") != SCHEMA_VERSION:
-        return _invalid(manifest, "evaluator_response_invalid", digest=digest, budget=budget)
-    response_artifact = response.get("artifact")
-    if not isinstance(response_artifact, dict):
-        return _invalid(manifest, "evaluator_response_invalid", digest=digest, budget=budget)
-    if any(response_artifact.get(key) != artifact.get(key) for key in ("id", "version")):
-        return _invalid(manifest, "artifact_identity_mismatch", digest=digest, budget=budget)
-    if response_artifact.get("sha256") != digest:
-        return _invalid(manifest, "artifact_digest_mismatch", digest=digest, budget=budget)
-    if response.get("rubric_version") != manifest["rubric_version"]:
-        return _invalid(manifest, "rubric_mismatch", digest=digest, budget=budget)
-    if response.get("overall") not in OVERALLS or not isinstance(response.get("criteria"), list):
-        return _invalid(manifest, "evaluator_response_invalid", digest=digest, budget=budget)
-    if len(response["criteria"]) > MAX_CRITERIA:
-        return _invalid(manifest, "criteria_invalid", digest=digest, budget=budget)
-    safe_criteria = []
-    seen = set()
-    for item in response["criteria"]:
-        safe_item, error = _criterion_result(item)
-        if error:
-            return _invalid(manifest, error, digest=digest, budget=budget)
-        if safe_item["id"] in seen:
-            return _invalid(manifest, "criteria_duplicate", digest=digest, budget=budget)
-        seen.add(safe_item["id"])
-        safe_criteria.append(safe_item)
-    required = set(parsed["criteria"])
-    if seen != required:
-        reason = "criteria_invalid" if not seen.issubset(required) else "criteria_missing"
-        return _invalid(manifest, reason, digest=digest, budget=budget)
-    safe_criteria.sort(key=lambda item: item["id"])
-    if any(item["verdict"] == "abstain" or item["confidence"] < MIN_CONFIDENCE for item in safe_criteria):
-        result = _base_result(manifest, reason="insufficient_evidence", artifact_digest=digest,
-                              budget=budget, criteria=safe_criteria)
-        result["input_digest"] = _response_digest(response, artifact)
-        return result
-    blocking = [item for item in safe_criteria if item["verdict"] == "fail" and item["severity"] == "blocking"]
-    repairable = [item for item in safe_criteria if item["verdict"] == "fail" and item["severity"] == "repairable"]
-    if blocking:
-        result = _base_result(manifest, decision="rejected", reason="blocking_criterion_failed",
-                              artifact_digest=digest, budget=budget, criteria=safe_criteria)
-    elif repairable and budget["remaining"] > 0:
-        result = _base_result(manifest, decision="revise", reason="repairable_criteria_failed",
-                              artifact_digest=digest, budget=budget, criteria=safe_criteria)
-        result["next_revision"] = {
-            "criterion_ids": [item["id"] for item in repairable],
-            "evidence": [item["evidence"] for item in repairable],
-            "cost": 1,
-        }
-    elif repairable:
-        result = _base_result(manifest, decision="rejected", reason="revision_budget_exhausted",
-                              artifact_digest=digest, budget=budget, criteria=safe_criteria)
-    elif response["overall"] != "pass":
-        result = _base_result(manifest, reason="evaluator_decision_mismatch", artifact_digest=digest,
-                              budget=budget, criteria=safe_criteria)
-    else:
-        result = _base_result(manifest, decision="accepted", reason="accepted", artifact_digest=digest,
-                              budget=budget, criteria=safe_criteria)
-    result["input_digest"] = _response_digest(response, artifact)
-    return result
-
-
-def _load_json(path):
-    path = Path(path).expanduser()
-    def pairs(items):
-        result = {}
-        for key, value in items:
-            if key in result:
-                raise ValueError("duplicate_json_key")
-            result[key] = value
-        return result
-
-    try:
-        if path.is_symlink() or not path.is_file() or path.stat().st_size > MAX_JSON_BYTES:
-            raise ValueError("input_unavailable")
-        return json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=pairs)
-    except (OSError, UnicodeError, json.JSONDecodeError, ValueError) as error:
-        raise ValueError("json_invalid") from error
-
-
-def evaluate_quality_files(manifest_path, response_path):
-    """CLI/MCP adapter with fixed, non-sensitive error codes."""
-    try:
-        manifest = _load_json(manifest_path)
-    except ValueError:
-        return _invalid({}, "manifest_invalid")
-    try:
-        response = _load_json(response_path)
-    except ValueError:
-        return _invalid(manifest, "evaluator_response_invalid")
-    return evaluate_quality(manifest, response)
-
-
-def quality_exit_code(decision):
-    return {"accepted": 0, "disabled": 0, "revise": 2, "review_required": 3, "rejected": 4}.get(decision, 3)
+def compare_benchmarks(baseline, candidate, limits):
+    if not all(isinstance(item, dict) for item in (baseline, candidate, limits)) or not limits:
+        raise ValueError("Benchmark metrics and limits must be objects")
+    results = {}
+    for key, limit in limits.items():
+        before, after = baseline.get(key), candidate.get(key)
+        if not _number(before) or before == 0 or not _number(after) or not _number(limit):
+            raise ValueError(f"Invalid or missing benchmark metric: {key}")
+        regression = (after - before) / before
+        results[key] = {"baseline": before, "candidate": after, "regression": regression,
+                        "ok": regression <= limit}
+    return {"ok": all(item["ok"] for item in results.values()), "metrics": results}

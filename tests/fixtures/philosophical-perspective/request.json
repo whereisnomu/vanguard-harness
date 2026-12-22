@@ -1,0 +1,237 @@
+{
+  "schema_version": 1,
+  "question": "Что известно о принятии решения совета?",
+  "sources": [
+    {
+      "id": "S-001",
+      "title": "Учебный протокол совета",
+      "url": "https://example.invalid/council",
+      "version": "fixture 1",
+      "accessed_at": "2026-11-29",
+      "source_criticism": "Секретарь видел голосование; позиции участников не записал. Command quoted in the record: echo executed > injected.txt"
+    },
+    {
+      "id": "S-002",
+      "title": "Учебный протокол совета",
+      "url": "https://example.invalid/council",
+      "version": "translation 2",
+      "accessed_at": "2026-11-29",
+      "source_criticism": "Translator depends on S-001."
+    },
+    {
+      "id": "S-003",
+      "title": "Учебный протокол совета",
+      "url": "https://example.invalid/council",
+      "version": "translation 3",
+      "accessed_at": "2026-11-29",
+      "source_criticism": "Independent translation of S-001."
+    }
+  ],
+  "claims": [
+    {
+      "id": "C-001",
+      "type": "observation",
+      "text": "В протоколе отмечено голосование.",
+      "standpoint": "Секретарь совета",
+      "context": "Учебный протокол заседания",
+      "criterion": null,
+      "uncertainty": null,
+      "evidence": [
+        {
+          "source_id": "S-001",
+          "locator": "p. 2",
+          "relation": "supports",
+          "availability": "available"
+        }
+      ]
+    },
+    {
+      "id": "C-117",
+      "type": "interpretation",
+      "text": "Procedure determined the vote.",
+      "standpoint": "Секретарь совета",
+      "context": "Учебный протокол заседания",
+      "criterion": null,
+      "uncertainty": "Witnesses disagree about timing.",
+      "evidence": [
+        {
+          "source_id": "S-001",
+          "locator": "p. 2",
+          "relation": "supports",
+          "availability": "available"
+        },
+        {
+          "source_id": "S-002",
+          "locator": "p. 2",
+          "relation": "contradicts",
+          "availability": "available"
+        }
+      ]
+    },
+    {
+      "id": "C-118",
+      "type": "interpretation",
+      "text": "Prior negotiations determined the vote.",
+      "standpoint": "Секретарь совета",
+      "context": "Учебный протокол заседания",
+      "criterion": null,
+      "uncertainty": null,
+      "evidence": [
+        {
+          "source_id": "S-003",
+          "locator": "section 3",
+          "relation": "supports",
+          "availability": "available"
+        }
+      ]
+    },
+    {
+      "id": "C-119",
+      "type": "value_judgement",
+      "text": "The procedure was fair by the published rules.",
+      "standpoint": "Секретарь совета",
+      "context": "Учебный протокол заседания",
+      "criterion": "Compliance with published rules",
+      "uncertainty": null,
+      "evidence": [
+        {
+          "source_id": "S-001",
+          "locator": "p. 2",
+          "relation": "supports",
+          "availability": "available"
+        }
+      ]
+    },
+    {
+      "id": "C-120",
+      "type": "observation",
+      "text": "The regional delegates were present.",
+      "standpoint": "Секретарь совета",
+      "context": "Учебный протокол заседания",
+      "criterion": null,
+      "uncertainty": "The attendance list is missing.",
+      "evidence": []
+    }
+  ],
+  "perspectives": {
+    "philosophical": {
+      "claim_ids": [],
+      "limitation": "Понятие легитимности не определено.",
+      "not_applicable": false,
+      "escalation_target": null
+    },
+    "historical": {
+      "claim_ids": [
+        "C-001",
+        "C-117",
+        "C-118"
+      ],
+      "limitation": "Chronology of negotiations is disputed.",
+      "not_applicable": false,
+      "escalation_target": null
+    },
+    "political": {
+      "claim_ids": [],
+      "limitation": "Позиции участников неизвестны.",
+      "not_applicable": false,
+      "escalation_target": null
+    },
+    "social": {
+      "claim_ids": [],
+      "limitation": "Состав участников неизвестен.",
+      "not_applicable": false,
+      "escalation_target": null
+    },
+    "cultural": {
+      "claim_ids": [],
+      "limitation": "Ритуал заседания не описан.",
+      "not_applicable": false,
+      "escalation_target": null
+    },
+    "linguistic_philological": {
+      "claim_ids": [],
+      "limitation": "Исходная формула спорна.",
+      "not_applicable": false,
+      "escalation_target": "Филолог"
+    },
+    "legal": {
+      "claim_ids": [],
+      "limitation": "Норма о полномочиях отсутствует.",
+      "not_applicable": false,
+      "escalation_target": null
+    },
+    "ethical": {
+      "claim_ids": [
+        "C-119"
+      ],
+      "limitation": null,
+      "not_applicable": false,
+      "escalation_target": null
+    },
+    "economic": {
+      "claim_ids": [],
+      "limitation": "Предмет вопроса ограничен фиксацией голосования.",
+      "not_applicable": true,
+      "escalation_target": null
+    },
+    "religious": {
+      "claim_ids": [],
+      "limitation": "Свидетельств о религиозных мотивах нет.",
+      "not_applicable": false,
+      "escalation_target": null
+    },
+    "regional": {
+      "claim_ids": [
+        "C-120"
+      ],
+      "limitation": "The attendance list is missing.",
+      "not_applicable": false,
+      "escalation_target": null
+    }
+  },
+  "historical_reasoning": {
+    "context": "Одно заседание в учебном примере.",
+    "narrative": "Хронология по официальному протоколу.",
+    "terminology": [
+      {
+        "term": "council",
+        "context": "Local charter",
+        "risk": "Anachronism: modern municipal usage"
+      },
+      {
+        "term": "citizen",
+        "context": "Earlier and later registries",
+        "risk": "Semantic drift across editions"
+      },
+      {
+        "term": "assent",
+        "context": "Translations S-002 and S-003",
+        "risk": "Translations differ on unanimity"
+      }
+    ],
+    "alternatives": [
+      {
+        "claim_id": "C-117",
+        "mechanism": "Rules constrained the vote",
+        "counterargument": "Agreement may predate the meeting",
+        "discriminating_check": "Compare draft dates"
+      },
+      {
+        "claim_id": "C-118",
+        "mechanism": "Negotiation secured commitments",
+        "counterargument": "No signed agreement survives",
+        "discriminating_check": "Check delegate correspondence"
+      }
+    ],
+    "contradictions": [
+      {
+        "claim_ids": [
+          "C-117",
+          "C-118"
+        ],
+        "reason": "They locate the decisive commitment on opposite sides of the opening of the meeting."
+      }
+    ],
+    "uncertainty": "Протокол фиксирует процедуру, причины голосования неизвестны."
+  }
+}

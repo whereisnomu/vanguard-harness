@@ -79,9 +79,21 @@ def test_headed_form_batch_and_reuse(loopback_available, tmp_path):
 
 
 def test_tool_discovery_advertises_accessible_form_operations():
-    _, listing = exchange(initialize(), request(2, "tools/list"))
+    _, listing, invalid_format = exchange(
+        initialize(), request(2, "tools/list"),
+        browser_call(3, [{"action": "screenshot", "format": "gif"}]),
+    )
     tool, = listing["result"]["tools"]
     variants = tool["inputSchema"]["properties"]["actions"]["items"]["oneOf"]
-    assert {step["properties"]["action"]["const"] for step in variants} == {
+    actions = {step["properties"]["action"]["const"] for step in variants}
+    assert actions == {
         "navigate", "inspect", "fill", "select", "check", "click", "wait", "screenshot",
+        "keyboard", "viewport",
     }
+    screenshot = next(step for step in variants if step["properties"]["action"]["const"] == "screenshot")
+    assert screenshot["properties"]["format"]["enum"] == ["jpeg", "png"]
+    keyboard = next(step for step in variants if step["properties"]["action"]["const"] == "keyboard")
+    assert keyboard["properties"]["key"]["enum"]
+    viewport = next(step for step in variants if step["properties"]["action"]["const"] == "viewport")
+    assert viewport["properties"]["width"]["minimum"] > 0
+    assert invalid_format["error"]["code"] == -32602

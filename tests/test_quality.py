@@ -2,7 +2,7 @@ import hashlib
 import json
 
 from vanguard.cli import main
-from vanguard.quality import evaluate_quality, evaluate_quality_files, quality_exit_code
+from vanguard.local_run_quality import evaluate_quality, evaluate_quality_files, quality_exit_code
 
 
 CRITERIA = [
