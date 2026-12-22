@@ -370,6 +370,7 @@ class Orchestrator:
             if not self.resume:
                 raise ValueError("Run exists; use resume")
             self.state = json.loads(state_file.read_text(encoding="utf-8"))
+            self.evaluation = Evaluation(self.root, self.state["run_id"])
             if self.state["plan_hash"] != self.fingerprint or self.state["repo"] != str(self.repo):
                 raise ValueError("Resume requires the original repository and unchanged plan")
             saved_policy = self.state.get("check_policy", {"backend": "native", "image": None, "inherit_env": False})
