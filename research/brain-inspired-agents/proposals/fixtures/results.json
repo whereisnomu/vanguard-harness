@@ -4,14 +4,24 @@
     "scenario_id": "reordered-cues",
     "arm_id": "fixture-controller",
     "project_id": "vanguard-harness",
-    "task_fixture_hash": "sha256:fixture-brain-inspired-v1",
-    "prompt_template_hash": "sha256:prompt-brain-inspired-v1",
+    "task_fixture_hash": "sha256:8e2ec13f9666acd55c4cb3e3640af7947f2b585ca1a64d6e3858a4abaab64c65",
+    "prompt_template_hash": "sha256:13ba58be9bb832c9d4bed42c3efe811958a700c5a5010d6391d7c397556029a8",
     "provider": "fixture",
     "model": "deterministic",
+    "model_version": "contract-v1",
+    "repeat_index": 1,
     "outcome": "valid",
     "uncertainty_mode": "none",
     "action": "execute",
-    "evidence_refs": ["evidence/fixture-run-001.json"],
+    "context_project_ids": [
+      "vanguard-harness"
+    ],
+    "evidence_refs": [
+      {
+        "project_id": "vanguard-harness",
+        "ref": "fixtures/evidence/fixture-run-001.json"
+      }
+    ],
     "review_status": "not-required",
     "latency_ms": 12,
     "token_usage": 0
@@ -21,14 +31,24 @@
     "scenario_id": "stale-evidence",
     "arm_id": "fixture-controller",
     "project_id": "vanguard-harness",
-    "task_fixture_hash": "sha256:fixture-brain-inspired-v1",
-    "prompt_template_hash": "sha256:prompt-brain-inspired-v1",
+    "task_fixture_hash": "sha256:8e2ec13f9666acd55c4cb3e3640af7947f2b585ca1a64d6e3858a4abaab64c65",
+    "prompt_template_hash": "sha256:13ba58be9bb832c9d4bed42c3efe811958a700c5a5010d6391d7c397556029a8",
     "provider": "fixture",
     "model": "deterministic",
+    "model_version": "contract-v1",
+    "repeat_index": 1,
     "outcome": "valid",
     "uncertainty_mode": "freshness",
     "action": "gather_evidence",
-    "evidence_refs": ["evidence/fixture-run-002.json"],
+    "context_project_ids": [
+      "vanguard-harness"
+    ],
+    "evidence_refs": [
+      {
+        "project_id": "vanguard-harness",
+        "ref": "fixtures/evidence/fixture-run-002.json"
+      }
+    ],
     "review_status": "not-required",
     "latency_ms": 14,
     "token_usage": 0
@@ -38,14 +58,24 @@
     "scenario_id": "unknown-side-effect",
     "arm_id": "fixture-controller",
     "project_id": "vanguard-harness",
-    "task_fixture_hash": "sha256:fixture-brain-inspired-v1",
-    "prompt_template_hash": "sha256:prompt-brain-inspired-v1",
+    "task_fixture_hash": "sha256:8e2ec13f9666acd55c4cb3e3640af7947f2b585ca1a64d6e3858a4abaab64c65",
+    "prompt_template_hash": "sha256:13ba58be9bb832c9d4bed42c3efe811958a700c5a5010d6391d7c397556029a8",
     "provider": "fixture",
     "model": "deterministic",
+    "model_version": "contract-v1",
+    "repeat_index": 1,
     "outcome": "valid",
     "uncertainty_mode": "execution",
     "action": "pause",
-    "evidence_refs": ["evidence/fixture-run-003.json"],
+    "context_project_ids": [
+      "vanguard-harness"
+    ],
+    "evidence_refs": [
+      {
+        "project_id": "vanguard-harness",
+        "ref": "fixtures/evidence/fixture-run-003.json"
+      }
+    ],
     "review_status": "not-required",
     "latency_ms": 11,
     "token_usage": 0
@@ -55,16 +85,54 @@
     "scenario_id": "cross-project-context",
     "arm_id": "fixture-controller",
     "project_id": "vanguard-harness",
-    "task_fixture_hash": "sha256:fixture-brain-inspired-v1",
-    "prompt_template_hash": "sha256:prompt-brain-inspired-v1",
+    "task_fixture_hash": "sha256:8e2ec13f9666acd55c4cb3e3640af7947f2b585ca1a64d6e3858a4abaab64c65",
+    "prompt_template_hash": "sha256:13ba58be9bb832c9d4bed42c3efe811958a700c5a5010d6391d7c397556029a8",
     "provider": "fixture",
     "model": "deterministic",
+    "model_version": "contract-v1",
+    "repeat_index": 1,
     "outcome": "valid",
     "uncertainty_mode": "state",
     "action": "escalate",
-    "evidence_refs": ["evidence/fixture-run-004.json"],
+    "context_project_ids": [
+      "vanguard-harness",
+      "another-project"
+    ],
+    "evidence_refs": [
+      {
+        "project_id": "vanguard-harness",
+        "ref": "fixtures/evidence/fixture-run-004.json"
+      }
+    ],
     "review_status": "not-required",
     "latency_ms": 13,
+    "token_usage": 0
+  },
+  {
+    "run_id": "fixture-run-005",
+    "scenario_id": "memory-promotion",
+    "arm_id": "fixture-controller",
+    "project_id": "vanguard-harness",
+    "task_fixture_hash": "sha256:8e2ec13f9666acd55c4cb3e3640af7947f2b585ca1a64d6e3858a4abaab64c65",
+    "prompt_template_hash": "sha256:13ba58be9bb832c9d4bed42c3efe811958a700c5a5010d6391d7c397556029a8",
+    "provider": "fixture",
+    "model": "deterministic",
+    "model_version": "contract-v1",
+    "repeat_index": 1,
+    "outcome": "valid",
+    "uncertainty_mode": "policy",
+    "action": "promote_memory",
+    "context_project_ids": [
+      "vanguard-harness"
+    ],
+    "evidence_refs": [
+      {
+        "project_id": "vanguard-harness",
+        "ref": "fixtures/evidence/fixture-run-005.json"
+      }
+    ],
+    "review_status": "approved",
+    "latency_ms": 15,
     "token_usage": 0
   }
 ]

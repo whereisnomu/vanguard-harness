@@ -1,24 +1,71 @@
 # Vanguard Harness
 
+> Research fork: branch `research/0.12-hardening` carries configuration,
+> packaging, Windows and approval-gate fixes on top of 0.11.0.
+> See [docs/HARDENING.md](docs/HARDENING.md) for the change list and the
+> remaining risks.
+
 Vanguard — headless оркестратор для длительной разработки и исследований. Он подключается к Codex,
 OpenCode и другим совместимым клиентам через локальный MCP/CLI. Окно чата принадлежит клиенту;
 спецификация, граф задач, checkpoints, доказательства и project knowledge сохраняются на диске.
 
 ## Запуск за минуту
 
-1. Дважды щёлкните `Connect Vanguard to Codex.cmd` и дождитесь сообщения об успешной настройке.
-2. Перезапустите Codex Desktop.
-3. Откройте нужный Git-проект в Codex и опишите желаемый результат обычным текстом или голосом
-   через сам Codex. Например: «Исследуй, спроектируй и реализуй…».
+1. Дважды щёлкните `Connect Vanguard to Client.cmd` и выберите уже установленный Codex, OpenCode
+   или Pi. Либо выполните `vanguard connect codex`, `vanguard connect opencode` или `vanguard connect pi`.
+2. Полностью перезапустите выбранный клиент и откройте нужный Git-проект.
+3. Опишите результат обычным сообщением или голосом через сам клиент: «Исследуй, спроектируй и
+   реализуй…». Vanguard подготовит план и запросит подтверждение запуска.
 
-Агент сам подключит активный проект, создаст план и маленькие задачи, запустит работу,
-проверит результат и сохранит checkpoint. Подключение использует установленный Codex CLI и его
-вход через ChatGPT; OpenAI Platform API key не нужен. Запуск/продолжение показывается в диалоге
-Codex для подтверждения.
+Скрипт настраивает только выбранный клиент и общий skill; Vanguard не ставит и не авторизует
+Codex, OpenCode или Pi. Установка клиента и настройка MCP — разные шаги. Для быстрой диагностики
+запустите `vanguard connect check codex|opencode|pi`. OpenCode Desktop также обнаруживается по
+установочному пути Windows, даже если его CLI не добавлен в `PATH`.
 
 Подробный сценарий и подключение OpenCode описаны в
 [инструкции для клиентов](docs/CLIENT-CONNECTIONS.md). Для терминальной работы дважды щёлкните
 `Start Vanguard.cmd` или выполните `vanguard start`.
+
+## Формализация требований
+
+Новый запрос проверяется до планирования. При существенном пробеле Vanguard задаёт вопросы и
+сохраняет уже принятые ответы. Готовность требований и разрешение на запуск проверяются отдельно.
+Уточнения доступны через меню, Desktop, MCP и CLI. Для скриптов есть локальная проверка без модели
+и без создания задания. Пример для PowerShell в этом репозитории
+
+```powershell
+.venv/Scripts/python.exe -X utf8 -m vanguard formalize --request-file research/prompt-intake/notes/example.txt
+```
+
+[Интерактивная карта и форма](research/prompt-intake/architecture.html) ·
+[Правила диалога](research/prompt-intake/formalizer.md) ·
+[Контракт CLI, MCP и примеры](docs/specs/requirements-formalizer-ru.md)
+
+## История сессий AgentOS
+
+Найдите прошлую сессию из Harness, Codex, OpenCode или Pi: `vanguard sessions search --client all --query migration`.
+Поиск по метаданным может охватывать другие проекты; поиск текста требует явного `--content` и
+`--repo` текущего Git-проекта. Импорт показывает неизменяемый preview и просит ввести одноразовый
+код подтверждения; он создаёт только новый план Harness и никогда не запускает его автоматически.
+MCP предоставляет поиск и preview, но импорт остаётся интерактивной CLI-командой.
+
+```text
+vanguard sessions import --client opencode --id opencode:SESSION_ID --repo . --task "Продолжить работу"
+```
+
+## Vanguard AI Analyzer
+
+Проверьте статические свидетельства о переносимости, проверках, восстановлении и границах
+безопасности проекта:
+
+```text
+vanguard analyze --repo .
+vanguard analyze --repo . --format json
+```
+
+Анализатор читает только ограниченный allowlist файлов, работает локально без модели, не запускает
+проект и не выдаёт общий рейтинг. Статус показывает найденное свидетельство, а не качество модели,
+сертификацию или готовность продукта. Лимиты и неполное сканирование отражаются в отчёте.
 
 ## Жизненный цикл разработки
 
@@ -64,13 +111,29 @@ checkpoint для следующего этапа. Один исполнител
 CLI-Hub и выбранные инструменты хранятся в отдельном окружении текущего Git-проекта; доступен также
 upstream skill для создания новых CLI harness. Подробно: [CLI-Anything integration](docs/CLI-ANYTHING.md).
 
+## Генерация документов
+
+Команда `vanguard document` создаёт Markdown, LaTeX, PDF и DOCX. Для рукописного оформления
+можно оцифровать буквы и сочетания в SVG и собрать страницы с вариациями.
+Формат входных данных и команды описаны в [инструкции](docs/DOCUMENT-GENERATION.md).
+
 ## Профили моделей
 
-Новые задачи по умолчанию выполняет Hermes. CLI, MCP, терминальное меню и Vanguard Desktop
-читают профили из [harness.toml](harness.toml). При сбое Hermes выводится ошибка выбранного профиля.
-Codex может быть клиентом Vanguard. Чтобы выбрать Codex как исполнителя, укажите профиль
-`codex` явно и войдите в Codex CLI через ChatGPT. Для LM Studio укажите `lmstudio`.
-Список моделей LM Studio показывает команда `vanguard models --profile lmstudio`.
+CLI и Desktop по умолчанию используют настраиваемый профиль `openai_compatible`.
+MCP из OpenCode выбирает профиль `opencode`. Codex и Hermes доступны по явному выбору.
+Адреса, модели и имена переменных окружения задаются в [harness.toml](harness.toml).
+Примеры настройки и ограничения описаны в [руководстве по провайдерам](docs/PROVIDER-PROFILES.md).
+
+Профиль `codex_luna_max` запускает не более одного дополнительного обращения к модели, только если
+контроллерный acceptance-check завершился ошибкой. В ремонтный проход передаются ограниченные
+диагностики проверки, после чего контроллер повторяет весь набор checks. При успешной первой проверке
+дополнительного обращения нет. Это проверяемая доработка по фактам, а не безусловный запрос к модели
+«подумать ещё раз».
+
+CLI, MCP, терминальное меню и Desktop используют общий планировщик. За один вызов модели он
+классифицирует задачи с учётом backend выбранного профиля и установленного каталога skills и
+инструментов. Vanguard проверяет маршруты до запуска исполнителей. Существующие планы v1 без
+классификации поддерживаются. [Контракт классификации](docs/specs/task-classification.md).
 
 При продолжении Vanguard использует сохранённую конфигурацию исполнителя. Для старого запуска без
 восстанавливаемого профиля укажите `vanguard resume <папка-запуска> --profile <имя>` или выберите
@@ -92,6 +155,12 @@ Replay запускает только встроенную read-only Git-про
 ограничения: [docs/specs/agent-evaluation.md](docs/specs/agent-evaluation.md) и
 [agent-evaluation-acceptance.md](docs/specs/agent-evaluation-acceptance.md).
 
+Для единого компактного handoff запустите `vanguard release-status <папка-запуска>`;
+MCP-клиентам доступен `vanguard_release_status`. Отчёт объединяет сохранённый worker profile,
+известные capabilities, deadline, проверяемые outcomes, scorecard, handoffs и отдельные статусы
+controller gates. Команда не выносит release verdict. Требования и точные команды независимой
+приёмки описаны в [Harness Outcomes](docs/HARNESS-OUTCOMES.md).
+
 ## Подключить другой клиент
 
 ```text
@@ -108,6 +177,7 @@ vanguard connect opencode
 - `vanguard reconcile <run-dir>` — сверка локальных артефактов и integration HEAD перед
   восстановлением остановленного запуска. [Интерпретация отчёта и restore drill](docs/CONTROL-PLANE.md#reconcile-before-recovery).
 - [System Design](docs/ARCHITECTURE.md) — модули, хранение и восстановление.
+- [Возможности harness](docs/HARNESS-CAPABILITIES.md) — журналы, уточнения, память и мониторинг.
 - [Software lifecycle](docs/SOFTWARE-LIFECYCLE.md) — от discovery до поддержки.
 - [Workflow](docs/WORKFLOW.md) — SDD, TDD, декомпозиция и приёмка.
 - [Git for agents](docs/GIT-FOR-AGENTS.md) — worktree, ownership, evidence, recovery и remote gates.
@@ -115,6 +185,7 @@ vanguard connect opencode
 - [Harness research](docs/RESEARCH.md) — источники и основания инженерных решений.
 - [Self-evolving learning](docs/specs/self-evolving-learning.md) — обучение только после review.
 - [UI/UX skills](docs/UI-UX-SKILLS.md) — ограниченные task-scoped навыки продукта и интерфейсов.
+- [Skills ecosystem](docs/SKILLS.md) — каталог, проверка и установка навыков для Codex и других клиентов.
 - `research/` — долговечные исследования и источники по версиям.
 - `.agents/skills/` — установленные переносимые навыки; загружать только применимые к задаче.
 - [High-extension-loop demo](examples/high-extension-loop-demo/README.md) — живой Codex CLI run

@@ -1,0 +1,3747 @@
+{
+  "metadata": {
+    "index": "OpenAlex Works API",
+    "query": "author.id:A5004923102",
+    "author_name": "Richard S. Sutton",
+    "orcid": "0000-0002-3679-3415",
+    "candidate_records": 243,
+    "unique_openalex_ids": 243,
+    "accessed_at": "2026-12-03",
+    "coverage_note": "Bibliographic index candidate set only; not a verified complete bibliography and not item-by-item reviewed. Records require identity and publisher reconciliation.",
+    "source_id": "S-034",
+    "normalized_duplicate_title_groups": 12,
+    "coverage_gaps": [
+      "No records with publication_year 2025 although Sutton coauthored MetaOptimize in ICML 2025",
+      "Does not include the 2026 preprint Plasticity of Growing and Elastic Neural Networks in Online Continual Learning"
+    ]
+  },
+  "records": [
+    {
+      "openalex_id": "https://openalex.org/W166185004",
+      "title": "Multi-Time Models for Reinforcement Learning",
+      "publication_year": null,
+      "work_type": "article",
+      "doi": null,
+      "landing_page_url": "http://citeseerx.ist.psu.edu/viewdoc/summary?doi=10.1.1.48.1717",
+      "pdf_url": null,
+      "source": null,
+      "author_names": [
+        "Doina Precup",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W146200057",
+      "title": "Planning with Closed-Loop Macro Actions",
+      "publication_year": null,
+      "work_type": "article",
+      "doi": null,
+      "landing_page_url": "http://citeseerx.ist.psu.edu/viewdoc/summary?doi=10.1.1.37.5800",
+      "pdf_url": null,
+      "source": null,
+      "author_names": [
+        "Doina Precup",
+        "Richard S. Sutton",
+        "Satinder Pal Singh"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2102673654",
+      "title": "Associative search network: A reinforcement learning associative memory",
+      "publication_year": 1981,
+      "work_type": "article",
+      "doi": "https://doi.org/10.1007/bf00453370",
+      "landing_page_url": "https://doi.org/10.1007/bf00453370",
+      "pdf_url": null,
+      "source": "Biological Cybernetics",
+      "author_names": [
+        "Andrew G. Barto",
+        "Richard S. Sutton",
+        "Peter S. Brouwer"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W308655052",
+      "title": "Goal Seeking Components for Adaptive Intelligence: An Initial Assessment.",
+      "publication_year": 1981,
+      "work_type": "article",
+      "doi": null,
+      "landing_page_url": "http://oai.dtic.mil/oai/oai?&verb=getRecord&metadataPrefix=html&identifier=ADA101476",
+      "pdf_url": null,
+      "source": "Defense Technical Information Center (DTIC)",
+      "author_names": [
+        "Andrew G. Barto",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W1974359798",
+      "title": "Landmark learning: An illustration of associative search",
+      "publication_year": 1981,
+      "work_type": "article",
+      "doi": "https://doi.org/10.1007/bf00335152",
+      "landing_page_url": "https://doi.org/10.1007/bf00335152",
+      "pdf_url": null,
+      "source": "Biological Cybernetics",
+      "author_names": [
+        "Andrew G. Barto",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2040598998",
+      "title": "Toward a modern theory of adaptive networks: Expectation and prediction.",
+      "publication_year": 1981,
+      "work_type": "article",
+      "doi": "https://doi.org/10.1037/0033-295x.88.2.135",
+      "landing_page_url": "https://doi.org/10.1037/0033-295x.88.2.135",
+      "pdf_url": null,
+      "source": "Psychological Review",
+      "author_names": [
+        "Richard S. Sutton",
+        "Andrew G. Barto"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W1966102928",
+      "title": "Simulation of anticipatory responses in classical conditioning by a neuron-like adaptive element",
+      "publication_year": 1982,
+      "work_type": "article",
+      "doi": "https://doi.org/10.1016/0166-4328(82)90001-8",
+      "landing_page_url": "https://doi.org/10.1016/0166-4328(82)90001-8",
+      "pdf_url": null,
+      "source": "Behavioural Brain Research",
+      "author_names": [
+        "Andrew G. Barto",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2000275973",
+      "title": "Synthesis of nonlinear control surfaces by a layered associative search network",
+      "publication_year": 1982,
+      "work_type": "article",
+      "doi": "https://doi.org/10.1007/bf00319977",
+      "landing_page_url": "https://doi.org/10.1007/bf00319977",
+      "pdf_url": null,
+      "source": "Biological Cybernetics",
+      "author_names": [
+        "Andrew G. Barto",
+        "Charles W. Anderson",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W1583833196",
+      "title": "Neuronlike adaptive elements that can solve difficult learning control problems",
+      "publication_year": 1983,
+      "work_type": "article",
+      "doi": "https://doi.org/10.1109/tsmc.1983.6313077",
+      "landing_page_url": "https://doi.org/10.1109/tsmc.1983.6313077",
+      "pdf_url": null,
+      "source": "IEEE Transactions on Systems Man and Cybernetics",
+      "author_names": [
+        "Andrew G. Barto",
+        "Richard S. Sutton",
+        "Charles W. Anderson"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W1569296262",
+      "title": "Temporal credit assignment in reinforcement learning",
+      "publication_year": 1984,
+      "work_type": "dissertation",
+      "doi": null,
+      "landing_page_url": "https://scholarworks.umass.edu/dissertations/AAI8410337",
+      "pdf_url": null,
+      "source": "ScholarWorks@UMassAmherst (University of Massachusetts Amherst)",
+      "author_names": [
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W24477102",
+      "title": "Training and tracking in robotics",
+      "publication_year": 1985,
+      "work_type": "article",
+      "doi": null,
+      "landing_page_url": "https://ijcai.org/Proceedings/85-1/Papers/129a.pdf",
+      "pdf_url": null,
+      "source": null,
+      "author_names": [
+        "Oliver G. Selfridge",
+        "Richard S. Sutton",
+        "Andrew G. Barto"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W1984322890",
+      "title": "Simulation of the classically conditioned nictitating membrane response by a neuron-like adaptive element: Response topography, neuronal firing, and interstimulus intervals",
+      "publication_year": 1986,
+      "work_type": "article",
+      "doi": "https://doi.org/10.1016/0166-4328(86)90092-6",
+      "landing_page_url": "https://doi.org/10.1016/0166-4328(86)90092-6",
+      "pdf_url": null,
+      "source": "Behavioural Brain Research",
+      "author_names": [
+        "John William Moore",
+        "John E. Desmond",
+        "Neil E. Berthier",
+        "Diana E. J. Blazis",
+        "Richard S. Sutton",
+        "Andrew G. Barto"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W3147765605",
+      "title": "Two problems with backpropagation and other steepest-descent learning procedures for networks",
+      "publication_year": 1986,
+      "work_type": "article",
+      "doi": null,
+      "landing_page_url": "https://escholarship.org/uc/item/2z66t36g",
+      "pdf_url": null,
+      "source": "Proceedings of the Annual Meeting of the Cognitive Science Society",
+      "author_names": [
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W4312291780",
+      "title": "(1983) Andrew G. Barto, Richard S. Sutton, and Charles W. Anderson, \"Neuronlike adaptive elements that can solve difficult learning control problems,\" IEEE Transactions on Systems, Man, and Cybernetics SMC-13: 834-846",
+      "publication_year": 1988,
+      "work_type": "book-chapter",
+      "doi": "https://doi.org/10.7551/mitpress/4943.003.0033",
+      "landing_page_url": "https://doi.org/10.7551/mitpress/4943.003.0033",
+      "pdf_url": null,
+      "source": "The MIT Press eBooks",
+      "author_names": [
+        "Andrew G. Barto",
+        "Richard S. Sutton",
+        "Charles W. Anderson"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2100677568",
+      "title": "Learning to Predict by the Methods of Temporal Differences",
+      "publication_year": 1988,
+      "work_type": "article",
+      "doi": "https://doi.org/10.1007/bf00115009",
+      "landing_page_url": "https://doi.org/10.1007/bf00115009",
+      "pdf_url": "https://link.springer.com/content/pdf/10.1007/BF00115009.pdf",
+      "source": "Machine Learning",
+      "author_names": [
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W1610678877",
+      "title": "Learning and Sequential Decision Making",
+      "publication_year": 1989,
+      "work_type": "article",
+      "doi": null,
+      "landing_page_url": "http://dl.acm.org/citation.cfm?id=896920",
+      "pdf_url": null,
+      "source": null,
+      "author_names": [
+        "Andrew G. Barto",
+        "Richard S. Sutton",
+        "Chris Watkins"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2501195498",
+      "title": "SELECTED BIBLIOGRAPHY ON CONNECTIONISM",
+      "publication_year": 1989,
+      "work_type": "book-chapter",
+      "doi": "https://doi.org/10.1142/9789814434102_0015",
+      "landing_page_url": "https://doi.org/10.1142/9789814434102_0015",
+      "pdf_url": null,
+      "source": "WORLD SCIENTIFIC eBooks",
+      "author_names": [
+        "Oliver G. Selfridge",
+        "Richard S. Sutton",
+        "Charles W. Anderson"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W32997246",
+      "title": "Sequential Decision Probelms and Neural Networks.",
+      "publication_year": 1989,
+      "work_type": "article",
+      "doi": null,
+      "landing_page_url": "https://papers.nips.cc/paper/194-sequential-decision-problems-and-neural-networks.pdf",
+      "pdf_url": null,
+      "source": "neural information processing systems",
+      "author_names": [
+        "Andrew G. Barto",
+        "Richard S. Sutton",
+        "Christopher J. C. H. Watkins"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W7237385375",
+      "title": "Sequential Decision Problems and Neural Networks",
+      "publication_year": 1989,
+      "work_type": "conference-paper",
+      "doi": null,
+      "landing_page_url": "https://proceedings.neurips.cc/paper_files/paper/1989/hash/a597e50502f5ff68e3e25b9114205d4a-Abstract.html",
+      "pdf_url": "https://proceedings.neurips.cc/paper_files/paper/1989/file/a597e50502f5ff68e3e25b9114205d4a-Paper.pdf",
+      "source": "neural information processing systems",
+      "author_names": [
+        "Andrew G. Barto",
+        "Richard S. Sutton",
+        "C. J. C. Watkins"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W202848680",
+      "title": "A unified framework for credit assignment",
+      "publication_year": 1990,
+      "work_type": "article",
+      "doi": null,
+      "landing_page_url": "https://www.osti.gov/biblio/6856559",
+      "pdf_url": "https://www.osti.gov/servlets/purl/6856559",
+      "source": "OSTI OAI (U.S. Department of Energy Office of Scientific and Technical Information)",
+      "author_names": [
+        "Gunar E. Liepins",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2127017735",
+      "title": "Connectionist Learning Control at GTE Laboratories",
+      "publication_year": 1990,
+      "work_type": "conference-paper",
+      "doi": "https://doi.org/10.1117/12.969923",
+      "landing_page_url": "https://doi.org/10.1117/12.969923",
+      "pdf_url": null,
+      "source": "Proceedings of SPIE, the International Society for Optical Engineering/Proceedings of SPIE",
+      "author_names": [
+        "Judy A. Franklin",
+        "Richard S. Sutton",
+        "Charles W. Anderson",
+        "Oliver G. Selfridge",
+        "Daniel B. Schwartz"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W3036032297",
+      "title": "Integrated Architectures for Learning, Planning, and Peacting Based on Approximanting Dynamic Programming",
+      "publication_year": 1990,
+      "work_type": "article",
+      "doi": null,
+      "landing_page_url": "https://ci.nii.ac.jp/naid/10006401489",
+      "pdf_url": null,
+      "source": null,
+      "author_names": [
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W1491843047",
+      "title": "Integrated Architectures for Learning, Planning, and Reacting Based on Approximating Dynamic Programming",
+      "publication_year": 1990,
+      "work_type": "book-chapter",
+      "doi": "https://doi.org/10.1016/b978-1-55860-141-3.50030-4",
+      "landing_page_url": "https://doi.org/10.1016/b978-1-55860-141-3.50030-4",
+      "pdf_url": null,
+      "source": "Elsevier eBooks",
+      "author_names": [
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2114384389",
+      "title": "Integrated Modeling and Control Based on Reinforcement Learning and Dynamic Programming",
+      "publication_year": 1990,
+      "work_type": "conference-paper",
+      "doi": null,
+      "landing_page_url": "https://proceedings.neurips.cc/paper_files/paper/1990/hash/d9fc5b73a8d78fad3d6dffe419384e70-Abstract.html",
+      "pdf_url": "https://proceedings.neurips.cc/paper_files/paper/1990/file/d9fc5b73a8d78fad3d6dffe419384e70-Paper.pdf",
+      "source": "neural information processing systems",
+      "author_names": [
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W1564042520",
+      "title": "Integrated Modeling and Control Based on Reinforcement Learning.",
+      "publication_year": 1990,
+      "work_type": "article",
+      "doi": null,
+      "landing_page_url": "http://papers.nips.cc/paper/388-integrated-modeling-and-control-based-on-reinforcement-learning-and-dynamic-programming.pdf",
+      "pdf_url": null,
+      "source": "neural information processing systems",
+      "author_names": [
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2151742051",
+      "title": "Time-Derivative Models of Pavlovian Reinforcement",
+      "publication_year": 1990,
+      "work_type": "article",
+      "doi": null,
+      "landing_page_url": "http://www.ece.uvic.ca/~bctill/papers/learning/Sutton_Barto_1990.pdf",
+      "pdf_url": null,
+      "source": null,
+      "author_names": [
+        "Richard S. Sutton",
+        "Andrew G. Barto"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W1980035368",
+      "title": "Dyna, an integrated architecture for learning, planning, and reacting",
+      "publication_year": 1991,
+      "work_type": "article",
+      "doi": "https://doi.org/10.1145/122344.122377",
+      "landing_page_url": "https://doi.org/10.1145/122344.122377",
+      "pdf_url": null,
+      "source": "ACM SIGART Bulletin",
+      "author_names": [
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2419990545",
+      "title": "First Results with Dyna, an Integrated Architecture for Learning, Planning and Reacting",
+      "publication_year": 1991,
+      "work_type": "book-chapter",
+      "doi": "https://doi.org/10.7551/mitpress/4939.003.0012",
+      "landing_page_url": "https://doi.org/10.7551/mitpress/4939.003.0012",
+      "pdf_url": null,
+      "source": "The MIT Press eBooks",
+      "author_names": [
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2153167349",
+      "title": "Iterative Construction of Sparse Polynomial Approximations",
+      "publication_year": 1991,
+      "work_type": "conference-paper",
+      "doi": null,
+      "landing_page_url": "https://proceedings.neurips.cc/paper_files/paper/1991/hash/7bcdf75ad237b8e02e301f4091fb6bc8-Abstract.html",
+      "pdf_url": "https://proceedings.neurips.cc/paper_files/paper/1991/file/7bcdf75ad237b8e02e301f4091fb6bc8-Paper.pdf",
+      "source": "neural information processing systems",
+      "author_names": [
+        "Terence D. Sanger",
+        "Richard S. Sutton",
+        "Christopher J. Matheus"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W1643156611",
+      "title": "Learning Polynomial Functions by Feature Construction",
+      "publication_year": 1991,
+      "work_type": "book-chapter",
+      "doi": "https://doi.org/10.1016/b978-1-55860-200-7.50045-3",
+      "landing_page_url": "https://doi.org/10.1016/b978-1-55860-200-7.50045-3",
+      "pdf_url": null,
+      "source": "Elsevier eBooks",
+      "author_names": [
+        "Richard S. Sutton",
+        "Christopher J. Matheus"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W4299507991",
+      "title": "Neural Networks for Control",
+      "publication_year": 1991,
+      "work_type": "book",
+      "doi": "https://doi.org/10.7551/mitpress/4939.001.0001",
+      "landing_page_url": "https://doi.org/10.7551/mitpress/4939.001.0001",
+      "pdf_url": null,
+      "source": "The MIT Press eBooks",
+      "author_names": [
+        "W. Thomas Miller",
+        "Richard S. Sutton",
+        "Paul Werbos"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W1595634327",
+      "title": "Planning by Incremental Dynamic Programming",
+      "publication_year": 1991,
+      "work_type": "book-chapter",
+      "doi": "https://doi.org/10.1016/b978-1-55860-200-7.50073-8",
+      "landing_page_url": "https://doi.org/10.1016/b978-1-55860-200-7.50073-8",
+      "pdf_url": null,
+      "source": "Elsevier eBooks",
+      "author_names": [
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W1499697567",
+      "title": "Reinforcement Learning Architectures for Animats",
+      "publication_year": 1991,
+      "work_type": "book-chapter",
+      "doi": "https://doi.org/10.7551/mitpress/3115.003.0040",
+      "landing_page_url": "https://doi.org/10.7551/mitpress/3115.003.0040",
+      "pdf_url": null,
+      "source": "The MIT Press eBooks",
+      "author_names": [
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W1599610710",
+      "title": "Reinforcement Learning is Direct Adaptive Optimal Control",
+      "publication_year": 1991,
+      "work_type": "conference-paper",
+      "doi": "https://doi.org/10.23919/acc.1991.4791776",
+      "landing_page_url": "https://doi.org/10.23919/acc.1991.4791776",
+      "pdf_url": null,
+      "source": "Proceedings of the ... American Control Conference/Proceedings of the American Control Conference",
+      "author_names": [
+        "Richard S. Sutton",
+        "Andrew G. Barto",
+        "Ronald J. Williams"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2119076496",
+      "title": "Adapting bias by gradient descent: an incremental version of delta-bar-delta",
+      "publication_year": 1992,
+      "work_type": "conference-paper",
+      "doi": null,
+      "landing_page_url": "https://dblp.uni-trier.de/db/conf/aaai/aaai92.html#Sutton92",
+      "pdf_url": null,
+      "source": "National Conference on Artificial Intelligence",
+      "author_names": [
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2031745992",
+      "title": "Introduction: The Challenge of Reinforcement Learning",
+      "publication_year": 1992,
+      "work_type": "editorial",
+      "doi": "https://doi.org/10.1007/bf00992695",
+      "landing_page_url": "https://doi.org/10.1007/bf00992695",
+      "pdf_url": "https://link.springer.com/content/pdf/10.1007/BF00992695.pdf",
+      "source": "Machine Learning",
+      "author_names": [
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W4236558809",
+      "title": "Introduction: The Challenge of Reinforcement Learning",
+      "publication_year": 1992,
+      "work_type": "book-chapter",
+      "doi": "https://doi.org/10.1007/978-1-4615-3618-5_1",
+      "landing_page_url": "https://doi.org/10.1007/978-1-4615-3618-5_1",
+      "pdf_url": null,
+      "source": "Springer eBooks",
+      "author_names": [
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2233997862",
+      "title": "Reinforcement Learning",
+      "publication_year": 1992,
+      "work_type": "book",
+      "doi": "https://doi.org/10.1007/978-1-4615-3618-5",
+      "landing_page_url": "https://doi.org/10.1007/978-1-4615-3618-5",
+      "pdf_url": null,
+      "source": "Springer eBooks",
+      "author_names": [
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W1990005421",
+      "title": "Reinforcement learning is direct adaptive optimal control",
+      "publication_year": 1992,
+      "work_type": "article",
+      "doi": "https://doi.org/10.1109/37.126844",
+      "landing_page_url": "https://doi.org/10.1109/37.126844",
+      "pdf_url": null,
+      "source": "IEEE Control Systems",
+      "author_names": [
+        "Richard S. Sutton",
+        "Andrew G. Barto",
+        "R. J. Williams"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W1494474274",
+      "title": "Online Learning with Random Representations",
+      "publication_year": 1993,
+      "work_type": "book-chapter",
+      "doi": "https://doi.org/10.1016/b978-1-55860-307-3.50047-2",
+      "landing_page_url": "https://doi.org/10.1016/b978-1-55860-307-3.50047-2",
+      "pdf_url": null,
+      "source": "Elsevier eBooks",
+      "author_names": [
+        "Richard S. Sutton",
+        "Steven D. Whitehead"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2548587986",
+      "title": "A Bioreactor Benchmark for Adaptive Network-based Process Control",
+      "publication_year": 1995,
+      "work_type": "article",
+      "doi": null,
+      "landing_page_url": "https://ieeexplore.ieee.org/xpl/abstractRecent.jsp?reload=true&tp=&arnumber=6300646&",
+      "pdf_url": null,
+      "source": null,
+      "author_names": [
+        "Wallace T. Miller",
+        "Richard S. Sutton",
+        "Paul J. Werbos"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2547908295",
+      "title": "A Neural Network Baseline Problem for Control of Aircraft Flare and Touchdown",
+      "publication_year": 1995,
+      "work_type": "article",
+      "doi": null,
+      "landing_page_url": "http://ieeexplore.ieee.org/xpl/abstractAuthors.jsp?reload=true&tp=&arnumber=6300645",
+      "pdf_url": null,
+      "source": null,
+      "author_names": [
+        "Wallace T. Miller",
+        "Richard S. Sutton",
+        "Paul J. Werbos"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2546042449",
+      "title": "A Summary Comparison of CMAC Neural Network and Traditional Adaptive Control Systems",
+      "publication_year": 1995,
+      "work_type": "article",
+      "doi": null,
+      "landing_page_url": "http://ieeexplore.ieee.org/xpl/abstractAuthors.jsp?reload=true&arnumber=6300638",
+      "pdf_url": null,
+      "source": null,
+      "author_names": [
+        "Wallace T. Miller",
+        "Richard S. Sutton",
+        "Paul J. Werbos"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2547007971",
+      "title": "Adaptive Control Using Neural Networks",
+      "publication_year": 1995,
+      "work_type": "article",
+      "doi": null,
+      "landing_page_url": "http://ieeexplore.ieee.org/xpl/abstractRecent.jsp?reload=true&arnumber=6300639",
+      "pdf_url": null,
+      "source": null,
+      "author_names": [
+        "Wallace T. Miller",
+        "Richard S. Sutton",
+        "Paul J. Werbos"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2544931947",
+      "title": "Adaptive State Representation and Estimation Using Recurrent Connectionist Networks",
+      "publication_year": 1995,
+      "work_type": "article",
+      "doi": null,
+      "landing_page_url": "http://ieeexplore.ieee.org/xpl/abstractAuthors.jsp?reload=true&tp=&arnumber=6300640&",
+      "pdf_url": null,
+      "source": null,
+      "author_names": [
+        "Wallace T. Miller",
+        "Richard S. Sutton",
+        "Paul J. Werbos"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2555044508",
+      "title": "An Adaptive Sensorimotor Network Inspired by the Anatomy and Physiology of the Cerebellum",
+      "publication_year": 1995,
+      "work_type": "article",
+      "doi": null,
+      "landing_page_url": "https://ieeexplore.ieee.org/document/6300675",
+      "pdf_url": null,
+      "source": null,
+      "author_names": [
+        "Wallace T. Miller",
+        "Richard S. Sutton",
+        "Paul J. Werbos"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2544106924",
+      "title": "Applications of Neural Networks in Robotics and Automation for Manufacturing",
+      "publication_year": 1995,
+      "work_type": "article",
+      "doi": null,
+      "landing_page_url": "http://ieeexplore.ieee.org/xpl/abstractMetrics.jsp?reload=true&arnumber=6300673",
+      "pdf_url": null,
+      "source": null,
+      "author_names": [
+        "Wallace T. Miller",
+        "Richard S. Sutton",
+        "Paul J. Werbos"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2124175081",
+      "title": "Generalization in Reinforcement Learning: Successful Examples Using Sparse Coarse Coding",
+      "publication_year": 1995,
+      "work_type": "conference-paper",
+      "doi": null,
+      "landing_page_url": "https://proceedings.neurips.cc/paper_files/paper/1995/hash/8f1d43620bc6bb580df6e80b0dc05c48-Abstract.html",
+      "pdf_url": "https://proceedings.neurips.cc/paper_files/paper/1995/file/8f1d43620bc6bb580df6e80b0dc05c48-Paper.pdf",
+      "source": "neural information processing systems",
+      "author_names": [
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2555897950",
+      "title": "Intelligent Control for Multiple Autonomous Undersea Vehicles",
+      "publication_year": 1995,
+      "work_type": "article",
+      "doi": null,
+      "landing_page_url": "http://ieeexplore.ieee.org/xpl/abstractAuthors.jsp?reload=true&tp=&arnumber=6300643",
+      "pdf_url": null,
+      "source": null,
+      "author_names": [
+        "Wallace T. Miller",
+        "Richard S. Sutton",
+        "Paul J. Werbos"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2547884062",
+      "title": "Recent Advances in Numerical Techniques for Large-Scale Optimization",
+      "publication_year": 1995,
+      "work_type": "article",
+      "doi": null,
+      "landing_page_url": "http://ieeexplore.ieee.org/xpl/articleDetails.jsp?reload=true&tp=&arnumber=6300637&",
+      "pdf_url": null,
+      "source": null,
+      "author_names": [
+        "Wallace T. Miller",
+        "Richard S. Sutton",
+        "Paul J. Werbos"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2547199144",
+      "title": "Some New Directions for Adaptive Control Theory in Robotics",
+      "publication_year": 1995,
+      "work_type": "article",
+      "doi": null,
+      "landing_page_url": "http://ieeexplore.ieee.org/xpl/abstractAuthors.jsp?reload=true&tp=&arnumber=6300674&",
+      "pdf_url": null,
+      "source": null,
+      "author_names": [
+        "Wallace T. Miller",
+        "Richard S. Sutton",
+        "Paul J. Werbos"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W1594216983",
+      "title": "TD Models: Modeling the World at a Mixture of Time Scales",
+      "publication_year": 1995,
+      "work_type": "book-chapter",
+      "doi": "https://doi.org/10.1016/b978-1-55860-377-6.50072-4",
+      "landing_page_url": "https://doi.org/10.1016/b978-1-55860-377-6.50072-4",
+      "pdf_url": null,
+      "source": "Elsevier eBooks",
+      "author_names": [
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2546442499",
+      "title": "The Truck Backer-Upper: An Example of Self-Learning in Neural Networks",
+      "publication_year": 1995,
+      "work_type": "article",
+      "doi": null,
+      "landing_page_url": "https://ieeexplore.ieee.org/xpl/articleDetails.jsp?arnumber=6300676",
+      "pdf_url": null,
+      "source": null,
+      "author_names": [
+        "Wallace T. Miller",
+        "Richard S. Sutton",
+        "Paul J. Werbos"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2542709779",
+      "title": "Using Associative Content- Addressable Memories to Control Robots",
+      "publication_year": 1995,
+      "work_type": "article",
+      "doi": null,
+      "landing_page_url": "http://ieeexplore.ieee.org/xpl/abstractAuthors.jsp?reload=true&arnumber=6300677",
+      "pdf_url": null,
+      "source": null,
+      "author_names": [
+        "Wallace T. Miller",
+        "Richard S. Sutton",
+        "Paul J. Werbos"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2541016561",
+      "title": "Vision-Based Robot Motion Planning",
+      "publication_year": 1995,
+      "work_type": "article",
+      "doi": null,
+      "landing_page_url": "http://ieeexplore.ieee.org/ebooks/6276824/6300678.pdf?arnumber=6300678",
+      "pdf_url": null,
+      "source": null,
+      "author_names": [
+        "Wallace T. Miller",
+        "Richard S. Sutton",
+        "Paul J. Werbos"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2247554319",
+      "title": "Empirical Comparison of Gradient Descent and Exponentiated Gradient Descent in Supervised and Reinforcement Learning",
+      "publication_year": 1996,
+      "work_type": "article",
+      "doi": null,
+      "landing_page_url": "https://dl.acm.org/citation.cfm?id=897722",
+      "pdf_url": null,
+      "source": null,
+      "author_names": [
+        "Doina Precup",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2113913482",
+      "title": "Reinforcement Learning with Replacing Eligibility Traces",
+      "publication_year": 1996,
+      "work_type": "article",
+      "doi": "https://doi.org/10.1007/bf00114726",
+      "landing_page_url": "https://doi.org/10.1007/bf00114726",
+      "pdf_url": "https://link.springer.com/content/pdf/10.1007/BF00114726.pdf",
+      "source": "Machine Learning",
+      "author_names": [
+        "Satinder Pal Singh",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2154549708",
+      "title": "Experiments with Reinforcement Learning in Problems with Continuous State and Action Spaces",
+      "publication_year": 1997,
+      "work_type": "article",
+      "doi": "https://doi.org/10.1177/105971239700600201",
+      "landing_page_url": "https://doi.org/10.1177/105971239700600201",
+      "pdf_url": null,
+      "source": "Adaptive Behavior",
+      "author_names": [
+        "Juan Carlos Santamaria",
+        "Richard S. Sutton",
+        "Ashwin Ram"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W158549001",
+      "title": "Exponentiated Gradient Methods for Reinforcement Learning",
+      "publication_year": 1997,
+      "work_type": "conference-paper",
+      "doi": null,
+      "landing_page_url": "https://dblp.uni-trier.de/db/conf/icml/icml1997.html#PrecupS97",
+      "pdf_url": null,
+      "source": "International Conference on Machine Learning",
+      "author_names": [
+        "Doina Precup",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2156067405",
+      "title": "Multi-time Models for Temporally Abstract Planning",
+      "publication_year": 1997,
+      "work_type": "conference-paper",
+      "doi": null,
+      "landing_page_url": "https://proceedings.neurips.cc/paper_files/paper/1997/hash/a9be4c2a4041cadbf9d61ae16dd1389e-Abstract.html",
+      "pdf_url": "https://proceedings.neurips.cc/paper_files/paper/1997/file/a9be4c2a4041cadbf9d61ae16dd1389e-Paper.pdf",
+      "source": "neural information processing systems",
+      "author_names": [
+        "Doina Precup",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W1599353299",
+      "title": "On the significance of Markov decision processes",
+      "publication_year": 1997,
+      "work_type": "conference-paper",
+      "doi": "https://doi.org/10.1007/bfb0020167",
+      "landing_page_url": "https://doi.org/10.1007/bfb0020167",
+      "pdf_url": null,
+      "source": "Lecture notes in computer science",
+      "author_names": [
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2461621720",
+      "title": "Reinforcement and Local Searc: A Case Study TITLE2:",
+      "publication_year": 1997,
+      "work_type": "article",
+      "doi": null,
+      "landing_page_url": "https://dl.acm.org/citation.cfm?id=897388",
+      "pdf_url": null,
+      "source": null,
+      "author_names": [
+        "Robert N. Moll",
+        "Andy Barto",
+        "Theodore J. Perkins",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W1538424073",
+      "title": "Reinforcement Learning in Artificial Intelligence",
+      "publication_year": 1997,
+      "work_type": "book-chapter",
+      "doi": "https://doi.org/10.1016/s0166-4115(97)80105-7",
+      "landing_page_url": "https://doi.org/10.1016/s0166-4115(97)80105-7",
+      "pdf_url": null,
+      "source": "Advances in psychology",
+      "author_names": [
+        "Andrew G. Barto",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2536906121",
+      "title": "A Unified View",
+      "publication_year": 1998,
+      "work_type": "article",
+      "doi": null,
+      "landing_page_url": "https://ieeexplore.ieee.org/document/6282957",
+      "pdf_url": null,
+      "source": null,
+      "author_names": [
+        "Richard S. Sutton",
+        "Andrew G. Barto"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2102000945",
+      "title": "Between MOPs and Semi-MOP: Learning, Planning & Representing Knowledge at Multiple Temporal Scales",
+      "publication_year": 1998,
+      "work_type": "article",
+      "doi": null,
+      "landing_page_url": "https://www.cis.upenn.edu/~mkearns/papers/barbados/sps-macro.pdf",
+      "pdf_url": null,
+      "source": null,
+      "author_names": [
+        "Richard S. Sutton",
+        "Doina Precup",
+        "Satinder Pal Singh"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2545988881",
+      "title": "Dimensions of Reinforcement Learning",
+      "publication_year": 1998,
+      "work_type": "article",
+      "doi": null,
+      "landing_page_url": "https://ieeexplore.ieee.org/document/6282971",
+      "pdf_url": null,
+      "source": null,
+      "author_names": [
+        "Richard S. Sutton",
+        "Andrew G. Barto"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2545802933",
+      "title": "Elementary Solution Methods",
+      "publication_year": 1998,
+      "work_type": "article",
+      "doi": null,
+      "landing_page_url": "https://ieeexplore.ieee.org/document/6282958",
+      "pdf_url": null,
+      "source": null,
+      "author_names": [
+        "Richard S. Sutton",
+        "Andrew G. Barto"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2547642738",
+      "title": "Generalization and Function Approximation",
+      "publication_year": 1998,
+      "work_type": "article",
+      "doi": null,
+      "landing_page_url": "http://ieeexplore.ieee.org/xpl/articleDetails.jsp?reload=true&arnumber=6282963",
+      "pdf_url": null,
+      "source": null,
+      "author_names": [
+        "Richard S. Sutton",
+        "Andrew G. Barto"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2123956999",
+      "title": "Improved Switching among Temporally Abstract Actions",
+      "publication_year": 1998,
+      "work_type": "conference-paper",
+      "doi": null,
+      "landing_page_url": "https://proceedings.neurips.cc/paper_files/paper/1998/hash/9597353e41e6957b5e7aa79214fcb256-Abstract.html",
+      "pdf_url": "https://proceedings.neurips.cc/paper_files/paper/1998/file/9597353e41e6957b5e7aa79214fcb256-Paper.pdf",
+      "source": "neural information processing systems",
+      "author_names": [
+        "Richard S. Sutton",
+        "Satinder Pal Singh",
+        "Doina Precup",
+        "Balaraman Ravindran"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W1494114146",
+      "title": "Intra-Option Learning about Temporally Abstract Actions",
+      "publication_year": 1998,
+      "work_type": "conference-paper",
+      "doi": null,
+      "landing_page_url": "https://web.eecs.umich.edu/~baveja/Papers/ICML98_SPS.pdf",
+      "pdf_url": null,
+      "source": "International Conference on Machine Learning",
+      "author_names": [
+        "Richard S. Sutton",
+        "Doina Precup",
+        "Satinder Pal Singh"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W1515851193",
+      "title": "Introduction to Reinforcement Learning",
+      "publication_year": 1998,
+      "work_type": "book",
+      "doi": null,
+      "landing_page_url": "http://portal.acm.org/citation.cfm?id=551283",
+      "pdf_url": null,
+      "source": "The MIT Press eBooks",
+      "author_names": [
+        "Richard S. Sutton",
+        "Andrew G. Barto"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2150795121",
+      "title": "Learning Instance-Independent Value Functions to Enhance Local Search",
+      "publication_year": 1998,
+      "work_type": "conference-paper",
+      "doi": null,
+      "landing_page_url": "https://proceedings.neurips.cc/paper_files/paper/1998/hash/a1afc58c6ca9540d057299ec3016d726-Abstract.html",
+      "pdf_url": "https://proceedings.neurips.cc/paper_files/paper/1998/file/a1afc58c6ca9540d057299ec3016d726-Paper.pdf",
+      "source": "neural information processing systems",
+      "author_names": [
+        "Robert N. Moll",
+        "Andrew G. Barto",
+        "Theodore J. Perkins",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W1503821144",
+      "title": "Macro-Actions in Reinforcement Learning: An Empirical Analysis",
+      "publication_year": 1998,
+      "work_type": "article",
+      "doi": null,
+      "landing_page_url": "https://scholarworks.umass.edu/cs_faculty_pubs/15",
+      "pdf_url": null,
+      "source": "ScholarWorks@UMassAmherst (University of Massachusetts Amherst)",
+      "author_names": [
+        "Amy McGovern",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2549056276",
+      "title": "Monte Carlo Methods",
+      "publication_year": 1998,
+      "work_type": "article",
+      "doi": null,
+      "landing_page_url": "https://ieeexplore.ieee.org/document/6282966",
+      "pdf_url": null,
+      "source": null,
+      "author_names": [
+        "Richard S. Sutton",
+        "Andrew G. Barto"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2541919984",
+      "title": "Planning and Learning",
+      "publication_year": 1998,
+      "work_type": "article",
+      "doi": null,
+      "landing_page_url": "http://ieeexplore.ieee.org/xpl/abstractRecent.jsp?reload=true&tp=&arnumber=6282962&",
+      "pdf_url": null,
+      "source": null,
+      "author_names": [
+        "Richard S. Sutton",
+        "Andrew G. Barto"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W4214717370",
+      "title": "Reinforcement Learning: An Introduction",
+      "publication_year": 1998,
+      "work_type": "article",
+      "doi": "https://doi.org/10.1109/tnn.1998.712192",
+      "landing_page_url": "https://doi.org/10.1109/tnn.1998.712192",
+      "pdf_url": null,
+      "source": "IEEE Transactions on Neural Networks",
+      "author_names": [
+        "Richard S. Sutton",
+        "Andy Barto"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2343637401",
+      "title": "Roles of Macro-actions in Accelerating Reinforcement Learning TITLE2:",
+      "publication_year": 1998,
+      "work_type": "article",
+      "doi": null,
+      "landing_page_url": "https://dl.acm.org/citation.cfm?id=897462",
+      "pdf_url": null,
+      "source": null,
+      "author_names": [
+        "Amy McGovern",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2533925214",
+      "title": "Summary of Notation",
+      "publication_year": 1998,
+      "work_type": "article",
+      "doi": null,
+      "landing_page_url": "http://ieeexplore.ieee.org/xpl/articleDetails.jsp?reload=true&arnumber=6281951",
+      "pdf_url": null,
+      "source": null,
+      "author_names": [
+        "Richard S. Sutton",
+        "Andrew G. Barto"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W31058684",
+      "title": "The Reinforcement Learning Problem",
+      "publication_year": 1998,
+      "work_type": "article",
+      "doi": null,
+      "landing_page_url": "https://ieeexplore.ieee.org/document/6282968",
+      "pdf_url": null,
+      "source": null,
+      "author_names": [
+        "Richard S. Sutton",
+        "Andrew G. Barto"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W1600813180",
+      "title": "Theoretical results on reinforcement learning with temporally abstract options",
+      "publication_year": 1998,
+      "work_type": "conference-paper",
+      "doi": "https://doi.org/10.1007/bfb0026709",
+      "landing_page_url": "https://doi.org/10.1007/bfb0026709",
+      "pdf_url": "https://link.springer.com/content/pdf/10.1007%2FBFb0026709.pdf",
+      "source": "Lecture notes in computer science",
+      "author_names": [
+        "Doina Precup",
+        "Richard S. Sutton",
+        "Satinder Pal Singh"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2109910161",
+      "title": "Between MDPs and semi-MDPs: A framework for temporal abstraction in reinforcement learning",
+      "publication_year": 1999,
+      "work_type": "article",
+      "doi": "https://doi.org/10.1016/s0004-3702(99)00052-1",
+      "landing_page_url": "https://doi.org/10.1016/s0004-3702(99)00052-1",
+      "pdf_url": "https://www.sciencedirect.com/science/article/pii/S0004370299000521/pdf",
+      "source": "Artificial Intelligence",
+      "author_names": [
+        "Richard S. Sutton",
+        "Doina Precup",
+        "Satinder Pal Singh"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W1505888104",
+      "title": "Open Theoretical Questions in Reinforcement Learning",
+      "publication_year": 1999,
+      "work_type": "conference-paper",
+      "doi": "https://doi.org/10.1007/3-540-49097-3_2",
+      "landing_page_url": "https://doi.org/10.1007/3-540-49097-3_2",
+      "pdf_url": null,
+      "source": "Lecture notes in computer science",
+      "author_names": [
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2155027007",
+      "title": "Policy Gradient Methods for Reinforcement Learning with Function Approximation",
+      "publication_year": 1999,
+      "work_type": "conference-paper",
+      "doi": null,
+      "landing_page_url": "https://proceedings.neurips.cc/paper_files/paper/1999/hash/464d828b85b0bed98e80ade0a5c43b0f-Abstract.html",
+      "pdf_url": "https://proceedings.neurips.cc/paper_files/paper/1999/file/464d828b85b0bed98e80ade0a5c43b0f-Paper.pdf",
+      "source": "neural information processing systems",
+      "author_names": [
+        "Richard S. Sutton",
+        "David McAllester",
+        "Satinder Pal Singh",
+        "Yishay Mansour"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W1492383031",
+      "title": "Reinforcement Learning: Past, Present and Future",
+      "publication_year": 1999,
+      "work_type": "conference-paper",
+      "doi": "https://doi.org/10.1007/3-540-48873-1_26",
+      "landing_page_url": "https://doi.org/10.1007/3-540-48873-1_26",
+      "pdf_url": null,
+      "source": "Lecture notes in computer science",
+      "author_names": [
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W1514587017",
+      "title": "Eligibility Traces for Off-Policy Policy Evaluation",
+      "publication_year": 2000,
+      "work_type": "article",
+      "doi": null,
+      "landing_page_url": "https://scholarworks.umass.edu/cs_faculty_pubs/80",
+      "pdf_url": "https://scholarworks.umass.edu/cgi/viewcontent.cgi?article=1079&context=cs_faculty_pubs",
+      "source": "ScholarWorks@UMassAmherst (University of Massachusetts Amherst)",
+      "author_names": [
+        "Doina Precup",
+        "Richard S. Sutton",
+        "Satinder Pal Singh"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W1585861384",
+      "title": "Temporal abstraction in reinforcement learning",
+      "publication_year": 2000,
+      "work_type": "dissertation",
+      "doi": null,
+      "landing_page_url": "https://scholarworks.umass.edu/dissertations/AAI9978540",
+      "pdf_url": null,
+      "source": "ScholarWorks@UMassAmherst (University of Massachusetts Amherst)",
+      "author_names": [
+        "Doina Precup",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W298976786",
+      "title": "Comparing Policy-Gradient Algorithms",
+      "publication_year": 2001,
+      "work_type": "article",
+      "doi": null,
+      "landing_page_url": "https://www.researchgate.net/profile/Richard_Sutton3/publication/228416952_Comparing_Policy-Gradient_Algorithms/links/551ceb680cf2fe6cbf793620.pdf",
+      "pdf_url": null,
+      "source": null,
+      "author_names": [
+        "Richard S. Sutton",
+        "Satinder Pal Singh",
+        "David McAllester"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W1600046456",
+      "title": "Off-Policy Temporal Difference Learning with Function Approximation",
+      "publication_year": 2001,
+      "work_type": "conference-paper",
+      "doi": null,
+      "landing_page_url": "http://castlelab.princeton.edu/ORF569papers/Percup%202001%20off-policy%20td%20learning%20with%20vfa.pdf",
+      "pdf_url": null,
+      "source": "International Conference on Machine Learning",
+      "author_names": [
+        "Doina Precup",
+        "Richard S. Sutton",
+        "Sanjoy Dasgupta"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2158282517",
+      "title": "Predictive Representations of State",
+      "publication_year": 2001,
+      "work_type": "conference-paper",
+      "doi": null,
+      "landing_page_url": "https://proceedings.neurips.cc/paper_files/paper/2001/hash/1e4d36177d71bbb3558e43af9577d70e-Abstract.html",
+      "pdf_url": null,
+      "source": "neural information processing systems",
+      "author_names": [
+        "Michael L. Littman",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W1530089576",
+      "title": "Reinforcement Learning for 3 vs. 2 Keepaway",
+      "publication_year": 2001,
+      "work_type": "conference-paper",
+      "doi": "https://doi.org/10.1007/3-540-45324-5_23",
+      "landing_page_url": "https://doi.org/10.1007/3-540-45324-5_23",
+      "pdf_url": null,
+      "source": "Lecture notes in computer science",
+      "author_names": [
+        "Peter Stone",
+        "Richard S. Sutton",
+        "Satinder Pal Singh"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2155791599",
+      "title": "Scaling Reinforcement Learning toward RoboCup Soccer",
+      "publication_year": 2001,
+      "work_type": "conference-paper",
+      "doi": null,
+      "landing_page_url": "http://papersdb.cs.ualberta.ca/~papersdb/uploaded_files/463/paper_ICML2001.pdf",
+      "pdf_url": null,
+      "source": "International Conference on Machine Learning",
+      "author_names": [
+        "Peter Stone",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2167528048",
+      "title": "Advances in reinforcement learning and their implications for intelligent control",
+      "publication_year": 2002,
+      "work_type": "conference-paper",
+      "doi": "https://doi.org/10.1109/isic.1990.128621",
+      "landing_page_url": "https://doi.org/10.1109/isic.1990.128621",
+      "pdf_url": null,
+      "source": "The proceedings of the IEEE Conference on Control Applications/The proceedings of the ... IEEE Conference on Control Applications",
+      "author_names": [
+        "Steven D. Whitehead",
+        "Richard S. Sutton",
+        "Dana H. Ballard"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W1517018472",
+      "title": "Keepaway Soccer: A Machine Learning Test bed",
+      "publication_year": 2002,
+      "work_type": "conference-paper",
+      "doi": "https://doi.org/10.1007/3-540-45603-1_22",
+      "landing_page_url": "https://doi.org/10.1007/3-540-45603-1_22",
+      "pdf_url": null,
+      "source": "Lecture notes in computer science",
+      "author_names": [
+        "Peter Stone",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2147533068",
+      "title": "Learning a nonlinear model of a manufacturing process using multilayer connectionist networks",
+      "publication_year": 2002,
+      "work_type": "conference-paper",
+      "doi": "https://doi.org/10.1109/isic.1990.128488",
+      "landing_page_url": "https://doi.org/10.1109/isic.1990.128488",
+      "pdf_url": null,
+      "source": "The proceedings of the IEEE Conference on Control Applications/The proceedings of the ... IEEE Conference on Control Applications",
+      "author_names": [
+        "Charles W. Anderson",
+        "Judy A. Franklin",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2109126012",
+      "title": "Towards self-learning adaptive scheduling for ATM networks",
+      "publication_year": 2002,
+      "work_type": "conference-paper",
+      "doi": "https://doi.org/10.1109/cdc.1997.657146",
+      "landing_page_url": "https://doi.org/10.1109/cdc.1997.657146",
+      "pdf_url": null,
+      "source": "IEEE Conference on Decision and Control (CDC)",
+      "author_names": [
+        "R.К. Mehra",
+        "Bharadwaj Ravichandran",
+        "J.B.D. Cabrera",
+        "D.N. Greve",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2168171244",
+      "title": "Application of connectionist learning methods to manufacturing process monitoring",
+      "publication_year": 2003,
+      "work_type": "conference-paper",
+      "doi": "https://doi.org/10.1109/isic.1988.65518",
+      "landing_page_url": "https://doi.org/10.1109/isic.1988.65518",
+      "pdf_url": null,
+      "source": "The proceedings of the IEEE Conference on Control Applications/The proceedings of the ... IEEE Conference on Control Applications",
+      "author_names": [
+        "Judy A. Franklin",
+        "Richard S. Sutton",
+        "Charles W. Anderson"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W3041724893",
+      "title": "Reinforcement learning FAQ",
+      "publication_year": 2004,
+      "work_type": "article",
+      "doi": null,
+      "landing_page_url": "https://ci.nii.ac.jp/naid/10026578080",
+      "pdf_url": null,
+      "source": null,
+      "author_names": [
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W7237382776",
+      "title": "Temporal-Difference Networks",
+      "publication_year": 2004,
+      "work_type": "conference-paper",
+      "doi": null,
+      "landing_page_url": "https://proceedings.neurips.cc/paper_files/paper/2004/hash/9d28de8ff9bb6a3fa41fddfdc28f3bc1-Abstract.html",
+      "pdf_url": "https://proceedings.neurips.cc/paper_files/paper/2004/file/9d28de8ff9bb6a3fa41fddfdc28f3bc1-Paper.pdf",
+      "source": "neural information processing systems",
+      "author_names": [
+        "Richard S. Sutton",
+        "Brian K Tanner"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2115253045",
+      "title": "Off-policy Learning with Options and Recognizers",
+      "publication_year": 2005,
+      "work_type": "conference-paper",
+      "doi": null,
+      "landing_page_url": "https://proceedings.neurips.cc/paper_files/paper/2005/hash/f75526659f31040afeb61cb7133e4e6d-Abstract.html",
+      "pdf_url": "https://proceedings.neurips.cc/paper_files/paper/2005/file/f75526659f31040afeb61cb7133e4e6d-Paper.pdf",
+      "source": "neural information processing systems",
+      "author_names": [
+        "Doina Precup",
+        "Cosmin Păduraru",
+        "Anna Koop",
+        "Richard S. Sutton",
+        "Satinder Pal Singh"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2104641222",
+      "title": "Reinforcement Learning for RoboCup Soccer Keepaway",
+      "publication_year": 2005,
+      "work_type": "article",
+      "doi": "https://doi.org/10.1177/105971230501300301",
+      "landing_page_url": "https://doi.org/10.1177/105971230501300301",
+      "pdf_url": null,
+      "source": "Adaptive Behavior",
+      "author_names": [
+        "Peter R. Stone",
+        "Richard S. Sutton",
+        "Gregory Kuhlmann"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2026641456",
+      "title": "TD(λ) networks: temporal-difference networks with eligibility traces",
+      "publication_year": 2005,
+      "work_type": "conference-paper",
+      "doi": "https://doi.org/10.1145/1102351.1102463",
+      "landing_page_url": "https://doi.org/10.1145/1102351.1102463",
+      "pdf_url": null,
+      "source": "International Conference on Machine Learning",
+      "author_names": [
+        "Brian K Tanner",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W7237370260",
+      "title": "Temporal Abstraction in Temporal-difference Networks",
+      "publication_year": 2005,
+      "work_type": "conference-paper",
+      "doi": null,
+      "landing_page_url": "https://proceedings.neurips.cc/paper_files/paper/2005/hash/12311d05c9aa67765703984239511212-Abstract.html",
+      "pdf_url": "https://proceedings.neurips.cc/paper_files/paper/2005/file/12311d05c9aa67765703984239511212-Paper.pdf",
+      "source": "neural information processing systems",
+      "author_names": [
+        "Eddie J. Rafols",
+        "Anna Koop",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W70929694",
+      "title": "Temporal-difference networks with history",
+      "publication_year": 2005,
+      "work_type": "conference-paper",
+      "doi": null,
+      "landing_page_url": "https://ijcai.org/Proceedings/05/Papers/1640.pdf",
+      "pdf_url": null,
+      "source": "International Joint Conference on Artificial Intelligence",
+      "author_names": [
+        "Brian K Tanner",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W1904406446",
+      "title": "Using predictive representations to improve generalization in reinforcement learning",
+      "publication_year": 2005,
+      "work_type": "conference-paper",
+      "doi": null,
+      "landing_page_url": "https://ijcai.org/Proceedings/05/Papers/1650.pdf",
+      "pdf_url": null,
+      "source": "International Joint Conference on Artificial Intelligence",
+      "author_names": [
+        "Eddie J. Rafols",
+        "Mark B. Ring",
+        "Richard S. Sutton",
+        "Brian K Tanner"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W146611155",
+      "title": "Gain Adaptation Beats Least Squares",
+      "publication_year": 2006,
+      "work_type": "article",
+      "doi": null,
+      "landing_page_url": "http://www.ece.uvic.ca/~bctill/papers/learning/Sutton_1992.pdf",
+      "pdf_url": null,
+      "source": null,
+      "author_names": [
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W7237382929",
+      "title": "iLSTD: Eligibility Traces and Convergence Analysis",
+      "publication_year": 2006,
+      "work_type": "conference-paper",
+      "doi": null,
+      "landing_page_url": "https://proceedings.neurips.cc/paper_files/paper/2006/hash/6ad4174eba19ecb5fed17411a34ff5e6-Abstract.html",
+      "pdf_url": "https://proceedings.neurips.cc/paper_files/paper/2006/file/6ad4174eba19ecb5fed17411a34ff5e6-Paper.pdf",
+      "source": "neural information processing systems",
+      "author_names": [
+        "Alborz Geramifard",
+        "Michael Bowling",
+        "Martin Zinkevich",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2126410641",
+      "title": "iLSTD: Eligibility Traces and Convergence Analysis",
+      "publication_year": 2007,
+      "work_type": "book-chapter",
+      "doi": "https://doi.org/10.7551/mitpress/7503.003.0060",
+      "landing_page_url": "https://doi.org/10.7551/mitpress/7503.003.0060",
+      "pdf_url": null,
+      "source": "The MIT Press eBooks",
+      "author_names": [
+        "Alborz Geramifard",
+        "Michael Bowling",
+        "Martin Zinkevich",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2136602922",
+      "title": "Incremental Natural Actor-Critic Algorithms",
+      "publication_year": 2007,
+      "work_type": "article",
+      "doi": null,
+      "landing_page_url": "http://books.nips.cc/papers/files/nips20/NIPS2007_0294.pdf",
+      "pdf_url": null,
+      "source": "neural information processing systems",
+      "author_names": [
+        "Shalabh Bhatnagar",
+        "Mohammad Ghavamzadeh",
+        "Mark Lee",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2246213791",
+      "title": "Incremental natural-gradient actor-critic algorithms",
+      "publication_year": 2007,
+      "work_type": "conference-paper",
+      "doi": null,
+      "landing_page_url": "https://proceedings.neurips.cc/paper_files/paper/2007/hash/6883966fd8f918a4aa29be29d2c386fb-Abstract.html",
+      "pdf_url": "https://proceedings.neurips.cc/paper_files/paper/2007/file/6883966fd8f918a4aa29be29d2c386fb-Paper.pdf",
+      "source": "neural information processing systems",
+      "author_names": [
+        "Shalabh Bhatnagar",
+        "Richard S. Sutton",
+        "Mohammad Ghavamzadeh",
+        "Mark Lee"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2163533082",
+      "title": "On the role of tracking in stationary environments",
+      "publication_year": 2007,
+      "work_type": "conference-paper",
+      "doi": "https://doi.org/10.1145/1273496.1273606",
+      "landing_page_url": "https://doi.org/10.1145/1273496.1273606",
+      "pdf_url": null,
+      "source": "International Conference on Machine Learning",
+      "author_names": [
+        "Richard S. Sutton",
+        "Anna Koop",
+        "David Silver"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W1778554682",
+      "title": "Reinforcement learning of local shape in the game of go",
+      "publication_year": 2007,
+      "work_type": "conference-paper",
+      "doi": null,
+      "landing_page_url": "http://discovery.ucl.ac.uk/1347371/",
+      "pdf_url": null,
+      "source": "UCL Discovery (University College London)",
+      "author_names": [
+        "David Silver",
+        "Richard S. Sutton",
+        "Martin Müller"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W4253978526",
+      "title": "Reinforcement Learning with Replacing Eligibility Traces",
+      "publication_year": 2007,
+      "work_type": "book-chapter",
+      "doi": "https://doi.org/10.1007/978-0-585-33656-5_7",
+      "landing_page_url": "https://doi.org/10.1007/978-0-585-33656-5_7",
+      "pdf_url": null,
+      "source": "Springer eBooks",
+      "author_names": [
+        "Satinder Pal Singh",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2142650989",
+      "title": "A computational model of hippocampal function in trace conditioning",
+      "publication_year": 2008,
+      "work_type": "conference-paper",
+      "doi": "https://doi.org/10.82444/warw.33635548",
+      "landing_page_url": "https://proceedings.neurips.cc/paper_files/paper/2008/hash/d709f38ef758b5066ef31b18039b8ce5-Abstract.html",
+      "pdf_url": "https://proceedings.neurips.cc/paper_files/paper/2008/file/d709f38ef758b5066ef31b18039b8ce5-Paper.pdf",
+      "source": "neural information processing systems",
+      "author_names": [
+        "Elliot Andrew Ludvig",
+        "Richard S. Sutton",
+        "Eric L. Verbeek",
+        "E. James Kehoe"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W359568995",
+      "title": "A Convergent O(n) Temporal-difference Algorithm for Off-policy Learning with Linear Function Approximation",
+      "publication_year": 2008,
+      "work_type": "conference-paper",
+      "doi": null,
+      "landing_page_url": "https://proceedings.neurips.cc/paper_files/paper/2008/hash/e0c641195b27425bb056ac56f8953d24-Abstract.html",
+      "pdf_url": "https://proceedings.neurips.cc/paper_files/paper/2008/file/e0c641195b27425bb056ac56f8953d24-Paper.pdf",
+      "source": "neural information processing systems",
+      "author_names": [
+        "Richard S. Sutton",
+        "Hamid Reza Maei",
+        "Csaba Szepesvári"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W19532835",
+      "title": "Agent Learning Using Action-Dependent Learning Rates in Computer Role-Playing Games",
+      "publication_year": 2008,
+      "work_type": "conference-paper",
+      "doi": "https://doi.org/10.1609/aiide.v4i1.18667",
+      "landing_page_url": "https://doi.org/10.1609/aiide.v4i1.18667",
+      "pdf_url": "https://ojs.aaai.org/index.php/AIIDE/article/download/18667/18445",
+      "source": "Proceedings of the AAAI Conference on Artificial Intelligence and Interactive Digital Entertainment",
+      "author_names": [
+        "Maria Cutumisu",
+        "Duane Szafron",
+        "Michael Bowling",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W1758031947",
+      "title": "Dyna-Style Planning with Linear Function Approximation and Prioritized Sweeping",
+      "publication_year": 2008,
+      "work_type": "conference-paper",
+      "doi": "https://doi.org/10.48550/arxiv.1206.3285",
+      "landing_page_url": "https://proceedings.mlr.press/r6/sutton08a.html",
+      "pdf_url": "https://raw.githubusercontent.com/mlresearch/r6/main/assets/sutton08a/sutton08a.pdf",
+      "source": "Uncertainty in Artificial Intelligence",
+      "author_names": [
+        "Richard S. Sutton",
+        "Csaba Szepesvári",
+        "Alborz Geramifard",
+        "Michael Bowling"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2107591908",
+      "title": "Magnitude and timing of nictitating membrane movements during classical conditioning of the rabbit (Oryctolagus cuniculus).",
+      "publication_year": 2008,
+      "work_type": "article",
+      "doi": "https://doi.org/10.1037/0735-7044.122.2.471",
+      "landing_page_url": "https://doi.org/10.1037/0735-7044.122.2.471",
+      "pdf_url": null,
+      "source": "Behavioral Neuroscience",
+      "author_names": [
+        "E. James Kehoe",
+        "Elliot Andrew Ludvig",
+        "Joanne E. Dudeney",
+        "James Neufeld",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2097778153",
+      "title": "Sample-based learning and search with permanent and transient memories",
+      "publication_year": 2008,
+      "work_type": "conference-paper",
+      "doi": "https://doi.org/10.1145/1390156.1390278",
+      "landing_page_url": "https://doi.org/10.1145/1390156.1390278",
+      "pdf_url": null,
+      "source": "International Conference on Machine Learning",
+      "author_names": [
+        "David Silver",
+        "Richard S. Sutton",
+        "Martin Müller"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2011868317",
+      "title": "Stimulus Representation and the Timing of Reward-Prediction Errors in Models of the Dopamine System",
+      "publication_year": 2008,
+      "work_type": "article",
+      "doi": "https://doi.org/10.1162/neco.2008.11-07-654",
+      "landing_page_url": "https://doi.org/10.1162/neco.2008.11-07-654",
+      "pdf_url": null,
+      "source": "Neural Computation",
+      "author_names": [
+        "Elliot Andrew Ludvig",
+        "Richard S. Sutton",
+        "E. James Kehoe"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2134042548",
+      "title": "Convergent Temporal-Difference Learning with Arbitrary Smooth Function Approximation",
+      "publication_year": 2009,
+      "work_type": "article",
+      "doi": null,
+      "landing_page_url": "http://castlelab.princeton.edu/ORF569papers/Maei%20-%20convergent%20temporal-difference%20learning%20with%20arbitrary%20smooth%20function%20approximation.pdf",
+      "pdf_url": null,
+      "source": "neural information processing systems",
+      "author_names": [
+        "Shalabh Bhatnagar",
+        "Doina Precup",
+        "David Silver",
+        "Richard S. Sutton",
+        "Hamid Reza Maei",
+        "Csaba Szepesvári"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2075268401",
+      "title": "Fast gradient-descent methods for temporal-difference learning with linear function approximation",
+      "publication_year": 2009,
+      "work_type": "conference-paper",
+      "doi": "https://doi.org/10.1145/1553374.1553501",
+      "landing_page_url": "https://doi.org/10.1145/1553374.1553501",
+      "pdf_url": null,
+      "source": "International Conference on Machine Learning",
+      "author_names": [
+        "Richard S. Sutton",
+        "Hamid Reza Maei",
+        "Doina Precup",
+        "Shalabh Bhatnagar",
+        "David Silver",
+        "Csaba Szepesvári",
+        "Eric Wiewiora"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2050492117",
+      "title": "Magnitude and timing of conditioned responses in delay and trace classical conditioning of the nictitating membrane response of the rabbit (Oryctolagus cuniculus).",
+      "publication_year": 2009,
+      "work_type": "article",
+      "doi": "https://doi.org/10.1037/a0017112",
+      "landing_page_url": "https://doi.org/10.1037/a0017112",
+      "pdf_url": null,
+      "source": "Behavioral Neuroscience",
+      "author_names": [
+        "E. James Kehoe",
+        "Elliot Andrew Ludvig",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2134461419",
+      "title": "Multi-Step Dyna Planning for Policy Evaluation and Control",
+      "publication_year": 2009,
+      "work_type": "conference-paper",
+      "doi": null,
+      "landing_page_url": "https://proceedings.neurips.cc/paper_files/paper/2009/hash/c52f1bd66cc19d05628bd8bf27af3ad6-Abstract.html",
+      "pdf_url": "https://proceedings.neurips.cc/paper_files/paper/2009/file/c52f1bd66cc19d05628bd8bf27af3ad6-Paper.pdf",
+      "source": "neural information processing systems",
+      "author_names": [
+        "Hengshuai Yao",
+        "Shalabh Bhatnagar",
+        "Dongcui Diao",
+        "Richard S. Sutton",
+        "Csaba Szepesvári"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2059124518",
+      "title": "Scalar timing varies with response magnitude in classical conditioning of the nictitating membrane response of the rabbit (Oryctolagus cuniculus).",
+      "publication_year": 2009,
+      "work_type": "article",
+      "doi": "https://doi.org/10.1037/a0014122",
+      "landing_page_url": "https://doi.org/10.1037/a0014122",
+      "pdf_url": null,
+      "source": "Behavioral Neuroscience",
+      "author_names": [
+        "E. James Kehoe",
+        "Kirk N. Olsen",
+        "Elliot Andrew Ludvig",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2922202860",
+      "title": "Convergent Temporal-Difference Learning with Arbitrary Differentiable Function Approximator",
+      "publication_year": 2010,
+      "work_type": "conference-paper",
+      "doi": null,
+      "landing_page_url": "http://eprints.sztaki.hu/5837/",
+      "pdf_url": null,
+      "source": "SZTAKI Publication Repository (Hungarian Academy of Sciences)",
+      "author_names": [
+        "Hamid Reza Maei",
+        "Csaba Szepesvári",
+        "Shalabh Bhathnagar",
+        "David Silver",
+        "Doina Precup",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2027648864",
+      "title": "GQ( ): A general gradient algorithm for temporal-difference prediction learning with eligibility traces",
+      "publication_year": 2010,
+      "work_type": "conference-paper",
+      "doi": "https://doi.org/10.2991/agi.2010.22",
+      "landing_page_url": "https://doi.org/10.2991/agi.2010.22",
+      "pdf_url": "https://www.atlantis-press.com/article/1920.pdf",
+      "source": "Artificial General Intelligence",
+      "author_names": [
+        "Hamid Reza Maei",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W293756331",
+      "title": "Reinforcement Learning Algorithms in Markov Decision Processes AAAI-10 Tutorial Part II: Learning to predict values",
+      "publication_year": 2010,
+      "work_type": "article",
+      "doi": null,
+      "landing_page_url": "https://www.sztaki.hu/%7Eszcsaba/research/AAAI10_Tutorial/tutorial02-slidesonly.pdf",
+      "pdf_url": null,
+      "source": null,
+      "author_names": [
+        "Csaba Szepesvári",
+        "Richard S. Sutton",
+        "Doina Precup",
+        "Cosmin Păduraru",
+        "Anna Koop",
+        "Satinder Pal Singh"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W279145399",
+      "title": "Reinforcement Learning Algorithms in Markov Decision Processes AAAI-10 Tutorial Part IV: Take home message",
+      "publication_year": 2010,
+      "work_type": "article",
+      "doi": null,
+      "landing_page_url": "https://www.sztaki.hu/%7Eszcsaba/research/AAAI10_Tutorial/tutorial04-slidesonly.pdf",
+      "pdf_url": null,
+      "source": null,
+      "author_names": [
+        "Csaba Szepesvári",
+        "Richard S. Sutton",
+        "Doina Precup",
+        "Cosmin Păduraru",
+        "Anna Koop",
+        "Satinder Pal Singh"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2127575938",
+      "title": "Timing in trace conditioning of the nictitating membrane response of the rabbit (Oryctolagus cuniculus): Scalar, nonscalar, and adaptive features",
+      "publication_year": 2010,
+      "work_type": "article",
+      "doi": "https://doi.org/10.1101/lm.1942210",
+      "landing_page_url": "https://doi.org/10.1101/lm.1942210",
+      "pdf_url": "http://learnmem.cshlp.org/content/17/12/600.full.pdf",
+      "source": "Learning & Memory",
+      "author_names": [
+        "E. James Kehoe",
+        "Elliot Andrew Ludvig",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W7124150245",
+      "title": "Horde: a scalable real-time architecture for learning knowledge from unsupervised sensorimotor interaction",
+      "publication_year": 2011,
+      "work_type": "conference-paper",
+      "doi": "https://doi.org/10.65109/qdhn7183",
+      "landing_page_url": "https://doi.org/10.65109/qdhn7183",
+      "pdf_url": null,
+      "source": "Adaptive Agents and Multi-Agents Systems",
+      "author_names": [
+        "Richard S. Sutton",
+        "Joseph Modayil",
+        "Michael Delp",
+        "Thomas Degris",
+        "Patrick M. Pilarski",
+        "Adam White",
+        "Doina Precup"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2132622533",
+      "title": "Horde: a scalable real-time architecture for learning knowledge from unsupervised sensorimotor interaction",
+      "publication_year": 2011,
+      "work_type": "article",
+      "doi": null,
+      "landing_page_url": "http://homes.soic.indiana.edu/adamw/horde.pdf",
+      "pdf_url": null,
+      "source": "Adaptive Agents and Multi-Agents Systems",
+      "author_names": [
+        "Richard S. Sutton",
+        "Joseph Modayil",
+        "Michael Delp",
+        "Thomas Degris",
+        "Patrick M. Pilarski",
+        "Adam White",
+        "Doina Precup"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2755512669",
+      "title": "New Results - Learning Algorithms for Autonomous Robots: Concepts and Algorithms",
+      "publication_year": 2011,
+      "work_type": "article",
+      "doi": null,
+      "landing_page_url": "https://raweb.inria.fr/rapportsactivite/RA2011/flowers/uid108.html",
+      "pdf_url": null,
+      "source": null,
+      "author_names": [
+        "Adrien Baranès",
+        "Pierre‐Yves Oudeyer",
+        "Mai Thanh Thi Nguyen",
+        "Thomas Degris",
+        "M.S. White",
+        "Richard S. Sutton",
+        "Adam White",
+        "Manuel C. Lopes",
+        "Maya Çakmak",
+        "Jonathan Sprauel"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2098584016",
+      "title": "Online human training of a myoelectric prosthesis controller via actor-critic reinforcement learning",
+      "publication_year": 2011,
+      "work_type": "conference-paper",
+      "doi": "https://doi.org/10.1109/icorr.2011.5975338",
+      "landing_page_url": "https://doi.org/10.1109/icorr.2011.5975338",
+      "pdf_url": null,
+      "source": "International Conference on Rehabilitation Robotics",
+      "author_names": [
+        "Patrick M. Pilarski",
+        "Michael R. W. Dawson",
+        "Thomas Degris",
+        "Farbod Fahimi",
+        "Jason P. Carey",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2073549596",
+      "title": "Acquiring a broad range of empirical knowledge in real time by temporal-difference learning",
+      "publication_year": 2012,
+      "work_type": "conference-paper",
+      "doi": "https://doi.org/10.1109/icsmc.2012.6378016",
+      "landing_page_url": "https://doi.org/10.1109/icsmc.2012.6378016",
+      "pdf_url": null,
+      "source": "Conference proceedings/Conference proceedings - IEEE International Conference on Systems, Man, and Cybernetics",
+      "author_names": [
+        "Joseph Modayil",
+        "Adam White",
+        "Patrick M. Pilarski",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2400915889",
+      "title": "Between Instruction and Reward: Human-Prompted Switching.",
+      "publication_year": 2012,
+      "work_type": "conference-paper",
+      "doi": null,
+      "landing_page_url": "http://dblp.uni-trier.de/db/conf/aaaifs/aaaifs2012-07.html#PilarskiS12",
+      "pdf_url": null,
+      "source": "National Conference on Artificial Intelligence",
+      "author_names": [
+        "Patrick M. Pilarski",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W1537398163",
+      "title": "Beyond Reward: The Problem of Knowledge and Data",
+      "publication_year": 2012,
+      "work_type": "conference-paper",
+      "doi": "https://doi.org/10.1007/978-3-642-31951-8_2",
+      "landing_page_url": "https://doi.org/10.1007/978-3-642-31951-8_2",
+      "pdf_url": null,
+      "source": "Lecture notes in computer science",
+      "author_names": [
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W1979091739",
+      "title": "Dynamic switching and real-time machine learning for improved human control of assistive biomedical robots",
+      "publication_year": 2012,
+      "work_type": "conference-paper",
+      "doi": "https://doi.org/10.1109/biorob.2012.6290309",
+      "landing_page_url": "https://doi.org/10.1109/biorob.2012.6290309",
+      "pdf_url": null,
+      "source": "IEEE/RAS-EMBS International Conference on Biomedical Robotics and Biomechatronics (BioRob)",
+      "author_names": [
+        "Patrick M. Pilarski",
+        "Michael R. W. Dawson",
+        "Thomas Degris",
+        "Jason P. Carey",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2066759535",
+      "title": "Evaluating the TD model of classical conditioning",
+      "publication_year": 2012,
+      "work_type": "article",
+      "doi": "https://doi.org/10.3758/s13420-012-0082-6",
+      "landing_page_url": "https://doi.org/10.3758/s13420-012-0082-6",
+      "pdf_url": "https://link.springer.com/content/pdf/10.3758/s13420-012-0082-6.pdf",
+      "source": "Learning & Behavior",
+      "author_names": [
+        "Elliot Andrew Ludvig",
+        "Richard S. Sutton",
+        "E. James Kehoe"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2394928340",
+      "title": "Linear Off-Policy Actor-Critic.",
+      "publication_year": 2012,
+      "work_type": "conference-paper",
+      "doi": null,
+      "landing_page_url": "https://dblp.uni-trier.de/db/conf/icml/icml2012.html#DegrisWS12",
+      "pdf_url": null,
+      "source": "International Conference on Machine Learning",
+      "author_names": [
+        "Thomas Degris",
+        "Martha White",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2024390895",
+      "title": "Model-Free reinforcement learning with continuous action in practice",
+      "publication_year": 2012,
+      "work_type": "conference-paper",
+      "doi": "https://doi.org/10.1109/acc.2012.6315022",
+      "landing_page_url": "https://doi.org/10.1109/acc.2012.6315022",
+      "pdf_url": null,
+      "source": "Proceedings of the ... American Control Conference/Proceedings of the American Control Conference",
+      "author_names": [
+        "Thomas Degris",
+        "Patrick M. Pilarski",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2570416447",
+      "title": "Multi-timescale Nexting in a Reinforcement Learning Robot",
+      "publication_year": 2012,
+      "work_type": "conference-paper",
+      "doi": "https://doi.org/10.1007/978-3-642-33093-3_30",
+      "landing_page_url": "https://doi.org/10.1007/978-3-642-33093-3_30",
+      "pdf_url": null,
+      "source": "Lecture notes in computer science",
+      "author_names": [
+        "Joseph Modayil",
+        "Adam White",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2156347136",
+      "title": "Off-Policy Actor-Critic",
+      "publication_year": 2012,
+      "work_type": "preprint",
+      "doi": "https://doi.org/10.48550/arxiv.1205.4839",
+      "landing_page_url": "http://icml.cc/2012/papers/268.pdf",
+      "pdf_url": null,
+      "source": "International Conference on Machine Learning",
+      "author_names": [
+        "Thomas Degris",
+        "Martha White",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2034960258",
+      "title": "Scaling life-long off-policy learning",
+      "publication_year": 2012,
+      "work_type": "conference-paper",
+      "doi": "https://doi.org/10.1109/devlrn.2012.6400860",
+      "landing_page_url": "https://doi.org/10.1109/devlrn.2012.6400860",
+      "pdf_url": null,
+      "source": "IEEE International Conference on Development and Learning (ICDL)",
+      "author_names": [
+        "Adam White",
+        "Joseph Modayil",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2153039919",
+      "title": "Temporal-difference search in computer Go",
+      "publication_year": 2012,
+      "work_type": "article",
+      "doi": "https://doi.org/10.1007/s10994-012-5280-0",
+      "landing_page_url": "https://doi.org/10.1007/s10994-012-5280-0",
+      "pdf_url": "https://link.springer.com/content/pdf/10.1007/s10994-012-5280-0.pdf",
+      "source": "Machine Learning",
+      "author_names": [
+        "David Silver",
+        "Richard S. Sutton",
+        "Martin Müller"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2158596240",
+      "title": "Tuning-free step-size adaptation",
+      "publication_year": 2012,
+      "work_type": "conference-paper",
+      "doi": "https://doi.org/10.1109/icassp.2012.6288330",
+      "landing_page_url": "https://doi.org/10.1109/icassp.2012.6288330",
+      "pdf_url": null,
+      "source": "IEEE International Conference on Acoustics Speech and Signal Processing",
+      "author_names": [
+        "Ashique Rupam Mahmood",
+        "Richard S. Sutton",
+        "Thomas Degris",
+        "Patrick M. Pilarski"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2133518564",
+      "title": "Adaptive artificial limbs: a real-time approach to prediction and anticipation",
+      "publication_year": 2013,
+      "work_type": "article",
+      "doi": "https://doi.org/10.1109/mra.2012.2229948",
+      "landing_page_url": "https://doi.org/10.1109/mra.2012.2229948",
+      "pdf_url": null,
+      "source": "IEEE Robotics & Automation Magazine",
+      "author_names": [
+        "Patrick M. Pilarski",
+        "Michael R. W. Dawson",
+        "Thomas Degris",
+        "Jason P. Carey",
+        "K. Ming Chan",
+        "Jacqueline S. Hebert",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2185087676",
+      "title": "Efficient Planning in MDPs by Small Backups",
+      "publication_year": 2013,
+      "work_type": "article",
+      "doi": "https://doi.org/10.13140/2.1.4274.3043",
+      "landing_page_url": "https://doi.org/10.13140/2.1.4274.3043",
+      "pdf_url": null,
+      "source": null,
+      "author_names": [
+        "Harm van Seijen",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2603880527",
+      "title": "New Results - Life-Long Robot Learning and Development of Motor and Social Skills",
+      "publication_year": 2013,
+      "work_type": "article",
+      "doi": null,
+      "landing_page_url": "https://raweb.inria.fr/rapportsactivite/RA2015/flowers/uid166.html",
+      "pdf_url": null,
+      "source": null,
+      "author_names": [
+        "Adrien Baranès",
+        "Pierre‐Yves Oudeyer",
+        "Manuel C. Lopes",
+        "Todd Hester",
+        "Peter Stone",
+        "Francisco S. Melo",
+        "Clément Moulin-Frier",
+        "Fabien Benureau",
+        "Thomas Degris",
+        "Martha White",
+        "Richard S. Sutton",
+        "Freek Stulp",
+        "Steve N’Guyen",
+        "Jacques Droulez",
+        "Sao Mai Nguyen",
+        "Ievgen Perederieiev",
+        "Luis Montesano",
+        "Javier Almingol",
+        "Olivier Mangin"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W1602154927",
+      "title": "Planning by Prioritized Sweeping with Small Backups",
+      "publication_year": 2013,
+      "work_type": "conference-paper",
+      "doi": "https://doi.org/10.48550/arxiv.1301.2343",
+      "landing_page_url": "http://proceedings.mlr.press/v28/vanseijen13.pdf",
+      "pdf_url": null,
+      "source": "International Conference on Machine Learning",
+      "author_names": [
+        "Harm van Seijen",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2248206634",
+      "title": "Position Paper: Representation Search through Generate and Test",
+      "publication_year": 2013,
+      "work_type": "conference-paper",
+      "doi": null,
+      "landing_page_url": "http://dblp.uni-trier.de/db/conf/sara/sara2013.html#MahmoodS13",
+      "pdf_url": null,
+      "source": "Symposium on Abstraction, Reformulation and Approximation",
+      "author_names": [
+        "Ashique Rupam Mahmood",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W1981110271",
+      "title": "Real-time prediction learning for the simultaneous actuation of multiple prosthetic joints",
+      "publication_year": 2013,
+      "work_type": "conference-paper",
+      "doi": "https://doi.org/10.1109/icorr.2013.6650435",
+      "landing_page_url": "https://doi.org/10.1109/icorr.2013.6650435",
+      "pdf_url": null,
+      "source": "International Conference on Rehabilitation Robotics",
+      "author_names": [
+        "Patrick M. Pilarski",
+        "Travis Dick",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2260846929",
+      "title": "Representation search through generate and test",
+      "publication_year": 2013,
+      "work_type": "conference-paper",
+      "doi": null,
+      "landing_page_url": "https://dblp.uni-trier.de/db/conf/aaai/learning2013.html#MahmoodS13",
+      "pdf_url": null,
+      "source": "National Conference on Artificial Intelligence",
+      "author_names": [
+        "Ashique Rupam Mahmood",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2137323123",
+      "title": "Temporal-Difference Learning to Assist Human Decision Making during the Control of an Artificial Limb",
+      "publication_year": 2013,
+      "work_type": "preprint",
+      "doi": "https://doi.org/10.48550/arxiv.1309.4714",
+      "landing_page_url": "http://arxiv.org/abs/1309.4714",
+      "pdf_url": "https://arxiv.org/pdf/1309.4714",
+      "source": "arXiv",
+      "author_names": [
+        "Ann L. Edwards",
+        "Alexandra Kearney",
+        "Michael R. W. Dawson",
+        "Richard S. Sutton",
+        "Patrick M. Pilarski"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W3022772269",
+      "title": "Temporal-Difference Search in Computer Go",
+      "publication_year": 2013,
+      "work_type": "conference-paper",
+      "doi": "https://doi.org/10.1609/icaps.v23i1.13578",
+      "landing_page_url": "https://doi.org/10.1609/icaps.v23i1.13578",
+      "pdf_url": "https://ojs.aaai.org/index.php/ICAPS/article/download/13578/13427",
+      "source": "Proceedings of the International Conference on Automated Planning and Scheduling",
+      "author_names": [
+        "David Silver",
+        "Richard S. Sutton",
+        "Martin Guillermo Mueller"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2154258060",
+      "title": "Timing and cue competition in conditioning of the nictitating membrane response of the rabbit (Oryctolagus cuniculus)",
+      "publication_year": 2013,
+      "work_type": "article",
+      "doi": "https://doi.org/10.1101/lm.028183.112",
+      "landing_page_url": "https://doi.org/10.1101/lm.028183.112",
+      "pdf_url": "http://learnmem.cshlp.org/content/20/2/97.full.pdf",
+      "source": "Learning & Memory",
+      "author_names": [
+        "E. James Kehoe",
+        "Elliot Andrew Ludvig",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2900733637",
+      "title": "Adaptive Switching in Practice: Improving Myoelectric Prosthesis Performance through Reinforcement Learning",
+      "publication_year": 2014,
+      "work_type": "article",
+      "doi": "https://doi.org/10.13140/2.1.4117.8880",
+      "landing_page_url": "https://doi.org/10.13140/2.1.4117.8880",
+      "pdf_url": null,
+      "source": null,
+      "author_names": [
+        "Ann L. Edwards",
+        "Michael R. W. Dawson",
+        "Jacqueline S. Hebert",
+        "Richard S. Sutton",
+        "K. Ming Chan",
+        "Patrick M. Pilarski"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2159752377",
+      "title": "Multi-timescale nexting in a reinforcement learning robot",
+      "publication_year": 2014,
+      "work_type": "article",
+      "doi": "https://doi.org/10.1177/1059712313511648",
+      "landing_page_url": "https://doi.org/10.1177/1059712313511648",
+      "pdf_url": null,
+      "source": "Adaptive Behavior",
+      "author_names": [
+        "Joseph Modayil",
+        "Adam White",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2401533533",
+      "title": "Off-policy TD(λ) with a true online equivalence",
+      "publication_year": 2014,
+      "work_type": "conference-paper",
+      "doi": null,
+      "landing_page_url": "https://proceedings.mlr.press/r12/van-hasselt14a.html",
+      "pdf_url": "https://raw.githubusercontent.com/mlresearch/r12/main/assets/van-hasselt14a/van-hasselt14a.pdf",
+      "source": "Uncertainty in Artificial Intelligence",
+      "author_names": [
+        "Hado P. van Hasselt",
+        "A. Rupam Mahmood",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W246639213",
+      "title": "Prediction Driven Behavior: Learning Predictions that Drive Fixed Responses",
+      "publication_year": 2014,
+      "work_type": "conference-paper",
+      "doi": null,
+      "landing_page_url": "https://www.aaai.org/ocs/index.php/WS/AAAIW14/paper/download/8740/8384",
+      "pdf_url": null,
+      "source": "National Conference on Artificial Intelligence",
+      "author_names": [
+        "Joseph Modayil",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2170495673",
+      "title": "Time course of the rabbit's conditioned nictitating membrane movements during acquisition, extinction, and reacquisition",
+      "publication_year": 2014,
+      "work_type": "article",
+      "doi": "https://doi.org/10.1101/lm.034504.114",
+      "landing_page_url": "https://doi.org/10.1101/lm.034504.114",
+      "pdf_url": "http://learnmem.cshlp.org/content/21/11/585.full.pdf",
+      "source": "Learning & Memory",
+      "author_names": [
+        "E. James Kehoe",
+        "Elliot Andrew Ludvig",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2188892596",
+      "title": "True Online TD(λ)",
+      "publication_year": 2014,
+      "work_type": "conference-paper",
+      "doi": "https://doi.org/10.13140/2.1.1456.2568",
+      "landing_page_url": "https://jmlr.org/proceedings/papers/v32/seijen14.pdf",
+      "pdf_url": null,
+      "source": "International Conference on Machine Learning",
+      "author_names": [
+        "Richard S. Sutton",
+        "Harm van Seijen"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2159849946",
+      "title": "Universal Option Models",
+      "publication_year": 2014,
+      "work_type": "conference-paper",
+      "doi": null,
+      "landing_page_url": "https://proceedings.neurips.cc/paper_files/paper/2014/hash/7648cbdbcb6244de84ed49f817669f0e-Abstract.html",
+      "pdf_url": "https://proceedings.neurips.cc/paper_files/paper/2014/file/7648cbdbcb6244de84ed49f817669f0e-Paper.pdf",
+      "source": "neural information processing systems",
+      "author_names": [
+        "Hengshuai Yao",
+        "Csaba Szepesvári",
+        "Richard S. Sutton",
+        "Joseph Modayil",
+        "Shalabh Bhatnagar"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2107741520",
+      "title": "Weighted importance sampling for off-policy learning with linear function approximation",
+      "publication_year": 2014,
+      "work_type": "conference-paper",
+      "doi": null,
+      "landing_page_url": "https://proceedings.neurips.cc/paper_files/paper/2014/hash/1c64ee92596e8ea5050fc435a1d57459-Abstract.html",
+      "pdf_url": "https://proceedings.neurips.cc/paper_files/paper/2014/file/1c64ee92596e8ea5050fc435a1d57459-Paper.pdf",
+      "source": "neural information processing systems",
+      "author_names": [
+        "A. Rupam Mahmood",
+        "Hado P. van Hasselt",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2952014622",
+      "title": "An Emphatic Approach to the Problem of Off-policy Temporal-Difference Learning",
+      "publication_year": 2015,
+      "work_type": "preprint",
+      "doi": "https://doi.org/10.48550/arxiv.1503.04269",
+      "landing_page_url": "http://arxiv.org/abs/1503.04269",
+      "pdf_url": "https://arxiv.org/pdf/1503.04269",
+      "source": "arXiv",
+      "author_names": [
+        "Richard S. Sutton",
+        "A. Rupam Mahmood",
+        "Martha White"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2404927181",
+      "title": "An Empirical Evaluation of True Online TD(λ)",
+      "publication_year": 2015,
+      "work_type": "preprint",
+      "doi": "https://doi.org/10.48550/arxiv.1507.00353",
+      "landing_page_url": "http://arxiv.org/abs/1507.00353",
+      "pdf_url": "https://arxiv.org/pdf/1507.00353",
+      "source": "arXiv",
+      "author_names": [
+        "Harm van Seijen",
+        "Ashique Rupam Mahmood",
+        "Patrick M. Pilarski",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2234130870",
+      "title": "Application of real-time machine learning to myoelectric prosthesis control: A case series in adaptive switching",
+      "publication_year": 2015,
+      "work_type": "article",
+      "doi": "https://doi.org/10.1177/0309364615605373",
+      "landing_page_url": "https://doi.org/10.1177/0309364615605373",
+      "pdf_url": null,
+      "source": "Prosthetics and Orthotics International",
+      "author_names": [
+        "Ann L. Edwards",
+        "Michael R. W. Dawson",
+        "Jacqueline S. Hebert",
+        "Craig Sherstan",
+        "Richard S. Sutton",
+        "K. Ming Chan",
+        "Patrick M. Pilarski"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W779665318",
+      "title": "Emphatic Temporal-Difference Learning",
+      "publication_year": 2015,
+      "work_type": "preprint",
+      "doi": "https://doi.org/10.48550/arxiv.1507.01569",
+      "landing_page_url": "http://arxiv.org/abs/1507.01569",
+      "pdf_url": "https://arxiv.org/pdf/1507.01569",
+      "source": "arXiv",
+      "author_names": [
+        "Ashique Rupam Mahmood",
+        "Huizhen Yu",
+        "Martha White",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2200297111",
+      "title": "Learning to Predict Independent of Span",
+      "publication_year": 2015,
+      "work_type": "preprint",
+      "doi": "https://doi.org/10.48550/arxiv.1508.04582",
+      "landing_page_url": "http://arxiv.org/abs/1508.04582",
+      "pdf_url": "https://arxiv.org/pdf/1508.04582",
+      "source": "arXiv",
+      "author_names": [
+        "Hado P. van Hasselt",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2398850217",
+      "title": "Off-policy learning based on weighted importance sampling with linear computational complexity",
+      "publication_year": 2015,
+      "work_type": "article",
+      "doi": null,
+      "landing_page_url": "http://auai.org/uai2015/proceedings/papers/165.pdf",
+      "pdf_url": null,
+      "source": "Uncertainty in Artificial Intelligence",
+      "author_names": [
+        "A. Rupam Mahmood",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2185932067",
+      "title": "responsesites of extinction for a single learned",
+      "publication_year": 2015,
+      "work_type": "article",
+      "doi": null,
+      "landing_page_url": "https://jn.physiology.org/content/jn/107/1/226.full.pdf",
+      "pdf_url": null,
+      "source": null,
+      "author_names": [
+        "Michael Dean Mauk",
+        "E. James Kehoe",
+        "Elliot Andrew Ludvig",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2169300227",
+      "title": "Temporal-Difference Networks",
+      "publication_year": 2015,
+      "work_type": "preprint",
+      "doi": "https://doi.org/10.48550/arxiv.1504.05539",
+      "landing_page_url": "http://arxiv.org/abs/1504.05539",
+      "pdf_url": "https://arxiv.org/pdf/1504.05539",
+      "source": "arXiv",
+      "author_names": [
+        "Richard S. Sutton",
+        "Brian K Tanner"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W992430327",
+      "title": "True Online Emphatic TD($λ$): Quick Reference and Implementation Guide",
+      "publication_year": 2015,
+      "work_type": "preprint",
+      "doi": "https://doi.org/10.48550/arxiv.1507.07147",
+      "landing_page_url": "http://arxiv.org/abs/1507.07147",
+      "pdf_url": "https://arxiv.org/pdf/1507.07147",
+      "source": "arXiv",
+      "author_names": [
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2269274350",
+      "title": "True Online Temporal-Difference Learning",
+      "publication_year": 2015,
+      "work_type": "article",
+      "doi": "https://doi.org/10.48550/arxiv.1512.04087",
+      "landing_page_url": "https://www.jmlr.org/papers/volume17/15-599/15-599.pdf",
+      "pdf_url": null,
+      "source": "Journal of Machine Learning Research",
+      "author_names": [
+        "Harm van Seijen",
+        "A. Rupam Mahmood",
+        "Patrick M. Pilarski",
+        "Marlos C. Machado",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2500478584",
+      "title": "A Batch, Off-Policy, Actor-Critic Algorithm for Optimizing the Average Reward",
+      "publication_year": 2016,
+      "work_type": "preprint",
+      "doi": "https://doi.org/10.48550/arxiv.1607.05047",
+      "landing_page_url": "http://arxiv.org/abs/1607.05047",
+      "pdf_url": "https://arxiv.org/pdf/1607.05047",
+      "source": "arXiv",
+      "author_names": [
+        "Susan A. Murphy",
+        "Yanzhen Deng",
+        "Eric B. Laber",
+        "Hamid Reza Maei",
+        "Richard S. Sutton",
+        "Katie A. Witkiewitz"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2419349576",
+      "title": "Face valuing: Training user interfaces with facial expressions and reinforcement learning",
+      "publication_year": 2016,
+      "work_type": "preprint",
+      "doi": "https://doi.org/10.48550/arxiv.1606.02807",
+      "landing_page_url": "http://arxiv.org/abs/1606.02807",
+      "pdf_url": "https://arxiv.org/pdf/1606.02807",
+      "source": "arXiv",
+      "author_names": [
+        "Vivek Veeriah",
+        "Patrick M. Pilarski",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2772721022",
+      "title": "A Deeper Look at Experience Replay",
+      "publication_year": 2017,
+      "work_type": "preprint",
+      "doi": "https://doi.org/10.48550/arxiv.1712.01275",
+      "landing_page_url": "http://arxiv.org/abs/1712.01275",
+      "pdf_url": "https://arxiv.org/pdf/1712.01275",
+      "source": "arXiv",
+      "author_names": [
+        "Shangtong Zhang",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2613978007",
+      "title": "A First Empirical Study of Emphatic Temporal Difference Learning",
+      "publication_year": 2017,
+      "work_type": "preprint",
+      "doi": "https://doi.org/10.48550/arxiv.1705.04185",
+      "landing_page_url": "http://arxiv.org/abs/1705.04185",
+      "pdf_url": "https://arxiv.org/pdf/1705.04185",
+      "source": "arXiv",
+      "author_names": [
+        "Sina Ghiassian",
+        "Banafsheh Rafiee",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2583017765",
+      "title": "Associative Learning from Replayed Experience",
+      "publication_year": 2017,
+      "work_type": "preprint",
+      "doi": "https://doi.org/10.1101/100800",
+      "landing_page_url": "https://doi.org/10.1101/100800",
+      "pdf_url": "https://www.biorxiv.org/content/biorxiv/early/2017/01/16/100800.full.pdf",
+      "source": "bioRxiv (Cold Spring Harbor Laboratory)",
+      "author_names": [
+        "Elliot Andrew Ludvig",
+        "Mahdieh S. Mirian",
+        "E. James Kehoe",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2767566272",
+      "title": "Communicative Capital for Prosthetic Agents",
+      "publication_year": 2017,
+      "work_type": "preprint",
+      "doi": "https://doi.org/10.48550/arxiv.1711.03676",
+      "landing_page_url": "http://arxiv.org/abs/1711.03676",
+      "pdf_url": "https://arxiv.org/pdf/1711.03676",
+      "source": "arXiv",
+      "author_names": [
+        "Patrick M. Pilarski",
+        "Richard S. Sutton",
+        "Kory W. Mathewson",
+        "Craig Sherstan",
+        "Adam S. R. Parker",
+        "Ann L. Edwards"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2776179661",
+      "title": "Crossprop: Learning Representations by Stochastic Meta-Gradient Descent in Neural Networks",
+      "publication_year": 2017,
+      "work_type": "conference-paper",
+      "doi": "https://doi.org/10.1007/978-3-319-71249-9_27",
+      "landing_page_url": "https://doi.org/10.1007/978-3-319-71249-9_27",
+      "pdf_url": null,
+      "source": "Lecture notes in computer science",
+      "author_names": [
+        "Vivek Veeriah",
+        "Shangtong Zhang",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2620853660",
+      "title": "Forward Actor-Critic for Nonlinear Function Approximation in Reinforcement Learning",
+      "publication_year": 2017,
+      "work_type": "conference-paper",
+      "doi": null,
+      "landing_page_url": "http://dblp.uni-trier.de/db/conf/atal/aamas2017.html#VeeriahSS17",
+      "pdf_url": null,
+      "source": "Adaptive Agents and Multi-Agents Systems",
+      "author_names": [
+        "Vivek Veeriah",
+        "Harm van Seijen",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W7124275932",
+      "title": "Forward Actor-Critic for Nonlinear Function Approximation in Reinforcement Learning",
+      "publication_year": 2017,
+      "work_type": "conference-paper",
+      "doi": "https://doi.org/10.65109/dxvr3975",
+      "landing_page_url": "https://doi.org/10.65109/dxvr3975",
+      "pdf_url": null,
+      "source": "Adaptive Agents and Multi-Agents Systems",
+      "author_names": [
+        "Vivek Veeriah",
+        "Harm van Seijen",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2612091493",
+      "title": "GQ($λ$) Quick Reference and Implementation Guide",
+      "publication_year": 2017,
+      "work_type": "preprint",
+      "doi": "https://doi.org/10.48550/arxiv.1705.03967",
+      "landing_page_url": "http://arxiv.org/abs/1705.03967",
+      "pdf_url": "https://arxiv.org/pdf/1705.03967",
+      "source": "arXiv",
+      "author_names": [
+        "Adam White",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2592901955",
+      "title": "Multi-step Off-policy Learning Without Importance Sampling Ratios",
+      "publication_year": 2017,
+      "work_type": "preprint",
+      "doi": "https://doi.org/10.48550/arxiv.1702.03006",
+      "landing_page_url": "http://arxiv.org/abs/1702.03006",
+      "pdf_url": "https://arxiv.org/pdf/1702.03006",
+      "source": "arXiv",
+      "author_names": [
+        "Ashique Rupam Mahmood",
+        "Huizhen Yu",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2963828709",
+      "title": "Multi-step Reinforcement Learning: A Unifying Algorithm",
+      "publication_year": 2017,
+      "work_type": "preprint",
+      "doi": "https://doi.org/10.48550/arxiv.1703.01327",
+      "landing_page_url": "http://arxiv.org/abs/1703.01327",
+      "pdf_url": "https://arxiv.org/pdf/1703.01327",
+      "source": "arXiv",
+      "author_names": [
+        "Kristopher De Asis",
+        "J. Fernando Hernandez-Garcia",
+        "Holland, G. Zacharias",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2606786028",
+      "title": "On Generalized Bellman Equations and Temporal-Difference Learning",
+      "publication_year": 2017,
+      "work_type": "conference-paper",
+      "doi": "https://doi.org/10.1007/978-3-319-57351-9_1",
+      "landing_page_url": "https://doi.org/10.1007/978-3-319-57351-9_1",
+      "pdf_url": null,
+      "source": "Lecture notes in computer science",
+      "author_names": [
+        "Huizhen Yu",
+        "Ashique Rupam Mahmood",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2809487708",
+      "title": "Comparing Direct and Indirect Temporal-Difference Methods for Estimating the Variance of the Return",
+      "publication_year": 2018,
+      "work_type": "article",
+      "doi": null,
+      "landing_page_url": "http://auai.org/uai2018/proceedings/papers/35.pdf",
+      "pdf_url": null,
+      "source": "Uncertainty in Artificial Intelligence",
+      "author_names": [
+        "Craig Sherstan",
+        "Brendan Bennett",
+        "Dylan R. Ashley",
+        "Kenny Young",
+        "Adam White",
+        "Martha White",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W7238607883",
+      "title": "Comparing Direct and Indirect Temporal-Difference Methods for Estimating the Variance of the Return",
+      "publication_year": 2018,
+      "work_type": "conference-paper",
+      "doi": null,
+      "landing_page_url": "https://proceedings.mlr.press/r16/sherstan18a.html",
+      "pdf_url": "https://raw.githubusercontent.com/mlresearch/r16/main/assets/sherstan18a/sherstan18a.pdf",
+      "source": "Uncertainty in Artificial Intelligence",
+      "author_names": [
+        "Craig Sherstan",
+        "Dylan R. Ashley",
+        "Brendan Bennett",
+        "Kenny Young",
+        "Adam White",
+        "Martha White",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2787841449",
+      "title": "Integrating Episodic Memory into a Reinforcement Learning Agent using Reservoir Sampling",
+      "publication_year": 2018,
+      "work_type": "preprint",
+      "doi": "https://doi.org/10.48550/arxiv.1806.00540",
+      "landing_page_url": "http://arxiv.org/abs/1806.00540",
+      "pdf_url": "https://arxiv.org/pdf/1806.00540",
+      "source": "arXiv",
+      "author_names": [
+        "Kenny Young",
+        "Richard S. Sutton",
+        "Yang, Shuo"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2593237273",
+      "title": "Multi-Step Reinforcement Learning: A Unifying Algorithm",
+      "publication_year": 2018,
+      "work_type": "conference-paper",
+      "doi": "https://doi.org/10.1609/aaai.v32i1.11631",
+      "landing_page_url": "https://doi.org/10.1609/aaai.v32i1.11631",
+      "pdf_url": null,
+      "source": "Proceedings of the AAAI Conference on Artificial Intelligence",
+      "author_names": [
+        "Kristopher De Asis",
+        "J. Fernando Hernandez-Garcia",
+        "G. Holland",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2899652047",
+      "title": "Online Off-policy Prediction",
+      "publication_year": 2018,
+      "work_type": "preprint",
+      "doi": "https://doi.org/10.48550/arxiv.1811.02597",
+      "landing_page_url": "http://arxiv.org/abs/1811.02597",
+      "pdf_url": "https://arxiv.org/pdf/1811.02597",
+      "source": "arXiv",
+      "author_names": [
+        "Sina Ghiassian",
+        "Andrew P. Patterson",
+        "Martha White",
+        "Richard S. Sutton",
+        "Adam White"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2963437270",
+      "title": "Per-decision Multi-step Temporal Difference Learning with Control Variates",
+      "publication_year": 2018,
+      "work_type": "conference-paper",
+      "doi": "https://doi.org/10.48550/arxiv.1807.01830",
+      "landing_page_url": "https://proceedings.mlr.press/r16/de-asis18a.html",
+      "pdf_url": "https://raw.githubusercontent.com/mlresearch/r16/main/assets/de-asis18a/de-asis18a.pdf",
+      "source": "Uncertainty in Artificial Intelligence",
+      "author_names": [
+        "Kristopher De Asis",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2891573147",
+      "title": "Predicting Periodicity with Temporal Difference Learning",
+      "publication_year": 2018,
+      "work_type": "preprint",
+      "doi": "https://doi.org/10.48550/arxiv.1809.07435",
+      "landing_page_url": "http://arxiv.org/abs/1809.07435",
+      "pdf_url": "https://arxiv.org/pdf/1809.07435",
+      "source": "arXiv",
+      "author_names": [
+        "Kristopher De Asis",
+        "Brendan Bennett",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2788842776",
+      "title": "Reactive Reinforcement Learning in Asynchronous Environments",
+      "publication_year": 2018,
+      "work_type": "article",
+      "doi": "https://doi.org/10.3389/frobt.2018.00079",
+      "landing_page_url": "https://doi.org/10.3389/frobt.2018.00079",
+      "pdf_url": "https://www.frontiersin.org/articles/10.3389/frobt.2018.00079/pdf",
+      "source": "Frontiers in Robotics and AI",
+      "author_names": [
+        "Jaden B. Travnik",
+        "Kory W. Mathewson",
+        "Richard S. Sutton",
+        "Patrick M. Pilarski"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2796618762",
+      "title": "TIDBD: Adapting Temporal-difference Step-sizes Through Stochastic Meta-descent",
+      "publication_year": 2018,
+      "work_type": "preprint",
+      "doi": "https://doi.org/10.48550/arxiv.1804.03334",
+      "landing_page_url": "http://arxiv.org/abs/1804.03334",
+      "pdf_url": "https://arxiv.org/pdf/1804.03334",
+      "source": "arXiv",
+      "author_names": [
+        "Alexandra Kearney",
+        "Vivek Veeriah",
+        "Jaden B. Travnik",
+        "Richard S. Sutton",
+        "Patrick M. Pilarski"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2804606950",
+      "title": "Two geometric input transformation methods for fast online reinforcement learning with neural nets",
+      "publication_year": 2018,
+      "work_type": "preprint",
+      "doi": "https://doi.org/10.48550/arxiv.1805.07476",
+      "landing_page_url": "http://arxiv.org/abs/1805.07476",
+      "pdf_url": "https://arxiv.org/pdf/1805.07476",
+      "source": "arXiv",
+      "author_names": [
+        "Sina Ghiassian",
+        "Huizhen Yu",
+        "Banafsheh Rafiee",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2978320887",
+      "title": "Discounted Reinforcement Learning Is Not an Optimization Problem",
+      "publication_year": 2019,
+      "work_type": "preprint",
+      "doi": "https://doi.org/10.48550/arxiv.1910.02140",
+      "landing_page_url": "http://arxiv.org/abs/1910.02140",
+      "pdf_url": "https://arxiv.org/pdf/1910.02140",
+      "source": "arXiv",
+      "author_names": [
+        "Abhishek Naik",
+        "Roshan Shariff",
+        "Niko Yasui",
+        "Hengshuai Yao",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2921837734",
+      "title": "Learning Feature Relevance Through Step Size Adaptation in Temporal-Difference Learning",
+      "publication_year": 2019,
+      "work_type": "preprint",
+      "doi": "https://doi.org/10.48550/arxiv.1903.03252",
+      "landing_page_url": "http://arxiv.org/abs/1903.03252",
+      "pdf_url": "https://arxiv.org/pdf/1903.03252",
+      "source": "arXiv",
+      "author_names": [
+        "Alexandra Kearney",
+        "Vivek Veeriah",
+        "Jaden B. Travnik",
+        "Patrick M. Pilarski",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2991820108",
+      "title": "Learning Sparse Representations Incrementally in Deep Reinforcement Learning",
+      "publication_year": 2019,
+      "work_type": "preprint",
+      "doi": "https://doi.org/10.48550/arxiv.1912.04002",
+      "landing_page_url": "http://arxiv.org/abs/1912.04002",
+      "pdf_url": "https://arxiv.org/pdf/1912.04002",
+      "source": "arXiv",
+      "author_names": [
+        "J. Fernando Hernandez-Garcia",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2966675798",
+      "title": "Planning with Expectation Models",
+      "publication_year": 2019,
+      "work_type": "conference-paper",
+      "doi": "https://doi.org/10.24963/ijcai.2019/506",
+      "landing_page_url": "https://doi.org/10.24963/ijcai.2019/506",
+      "pdf_url": "https://www.ijcai.org/proceedings/2019/0506.pdf",
+      "source": "International Joint Conference on Artificial Intelligence",
+      "author_names": [
+        "Yi Wan",
+        "Muhammad Zaheer",
+        "Adam White",
+        "Martha White",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2944897634",
+      "title": "Prediction in Intelligence: An Empirical Comparison of Off-policy Algorithms on Robots",
+      "publication_year": 2019,
+      "work_type": "conference-paper",
+      "doi": "https://doi.org/10.65109/cuit1452",
+      "landing_page_url": "https://doi.org/10.65109/cuit1452",
+      "pdf_url": null,
+      "source": "Adaptive Agents and Multi-Agents Systems",
+      "author_names": [
+        "Banafsheh Rafiee",
+        "Sina Ghiassian",
+        "Adam White",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2919205453",
+      "title": "Should All Temporal Difference Learning Use Emphasis?",
+      "publication_year": 2019,
+      "work_type": "preprint",
+      "doi": "https://doi.org/10.48550/arxiv.1903.00194",
+      "landing_page_url": "http://arxiv.org/abs/1903.00194",
+      "pdf_url": "https://arxiv.org/pdf/1903.00194",
+      "source": "arXiv",
+      "author_names": [
+        "Xiang Gu",
+        "Sina Ghiassian",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2912496897",
+      "title": "Understanding Multi-Step Deep Reinforcement Learning: A Systematic Study of the DQN Target",
+      "publication_year": 2019,
+      "work_type": "preprint",
+      "doi": "https://doi.org/10.48550/arxiv.1901.07510",
+      "landing_page_url": "http://arxiv.org/abs/1901.07510",
+      "pdf_url": "https://arxiv.org/pdf/1901.07510",
+      "source": "arXiv",
+      "author_names": [
+        "J. Fernando Hernandez-Garcia",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2967210407",
+      "title": "Behaviour Suite for Reinforcement Learning",
+      "publication_year": 2020,
+      "work_type": "conference-paper",
+      "doi": "https://doi.org/10.48550/arxiv.1908.03568",
+      "landing_page_url": "https://openreview.net/forum?id=rygf-kSYwH",
+      "pdf_url": null,
+      "source": "International Conference on Learning Representations",
+      "author_names": [
+        "Ian Osband",
+        "Yotam Doron",
+        "Matteo Hessel",
+        "John Aslanides",
+        "Eren Sezener",
+        "Saraiva, Andre",
+        "Katrina McKinney",
+        "Tor Lattimore",
+        "Csaba Szepesvári",
+        "Satinder Pal Singh",
+        "Benjamin Van Roy",
+        "Richard S. Sutton",
+        "David Silver",
+        "Hado P. van Hasselt"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W3080089418",
+      "title": "Document-editing Assistants and Model-based Reinforcement Learning as a Path to Conversational AI",
+      "publication_year": 2020,
+      "work_type": "preprint",
+      "doi": "https://doi.org/10.48550/arxiv.2008.12095",
+      "landing_page_url": "http://arxiv.org/abs/2008.12095",
+      "pdf_url": "https://arxiv.org/pdf/2008.12095",
+      "source": "arXiv",
+      "author_names": [
+        "Katya Kudashkina",
+        "Patrick M. Pilarski",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W3057037158",
+      "title": "Extending Sliding-Step Importance Weighting from Supervised Learning to Reinforcement Learning",
+      "publication_year": 2020,
+      "work_type": "conference-paper",
+      "doi": "https://doi.org/10.1007/978-3-030-56150-5_4",
+      "landing_page_url": "https://doi.org/10.1007/978-3-030-56150-5_4",
+      "pdf_url": null,
+      "source": "Lecture notes in computer science",
+      "author_names": [
+        "Tian Tian",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2971484784",
+      "title": "Fixed-Horizon Temporal Difference Methods for Stable Reinforcement Learning",
+      "publication_year": 2020,
+      "work_type": "conference-paper",
+      "doi": "https://doi.org/10.1609/aaai.v34i04.5784",
+      "landing_page_url": "https://doi.org/10.1609/aaai.v34i04.5784",
+      "pdf_url": null,
+      "source": "Proceedings of the AAAI Conference on Artificial Intelligence",
+      "author_names": [
+        "Kristopher De Asis",
+        "Alan Chan",
+        "Silviu Pitis",
+        "Richard S. Sutton",
+        "Daniel Graves"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W2998461398",
+      "title": "Fixed-Horizon Temporal Difference Methods for Stable Reinforcement Learning",
+      "publication_year": 2020,
+      "work_type": "article",
+      "doi": null,
+      "landing_page_url": "https://ojs.aaai.org/index.php/AAAI/article/view/5784",
+      "pdf_url": "https://ojs.aaai.org/index.php/AAAI/article/download/5784/5640",
+      "source": "AAAI Publications (The Association for the Advancement of Artificial Intelligence (AAAI))",
+      "author_names": [
+        "Kristopher De Asis",
+        "Alan Chan",
+        "Silviu Pitis",
+        "Richard S. Sutton",
+        "Daniel Graves"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W3080779222",
+      "title": "Inverse Policy Evaluation for Value-based Sequential Decision-making",
+      "publication_year": 2020,
+      "work_type": "preprint",
+      "doi": "https://doi.org/10.48550/arxiv.2008.11329",
+      "landing_page_url": "http://arxiv.org/abs/2008.11329",
+      "pdf_url": "https://arxiv.org/pdf/2008.11329",
+      "source": "arXiv",
+      "author_names": [
+        "Alan Chan",
+        "Kristopher De Asis",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W3115597439",
+      "title": "Looking Back on the Actor–Critic Architecture",
+      "publication_year": 2020,
+      "work_type": "article",
+      "doi": "https://doi.org/10.1109/tsmc.2020.3041775",
+      "landing_page_url": "https://doi.org/10.1109/tsmc.2020.3041775",
+      "pdf_url": "https://ieeexplore.ieee.org/ielx7/6221021/9321226/09306925.pdf",
+      "source": "IEEE Transactions on Systems Man and Cybernetics Systems",
+      "author_names": [
+        "Andrew G. Barto",
+        "Richard S. Sutton",
+        "Charles W. Anderson"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W3020523534",
+      "title": "Pavlovian control of intraspinal microstimulation to produce over-ground walking",
+      "publication_year": 2020,
+      "work_type": "article",
+      "doi": "https://doi.org/10.1088/1741-2552/ab8e8e",
+      "landing_page_url": "https://doi.org/10.1088/1741-2552/ab8e8e",
+      "pdf_url": null,
+      "source": "Journal of Neural Engineering",
+      "author_names": [
+        "Ashley N Dalrymple",
+        "David A. Roszko",
+        "Richard S. Sutton",
+        "Vivian K. Mushahwar"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W3009126760",
+      "title": "Special Issue “On Defining Artificial Intelligence”—Commentaries and Author’s Response",
+      "publication_year": 2020,
+      "work_type": "article",
+      "doi": "https://doi.org/10.2478/jagi-2020-0003",
+      "landing_page_url": "https://doi.org/10.2478/jagi-2020-0003",
+      "pdf_url": "https://www.sciendo.com/pdf/10.2478/jagi-2020-0003",
+      "source": "Journal of Artificial General Intelligence",
+      "author_names": [
+        "Dagmar Monett",
+        "Colin W. P. Lewis",
+        "Kristinn R. Þórisson",
+        "Joscha Bach",
+        "Gianluca Baldassarre",
+        "Giovanni Granato",
+        "István S. N. Berkeley",
+        "François Chollet",
+        "Matthew Crosby",
+        "Henry Shevlin",
+        "John Fox",
+        "John E. Laird",
+        "Shane Legg",
+        "Peter Lindes",
+        "Tomáš Mikolov",
+        "William J. Rapaport",
+        "Raúl Rojas",
+        "Marek Rosa",
+        "Peter Stone",
+        "Richard S. Sutton",
+        "Roman V. Yampolskiy",
+        "Pei Wang",
+        "Roger C. Schank",
+        "Aaron Sloman",
+        "Alan F. T. Winfield"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W3094709024",
+      "title": "Understanding the Pathologies of Approximate Policy Evaluation when Combined with Greedification in Reinforcement Learning",
+      "publication_year": 2020,
+      "work_type": "preprint",
+      "doi": "https://doi.org/10.48550/arxiv.2010.15268",
+      "landing_page_url": "http://arxiv.org/abs/2010.15268",
+      "pdf_url": "https://arxiv.org/pdf/2010.15268",
+      "source": "arXiv",
+      "author_names": [
+        "Kenny Young",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W3200155431",
+      "title": "An Empirical Comparison of Off-policy Prediction Learning Algorithms in the Four Rooms Environment",
+      "publication_year": 2021,
+      "work_type": "preprint",
+      "doi": "https://doi.org/10.48550/arxiv.2109.05110",
+      "landing_page_url": "http://arxiv.org/abs/2109.05110",
+      "pdf_url": "https://arxiv.org/pdf/2109.05110",
+      "source": "arXiv",
+      "author_names": [
+        "Sina Ghiassian",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W3168124941",
+      "title": "An Empirical Comparison of Off-policy Prediction Learning Algorithms on the Collision Task",
+      "publication_year": 2021,
+      "work_type": "preprint",
+      "doi": "https://doi.org/10.48550/arxiv.2106.00922",
+      "landing_page_url": "http://arxiv.org/abs/2106.00922",
+      "pdf_url": "https://arxiv.org/pdf/2106.00922",
+      "source": "arXiv",
+      "author_names": [
+        "Sina Ghiassian",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W3211684788",
+      "title": "Average-Reward Learning and Planning with Options",
+      "publication_year": 2021,
+      "work_type": "conference-paper",
+      "doi": "https://doi.org/10.48550/arxiv.2110.13855",
+      "landing_page_url": "https://proceedings.neurips.cc/paper_files/paper/2021/hash/c058f544c737782deacefa532d9add4c-Abstract.html",
+      "pdf_url": "https://proceedings.neurips.cc/paper_files/paper/2021/file/c058f544c737782deacefa532d9add4c-Paper.pdf",
+      "source": "neural information processing systems",
+      "author_names": [
+        "Yi Wan",
+        "Abhishek Naik",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W3120541724",
+      "title": "Average-Reward Off-Policy Policy Evaluation with Function Approximation",
+      "publication_year": 2021,
+      "work_type": "conference-paper",
+      "doi": "https://doi.org/10.48550/arxiv.2101.02808",
+      "landing_page_url": "https://proceedings.mlr.press/v139/zhang21u.html",
+      "pdf_url": "https://proceedings.mlr.press/v139/zhang21u/zhang21u.pdf",
+      "source": "International Conference on Machine Learning",
+      "author_names": [
+        "Shangtong Zhang",
+        "Yi Wan",
+        "Richard S. Sutton",
+        "Shimon Whiteson"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W3194952006",
+      "title": "Continual Backprop: Stochastic Gradient Descent with Persistent Randomness",
+      "publication_year": 2021,
+      "work_type": "preprint",
+      "doi": "https://doi.org/10.48550/arxiv.2108.06325",
+      "landing_page_url": "http://arxiv.org/abs/2108.06325",
+      "pdf_url": "https://arxiv.org/pdf/2108.06325",
+      "source": "arXiv",
+      "author_names": [
+        "Shibhansh Dohare",
+        "Richard S. Sutton",
+        "A. Rupam Mahmood"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W3168427024",
+      "title": "Does the Adam Optimizer Exacerbate Catastrophic Forgetting?",
+      "publication_year": 2021,
+      "work_type": "preprint",
+      "doi": "https://doi.org/10.48550/arxiv.2102.07686",
+      "landing_page_url": "http://arxiv.org/abs/2102.07686",
+      "pdf_url": "https://arxiv.org/pdf/2102.07686",
+      "source": "arXiv",
+      "author_names": [
+        "Dylan R. Ashley",
+        "Sina Ghiassian",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W3039664027",
+      "title": "Learning and Planning in Average-Reward Markov Decision Processes",
+      "publication_year": 2021,
+      "work_type": "conference-paper",
+      "doi": "https://doi.org/10.48550/arxiv.2006.16318",
+      "landing_page_url": "https://proceedings.mlr.press/v139/wan21a.html",
+      "pdf_url": "https://proceedings.mlr.press/v139/wan21a/wan21a.pdf",
+      "source": "International Conference on Machine Learning",
+      "author_names": [
+        "Yi Wan",
+        "Abhishek Naik",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W3152801112",
+      "title": "Planning with Expectation Models for Control",
+      "publication_year": 2021,
+      "work_type": "preprint",
+      "doi": "https://doi.org/10.48550/arxiv.2104.08543",
+      "landing_page_url": "http://arxiv.org/abs/2104.08543",
+      "pdf_url": "https://arxiv.org/pdf/2104.08543",
+      "source": "arXiv",
+      "author_names": [
+        "Katya Kudashkina",
+        "Yi Wan",
+        "Abhishek Naik",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W3128350768",
+      "title": "Policy iterations for reinforcement learning problems in continuous time and space — Fundamental theory and methods",
+      "publication_year": 2021,
+      "work_type": "article",
+      "doi": "https://doi.org/10.1016/j.automatica.2020.109421",
+      "landing_page_url": "https://doi.org/10.1016/j.automatica.2020.109421",
+      "pdf_url": "https://www.sciencedirect.com/science/article/am/pii/S0005109820306233",
+      "source": "Automatica",
+      "author_names": [
+        "Jaeyoung Jay Lee",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W3164005523",
+      "title": "Reward is enough",
+      "publication_year": 2021,
+      "work_type": "article",
+      "doi": "https://doi.org/10.1016/j.artint.2021.103535",
+      "landing_page_url": "https://doi.org/10.1016/j.artint.2021.103535",
+      "pdf_url": null,
+      "source": "Artificial Intelligence",
+      "author_names": [
+        "David Silver",
+        "Satinder Pal Singh",
+        "Doina Precup",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W3134483940",
+      "title": "Scalable Online Recurrent Learning Using Columnar Neural Networks",
+      "publication_year": 2021,
+      "work_type": "preprint",
+      "doi": "https://doi.org/10.48550/arxiv.2103.05787",
+      "landing_page_url": "http://arxiv.org/abs/2103.05787",
+      "pdf_url": "https://arxiv.org/pdf/2103.05787",
+      "source": "arXiv",
+      "author_names": [
+        "Khurram Javed",
+        "Martha White",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W4226014089",
+      "title": "A History of Meta-gradient: Gradient Methods for Meta-learning",
+      "publication_year": 2022,
+      "work_type": "preprint",
+      "doi": "https://doi.org/10.48550/arxiv.2202.09701",
+      "landing_page_url": "http://arxiv.org/abs/2202.09701",
+      "pdf_url": "https://arxiv.org/pdf/2202.09701",
+      "source": "arXiv",
+      "author_names": [
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W4308988951",
+      "title": "Communicative capital: a key resource for human–machine shared agency and collaborative capacity",
+      "publication_year": 2022,
+      "work_type": "review",
+      "doi": "https://doi.org/10.1007/s00521-022-07948-1",
+      "landing_page_url": "https://doi.org/10.1007/s00521-022-07948-1",
+      "pdf_url": "https://link.springer.com/content/pdf/10.1007/s00521-022-07948-1.pdf",
+      "source": "Neural Computing and Applications",
+      "author_names": [
+        "Kory W. Mathewson",
+        "Adam S. R. Parker",
+        "Craig Sherstan",
+        "Ann L. Edwards",
+        "Richard S. Sutton",
+        "Patrick M. Pilarski"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W3105973574",
+      "title": "From eye-blinks to state construction: Diagnostic benchmarks for online representation learning",
+      "publication_year": 2022,
+      "work_type": "article",
+      "doi": "https://doi.org/10.1177/10597123221085039",
+      "landing_page_url": "https://doi.org/10.1177/10597123221085039",
+      "pdf_url": "https://journals.sagepub.com/doi/pdf/10.1177/10597123221085039",
+      "source": "Adaptive Behavior",
+      "author_names": [
+        "Banafsheh Rafiee",
+        "Zaheer Abbas",
+        "Sina Ghiassian",
+        "Raksha Kumaraswamy",
+        "Richard S. Sutton",
+        "Elliot Andrew Ludvig",
+        "Adam White"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W4300978596",
+      "title": "On Convergence of Average-Reward Off-Policy Control Algorithms in Weakly Communicating MDPs",
+      "publication_year": 2022,
+      "work_type": "preprint",
+      "doi": "https://doi.org/10.48550/arxiv.2209.15141",
+      "landing_page_url": "http://arxiv.org/abs/2209.15141",
+      "pdf_url": "https://arxiv.org/pdf/2209.15141",
+      "source": "arXiv",
+      "author_names": [
+        "Wan, Yi",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W4293112425",
+      "title": "The Alberta Plan for AI Research",
+      "publication_year": 2022,
+      "work_type": "preprint",
+      "doi": "https://doi.org/10.48550/arxiv.2208.11173",
+      "landing_page_url": "http://arxiv.org/abs/2208.11173",
+      "pdf_url": "https://arxiv.org/pdf/2208.11173",
+      "source": "arXiv",
+      "author_names": [
+        "Richard S. Sutton",
+        "Michael Bowling",
+        "Patrick M. Pilarski"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W4221165188",
+      "title": "The Quest for a Common Model of the Intelligent Decision Maker",
+      "publication_year": 2022,
+      "work_type": "preprint",
+      "doi": "https://doi.org/10.48550/arxiv.2202.13252",
+      "landing_page_url": "http://arxiv.org/abs/2202.13252",
+      "pdf_url": "https://arxiv.org/pdf/2202.13252",
+      "source": "arXiv",
+      "author_names": [
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W4282004223",
+      "title": "Toward Discovering Options that Achieve Faster Planning",
+      "publication_year": 2022,
+      "work_type": "preprint",
+      "doi": "https://doi.org/10.48550/arxiv.2205.12515",
+      "landing_page_url": "http://arxiv.org/abs/2205.12515",
+      "pdf_url": "https://arxiv.org/pdf/2205.12515",
+      "source": "arXiv",
+      "author_names": [
+        "Yi Wan",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W4387355622",
+      "title": "Iterative Option Discovery for Planning, by Planning",
+      "publication_year": 2023,
+      "work_type": "preprint",
+      "doi": "https://doi.org/10.48550/arxiv.2310.01569",
+      "landing_page_url": "http://arxiv.org/abs/2310.01569",
+      "pdf_url": "https://arxiv.org/pdf/2310.01569",
+      "source": "arXiv",
+      "author_names": [
+        "Kenny Young",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W4382319506",
+      "title": "Maintaining Plasticity in Deep Continual Learning",
+      "publication_year": 2023,
+      "work_type": "preprint",
+      "doi": "https://doi.org/10.48550/arxiv.2306.13812",
+      "landing_page_url": "http://arxiv.org/abs/2306.13812",
+      "pdf_url": "https://arxiv.org/pdf/2306.13812",
+      "source": "arXiv",
+      "author_names": [
+        "Shibhansh Dohare",
+        "J. Fernando Hernandez-Garcia",
+        "Parash Rahman",
+        "A. Rupam Mahmood",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W4386484398",
+      "title": "Reward-respecting subtasks for model-based reinforcement learning",
+      "publication_year": 2023,
+      "work_type": "article",
+      "doi": "https://doi.org/10.1016/j.artint.2023.104001",
+      "landing_page_url": "https://doi.org/10.1016/j.artint.2023.104001",
+      "pdf_url": null,
+      "source": "Artificial Intelligence",
+      "author_names": [
+        "Richard S. Sutton",
+        "Marlos C. Machado",
+        "G. Zacharias Holland",
+        "David Szepesvári",
+        "Finbarr Timbers",
+        "Brian K Tanner",
+        "Adam White"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W4382498635",
+      "title": "Value-aware Importance Weighting for Off-policy Reinforcement Learning",
+      "publication_year": 2023,
+      "work_type": "conference-paper",
+      "doi": "https://doi.org/10.48550/arxiv.2306.15625",
+      "landing_page_url": "https://proceedings.mlr.press/v232/de-asis23a.html",
+      "pdf_url": "https://proceedings.mlr.press/v232/de-asis23a/de-asis23a.pdf",
+      "source": "Proceedings of Machine Learning Research",
+      "author_names": [
+        "Kristopher De Asis",
+        "Graves, Eric",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W4399990945",
+      "title": "An Idiosyncrasy of Time-discretization in Reinforcement Learning",
+      "publication_year": 2024,
+      "work_type": "preprint",
+      "doi": "https://doi.org/10.48550/arxiv.2406.14951",
+      "landing_page_url": "http://arxiv.org/abs/2406.14951",
+      "pdf_url": "https://arxiv.org/pdf/2406.14951",
+      "source": "arXiv",
+      "author_names": [
+        "Kristopher De Asis",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W4401793915",
+      "title": "Loss of plasticity in deep continual learning",
+      "publication_year": 2024,
+      "work_type": "article",
+      "doi": "https://doi.org/10.1038/s41586-024-07711-7",
+      "landing_page_url": "https://doi.org/10.1038/s41586-024-07711-7",
+      "pdf_url": "https://www.nature.com/articles/s41586-024-07711-7.pdf",
+      "source": "Nature",
+      "author_names": [
+        "Shibhansh Dohare",
+        "J. Fernando Hernandez-Garcia",
+        "Qingfeng Lan",
+        "Parash Rahman",
+        "Ashique Rupam Mahmood",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W4399486984",
+      "title": "Off-Policy Prediction Learning: An Empirical Study of Online Algorithms",
+      "publication_year": 2024,
+      "work_type": "article",
+      "doi": "https://doi.org/10.1109/tnnls.2024.3373749",
+      "landing_page_url": "https://doi.org/10.1109/tnnls.2024.3373749",
+      "pdf_url": null,
+      "source": "IEEE Transactions on Neural Networks and Learning Systems",
+      "author_names": [
+        "Sina Ghiassian",
+        "Banafsheh Rafiee",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W4402706509",
+      "title": "On Convergence of Average-Reward Q-Learning in Weakly Communicating Markov Decision Processes",
+      "publication_year": 2024,
+      "work_type": "preprint",
+      "doi": "https://doi.org/10.48550/arxiv.2408.16262",
+      "landing_page_url": "http://arxiv.org/abs/2408.16262",
+      "pdf_url": "https://arxiv.org/pdf/2408.16262",
+      "source": "arXiv",
+      "author_names": [
+        "Yi Wan",
+        "Huizhen Yu",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W4397048993",
+      "title": "Reward Centering",
+      "publication_year": 2024,
+      "work_type": "preprint",
+      "doi": "https://doi.org/10.48550/arxiv.2405.09999",
+      "landing_page_url": "http://arxiv.org/abs/2405.09999",
+      "pdf_url": "https://arxiv.org/pdf/2405.09999",
+      "source": "arXiv",
+      "author_names": [
+        "Abhishek Naik",
+        "Yi Wan",
+        "Manan Tomar",
+        "Richard S. Sutton"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W4393146382",
+      "title": "Reward-Respecting Subtasks for Model-Based Reinforcement Learning (Abstract Reprint)",
+      "publication_year": 2024,
+      "work_type": "conference-abstract",
+      "doi": "https://doi.org/10.1609/aaai.v38i20.30613",
+      "landing_page_url": "http://dx.doi.org/10.1609/aaai.v38i20.30613",
+      "pdf_url": "https://ojs.aaai.org/index.php/AAAI/article/download/30613/32775",
+      "source": "Proceedings of the AAAI Conference on Artificial Intelligence",
+      "author_names": [
+        "Richard S. Sutton",
+        "Marlos C. Machado",
+        "G. Zacharias Holland",
+        "David Szepesvári",
+        "Finbarr Timbers",
+        "Brian K Tanner",
+        "Adam White"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W7165393032",
+      "title": "Physical Atari: A Robust and Accessible Platform for Real-time Reinforcement Learning on Robots",
+      "publication_year": 2026,
+      "work_type": "preprint",
+      "doi": "https://doi.org/10.48550/arxiv.2606.19357",
+      "landing_page_url": "https://arxiv.org/abs/2606.19357",
+      "pdf_url": "https://arxiv.org/pdf/2606.19357",
+      "source": "arXiv",
+      "author_names": [
+        "Khurram Javed",
+        "Joseph Modayil",
+        "Gloria Kennickell",
+        "Richard S. Sutton",
+        "John Carmack"
+      ]
+    },
+    {
+      "openalex_id": "https://openalex.org/W7162396417",
+      "title": "Toward Enactive Artificial Intelligence",
+      "publication_year": 2026,
+      "work_type": "preprint",
+      "doi": "https://doi.org/10.48550/arxiv.2605.24238",
+      "landing_page_url": "https://arxiv.org/abs/2605.24238",
+      "pdf_url": "https://arxiv.org/pdf/2605.24238",
+      "source": "arXiv",
+      "author_names": [
+        "Banafsheh Rafiee",
+        "Richard S. Sutton"
+      ]
+    }
+  ]
+}

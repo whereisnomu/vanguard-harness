@@ -1,0 +1,384 @@
+{
+  "version": 1,
+  "name": "M3: запуск приложения и реальная UI-приёмка",
+  "spec": "Проверять persisted UI state и визуальные/клавиатурные дефекты на disposable loopback app. Normative: docs/specs/harness-outcomes-2026.md; controller acceptance: docs/harness-outcomes-2026-acceptance.md. Legacy compatibility, no hidden provider fallback, no secret logging. Only declared files; task checks and independent controller gate precede promotion.",
+  "goal": {
+    "objective": "Проверять persisted UI state и визуальные/клавиатурные дефекты на disposable loopback app.",
+    "success_criteria": [
+      "AC-07: Одноразовый web app запускается из task worktree, имеет bounded readiness, собственный loopback port и предсказуемую остановку только своих процессов",
+      "AC-08: UI settings journey сохраняет значение после reload/restart; error/recovery и keyboard/focus проверены; артефакты привязаны к критериям",
+      "AC-09: На 1280×800 и 390×844 проверены ready/loading/error; намеренные layout и keyboard дефекты обнаружены; visual baseline нельзя молча обновить"
+    ],
+    "status": "active",
+    "next_action": "managed-local-app",
+    "source": "user-request"
+  },
+  "prototype": {
+    "needed": false,
+    "artifact": "",
+    "reason": "Interfaces and bounded test scenarios are specified; this milestone implements a reviewed slice."
+  },
+  "risk_review": {
+    "risk": "moderate",
+    "human_gate_required": false,
+    "threats": [
+      "False acceptance or broken legacy resume",
+      "Mutation outside declared scope or disposable target",
+      "Unknown tool/provider readiness or incomplete usage"
+    ],
+    "controls": [
+      "Controller admission and scope review; no automatic route change",
+      "Exact revision evidence, negative cases and independent gate",
+      "Disposable targets; preserved user working copy; no external publication"
+    ]
+  },
+  "control_plane": {
+    "data_class": "internal",
+    "max_retries": 1
+  },
+  "tasks": [
+    {
+      "id": "managed-local-app",
+      "title": "Управляемый lifecycle одноразового loopback app",
+      "role": "implementer",
+      "depends_on": [],
+      "paths": [
+        "src/vanguard/app_runtime.py",
+        "tests/test_app_runtime.py"
+      ],
+      "skills": [],
+      "prompt": "Задача managed-local-app: Управляемый lifecycle одноразового loopback app. Только этот вертикальный срез. Нормативная спецификация: docs/specs/harness-outcomes-2026.md, критерии AC-07. Входы для чтения: src/vanguard/process.py, src/vanguard/artifacts.py. Добавь runtime argv/cwd/loopback origin/readiness/owned shutdown contract. Не shell, не arbitrary endpoint, не process-kill по имени. Tests используют реальные disposable subprocesses.\nПриёмка: Readiness bounded 15s; port conflict blocker; Owned PID identity проверяется; Startup/timeout cleanup не затрагивает чужой процесс\nРазрешённые изменения: src/vanguard/app_runtime.py, tests/test_app_runtime.py. Остальные файлы, планы, acceptance protocol и goldens не менять. Создай минимальный поведенческий тест, выполни RED на assertion нужного поведения (missing import/test/setup не RED), реализуй GREEN и повтори checks. Если новые public symbols ещё отсутствуют, достигни поведенческого RED через существующую границу или controller-approved сценарий, не засчитывай ImportError. Пакеты не устанавливать, Git refs/commit/merge/push не менять. Работай в назначенном worktree; до 900 секунд/24 turns и одного handoff. При отсутствии tool, scope или однозначного интерфейса сохрани blocker; не расширяй scope. Верни changed paths, RED/GREEN commands и реальные exits, artifact refs, blockers и next action. Контроллер повторяет проверки независимо. Вторая попытка только после диагностики.",
+      "checks": [
+        [
+          "{python}",
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_app_runtime.py"
+        ],
+        [
+          "{python}",
+          "-m",
+          "ruff",
+          "check",
+          "src/vanguard/app_runtime.py",
+          "tests/test_app_runtime.py"
+        ]
+      ],
+      "acceptance_criteria": [
+        "Readiness bounded 15s; port conflict blocker",
+        "Owned PID identity проверяется",
+        "Startup/timeout cleanup не затрагивает чужой процесс"
+      ],
+      "spec_criteria": [
+        "AC-07"
+      ],
+      "read_inputs": [
+        "src/vanguard/process.py",
+        "src/vanguard/artifacts.py"
+      ],
+      "execution_hints": {
+        "seconds": 900,
+        "turns": 24,
+        "max_new_attempts": 2,
+        "required_worker_tools": [
+          "files",
+          "terminal"
+        ],
+        "enforcement": "controller/profile until implemented; not current plan schema guarantees"
+      },
+      "test_files_created_or_extended_by_this_task": [
+        "tests/test_app_runtime.py"
+      ],
+      "red_strategy": "Worker creates behavior test and observes assertion RED; no controller red field before test exists."
+    },
+    {
+      "id": "browser-evidence-actions",
+      "title": "Bounded keyboard/viewport/PNG в browser_batch",
+      "role": "implementer",
+      "depends_on": [],
+      "paths": [
+        "integrations/fast-browser/actions.cjs",
+        "integrations/fast-browser/browser.cjs",
+        "integrations/fast-browser/server.cjs",
+        "tests/test_ui_browser_actions.py"
+      ],
+      "skills": [],
+      "prompt": "Задача browser-evidence-actions: Bounded keyboard/viewport/PNG в browser_batch. Только этот вертикальный срез. Нормативная спецификация: docs/specs/harness-outcomes-2026.md, критерии AC-08, AC-09. Входы для чтения: integrations/fast-browser/README.md, integrations/fast-browser/actions.cjs, integrations/fast-browser/browser.cjs. Расширь task-scoped protocol новыми opt-in actions. Explicit viewport 320..2560 by 240..1600, keyboard allowlist Tab/Shift+Tab/Enter/Space/Arrow keys/Escape, PNG collected through safe artifact channel. Не добавляй general evaluate/shell. Сохрани batch16 и output budgets.\nПриёмка: Legacy JPEG/default contract unchanged; New keyboard/viewport/PNG actions bounded; Single-origin/deny controls remain; no arbitrary JS or write path\nРазрешённые изменения: integrations/fast-browser/actions.cjs, integrations/fast-browser/browser.cjs, integrations/fast-browser/server.cjs, tests/test_ui_browser_actions.py. Остальные файлы, планы, acceptance protocol и goldens не менять. Создай минимальный поведенческий тест, выполни RED на assertion нужного поведения (missing import/test/setup не RED), реализуй GREEN и повтори checks. Если новые public symbols ещё отсутствуют, достигни поведенческого RED через существующую границу или controller-approved сценарий, не засчитывай ImportError. Пакеты не устанавливать, Git refs/commit/merge/push не менять. Работай в назначенном worktree; до 900 секунд/24 turns и одного handoff. При отсутствии tool, scope или однозначного интерфейса сохрани blocker; не расширяй scope. Верни changed paths, RED/GREEN commands и реальные exits, artifact refs, blockers и next action. Контроллер повторяет проверки независимо. Вторая попытка только после диагностики.",
+      "checks": [
+        [
+          "{python}",
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_ui_browser_actions.py",
+          "tests/test_fast_browser_mcp.py",
+          "tests/test_fast_browser_origin.py"
+        ]
+      ],
+      "acceptance_criteria": [
+        "Legacy JPEG/default contract unchanged",
+        "New keyboard/viewport/PNG actions bounded",
+        "Single-origin/deny controls remain; no arbitrary JS or write path"
+      ],
+      "spec_criteria": [
+        "AC-08",
+        "AC-09"
+      ],
+      "read_inputs": [
+        "integrations/fast-browser/README.md",
+        "integrations/fast-browser/actions.cjs",
+        "integrations/fast-browser/browser.cjs"
+      ],
+      "execution_hints": {
+        "seconds": 900,
+        "turns": 24,
+        "max_new_attempts": 2,
+        "required_worker_tools": [
+          "files",
+          "terminal"
+        ],
+        "enforcement": "controller/profile until implemented; not current plan schema guarantees"
+      },
+      "test_files_created_or_extended_by_this_task": [
+        "tests/test_ui_browser_actions.py",
+        "tests/test_fast_browser_mcp.py",
+        "tests/test_fast_browser_origin.py"
+      ],
+      "red_strategy": "Worker creates behavior test and observes assertion RED; no controller red field before test exists."
+    },
+    {
+      "id": "settings-ui-fixture",
+      "title": "Disposable settings app с контролируемыми failure modes",
+      "role": "implementer",
+      "depends_on": [
+        "managed-local-app",
+        "browser-evidence-actions"
+      ],
+      "paths": [
+        "tests/fixtures/outcome-ui/app.py",
+        "tests/fixtures/outcome-ui/index.html",
+        "tests/test_outcome_ui_fixture.py"
+      ],
+      "skills": [
+        "modern-web-guidance",
+        "web-accessibility"
+      ],
+      "prompt": "Задача settings-ui-fixture: Disposable settings app с контролируемыми failure modes. Только этот вертикальный срез. Нормативная спецификация: docs/specs/harness-outcomes-2026.md, критерии AC-07, AC-08. Входы для чтения: src/vanguard/app_runtime.py, tests/fixtures/fast-browser/registration.html. Создай маленький stdlib HTTP settings app и plain semantic HTML UI. Store только заданный temporary path. Контролируемые faults явно test-only, не production feature. Не добавляй frontend framework или auth; sample не считается качеством модели.\nПриёмка: theme light→dark persists reload/server restart; 503 injection не меняет store; Ready/loading/error доступные состояния; keyboard/focus works\nРазрешённые изменения: tests/fixtures/outcome-ui/app.py, tests/fixtures/outcome-ui/index.html, tests/test_outcome_ui_fixture.py. Остальные файлы, планы, acceptance protocol и goldens не менять. Создай минимальный поведенческий тест, выполни RED на assertion нужного поведения (missing import/test/setup не RED), реализуй GREEN и повтори checks. Если новые public symbols ещё отсутствуют, достигни поведенческого RED через существующую границу или controller-approved сценарий, не засчитывай ImportError. Пакеты не устанавливать, Git refs/commit/merge/push не менять. Работай в назначенном worktree; до 900 секунд/24 turns и одного handoff. При отсутствии tool, scope или однозначного интерфейса сохрани blocker; не расширяй scope. Верни changed paths, RED/GREEN commands и реальные exits, artifact refs, blockers и next action. Контроллер повторяет проверки независимо. Вторая попытка только после диагностики.",
+      "checks": [
+        [
+          "{python}",
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_outcome_ui_fixture.py"
+        ],
+        [
+          "{python}",
+          "-m",
+          "ruff",
+          "check",
+          "tests/fixtures/outcome-ui/app.py",
+          "tests/test_outcome_ui_fixture.py"
+        ]
+      ],
+      "acceptance_criteria": [
+        "theme light→dark persists reload/server restart",
+        "503 injection не меняет store",
+        "Ready/loading/error доступные состояния; keyboard/focus works"
+      ],
+      "spec_criteria": [
+        "AC-07",
+        "AC-08"
+      ],
+      "read_inputs": [
+        "src/vanguard/app_runtime.py",
+        "tests/fixtures/fast-browser/registration.html"
+      ],
+      "execution_hints": {
+        "seconds": 900,
+        "turns": 24,
+        "max_new_attempts": 2,
+        "required_worker_tools": [
+          "files",
+          "terminal"
+        ],
+        "enforcement": "controller/profile until implemented; not current plan schema guarantees"
+      },
+      "test_files_created_or_extended_by_this_task": [
+        "tests/test_outcome_ui_fixture.py"
+      ],
+      "red_strategy": "Worker creates behavior test and observes assertion RED; no controller red field before test exists."
+    },
+    {
+      "id": "ui-acceptance-runner",
+      "title": "Реальные visual/a11y/state checks с outcome pack",
+      "role": "implementer",
+      "depends_on": [
+        "settings-ui-fixture"
+      ],
+      "paths": [
+        "tools/check_ui_outcomes.py",
+        "integrations/ui-acceptance/settings.spec.cjs",
+        "integrations/ui-acceptance/playwright.config.cjs",
+        "tests/test_ui_acceptance_contract.py"
+      ],
+      "skills": [],
+      "prompt": "Задача ui-acceptance-runner: Реальные visual/a11y/state checks с outcome pack. Только этот вертикальный срез. Нормативная спецификация: docs/specs/harness-outcomes-2026.md, критерии AC-08, AC-09. Входы для чтения: src/vanguard/outcomes.py, src/vanguard/artifacts.py, src/vanguard/app_runtime.py, tests/fixtures/outcome-ui/index.html. Используй только controller-preinstalled exact Playwright/axe toolchain. Baseline files controller-owned under run/approved-baselines, не генерируй их для pass. Собирай lossless screenshots/geometry/keyboard/axe и trace-on-failure, записывай env fingerprint. Tool CLI публикует outcomes, genuine live test mandatory in G3; contract tests не выдают mock за browser.\nПриёмка: 1280x800/390x844 ready/loading/error и persisted state проверены; Injected layout/focus defects detected; golden update explicit; --require-live fails instead of skip when toolchain/Edge absent\nРазрешённые изменения: tools/check_ui_outcomes.py, integrations/ui-acceptance/settings.spec.cjs, integrations/ui-acceptance/playwright.config.cjs, tests/test_ui_acceptance_contract.py. Остальные файлы, планы, acceptance protocol и goldens не менять. Создай минимальный поведенческий тест, выполни RED на assertion нужного поведения (missing import/test/setup не RED), реализуй GREEN и повтори checks. Если новые public symbols ещё отсутствуют, достигни поведенческого RED через существующую границу или controller-approved сценарий, не засчитывай ImportError. Пакеты не устанавливать, Git refs/commit/merge/push не менять. Работай в назначенном worktree; до 900 секунд/24 turns и одного handoff. При отсутствии tool, scope или однозначного интерфейса сохрани blocker; не расширяй scope. Верни changed paths, RED/GREEN commands и реальные exits, artifact refs, blockers и next action. Контроллер повторяет проверки независимо. Вторая попытка только после диагностики.",
+      "checks": [
+        [
+          "{python}",
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_ui_acceptance_contract.py"
+        ],
+        [
+          "{python}",
+          "-m",
+          "ruff",
+          "check",
+          "tools/check_ui_outcomes.py",
+          "tests/test_ui_acceptance_contract.py"
+        ]
+      ],
+      "acceptance_criteria": [
+        "1280x800/390x844 ready/loading/error и persisted state проверены",
+        "Injected layout/focus defects detected; golden update explicit",
+        "--require-live fails instead of skip when toolchain/Edge absent"
+      ],
+      "spec_criteria": [
+        "AC-08",
+        "AC-09"
+      ],
+      "read_inputs": [
+        "src/vanguard/outcomes.py",
+        "src/vanguard/artifacts.py",
+        "src/vanguard/app_runtime.py",
+        "tests/fixtures/outcome-ui/index.html"
+      ],
+      "execution_hints": {
+        "seconds": 900,
+        "turns": 24,
+        "max_new_attempts": 2,
+        "required_worker_tools": [
+          "files",
+          "terminal"
+        ],
+        "enforcement": "controller/profile until implemented; not current plan schema guarantees"
+      },
+      "test_files_created_or_extended_by_this_task": [
+        "tests/test_ui_acceptance_contract.py"
+      ],
+      "red_strategy": "Worker creates behavior test and observes assertion RED; no controller red field before test exists."
+    },
+    {
+      "id": "ui-evidence-integration",
+      "title": "UI evidence collector и совместимость browser route",
+      "role": "implementer",
+      "depends_on": [
+        "ui-acceptance-runner"
+      ],
+      "paths": [
+        "src/vanguard/app_runtime.py",
+        "src/vanguard/capabilities.py",
+        "tests/test_ui_outcome_integration.py",
+        "integrations/fast-browser/README.md"
+      ],
+      "skills": [],
+      "prompt": "Задача ui-evidence-integration: UI evidence collector и совместимость browser route. Только этот вертикальный срез. Нормативная спецификация: docs/specs/harness-outcomes-2026.md, критерии AC-07, AC-08, AC-09. Входы для чтения: tools/check_ui_outcomes.py, src/vanguard/outcomes.py, src/vanguard/capabilities.py. Сведи managed app evidence с outcome collector, документируй bounded actions и prerequisites. Controller browser acceptance отличается от native browser capability worker; не расширяй Hermes toolset. Фактический live G3 выполняет controller после integration.\nПриёмка: UI outputs проходят controller artifact/revision validation; Luna file/terminal implementation не получает fictional browser tool; Code worker integration и all legacy origin tests сохранены\nРазрешённые изменения: src/vanguard/app_runtime.py, src/vanguard/capabilities.py, tests/test_ui_outcome_integration.py, integrations/fast-browser/README.md. Остальные файлы, планы, acceptance protocol и goldens не менять. Создай минимальный поведенческий тест, выполни RED на assertion нужного поведения (missing import/test/setup не RED), реализуй GREEN и повтори checks. Если новые public symbols ещё отсутствуют, достигни поведенческого RED через существующую границу или controller-approved сценарий, не засчитывай ImportError. Пакеты не устанавливать, Git refs/commit/merge/push не менять. Работай в назначенном worktree; до 900 секунд/24 turns и одного handoff. При отсутствии tool, scope или однозначного интерфейса сохрани blocker; не расширяй scope. Верни changed paths, RED/GREEN commands и реальные exits, artifact refs, blockers и next action. Контроллер повторяет проверки независимо. Вторая попытка только после диагностики.",
+      "checks": [
+        [
+          "{python}",
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_ui_outcome_integration.py",
+          "tests/test_fast_browser_routing.py",
+          "tests/test_fast_browser_origin.py",
+          "tests/test_fast_browser_batch.py"
+        ],
+        [
+          "{python}",
+          "-m",
+          "ruff",
+          "check",
+          "src/vanguard/app_runtime.py",
+          "src/vanguard/capabilities.py",
+          "tests/test_ui_outcome_integration.py"
+        ]
+      ],
+      "acceptance_criteria": [
+        "UI outputs проходят controller artifact/revision validation",
+        "Luna file/terminal implementation не получает fictional browser tool",
+        "Code worker integration и all legacy origin tests сохранены"
+      ],
+      "spec_criteria": [
+        "AC-07",
+        "AC-08",
+        "AC-09"
+      ],
+      "read_inputs": [
+        "tools/check_ui_outcomes.py",
+        "src/vanguard/outcomes.py",
+        "src/vanguard/capabilities.py"
+      ],
+      "execution_hints": {
+        "seconds": 900,
+        "turns": 24,
+        "max_new_attempts": 2,
+        "required_worker_tools": [
+          "files",
+          "terminal"
+        ],
+        "enforcement": "controller/profile until implemented; not current plan schema guarantees"
+      },
+      "test_files_created_or_extended_by_this_task": [
+        "tests/test_ui_outcome_integration.py",
+        "tests/test_fast_browser_routing.py",
+        "tests/test_fast_browser_origin.py",
+        "tests/test_fast_browser_batch.py"
+      ],
+      "red_strategy": "Worker creates behavior test and observes assertion RED; no controller red field before test exists."
+    }
+  ],
+  "integration_checks": [
+    [
+      "{python}",
+      "-m",
+      "pytest",
+      "-q",
+      "tests/test_app_runtime.py",
+      "tests/test_ui_browser_actions.py",
+      "tests/test_outcome_ui_fixture.py",
+      "tests/test_ui_acceptance_contract.py",
+      "tests/test_ui_outcome_integration.py",
+      "tests/test_fast_browser_mcp.py",
+      "tests/test_fast_browser_origin.py",
+      "tests/test_fast_browser_batch.py"
+    ],
+    [
+      "{python}",
+      "-m",
+      "ruff",
+      "check",
+      "src",
+      "tests",
+      "tools"
+    ]
+  ],
+  "execution_hints": {
+    "workers": 1,
+    "profile": null,
+    "model": null,
+    "start_requires": [
+      "G2 passed",
+      "M2 checked integration base",
+      "Controller-installed pinned Playwright/axe toolchain",
+      "Interactive Edge desktop"
+    ],
+    "controller_gate": "G3 including real Edge UI",
+    "launch_authorized_now": false,
+    "live_gate_required": true
+  }
+}

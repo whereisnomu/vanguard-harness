@@ -35,10 +35,17 @@ def _workspace_path(repo, slug):
     return repo, target
 
 
-def init_workspace(repo, slug, question):
+def validate_workspace_request(repo, slug, question):
     if not isinstance(question, str) or not question.strip() or len(question.strip()) > 4000:
         raise ValueError("Research question must be text up to 4000 characters")
-    repo, target = _workspace_path(repo, slug)
+    return _workspace_path(repo, slug)
+
+
+def init_workspace(repo, slug, question, *, requirements_spec=None):
+    repo, target = validate_workspace_request(repo, slug, question)
+    if requirements_spec is None:
+        from .requirements_formalizer import require_ready
+        requirements_spec = require_ready(question, kind="research")["spec_block"]
     target.parent.mkdir(parents=True, exist_ok=True)
     timestamp = now()
     state = {
@@ -149,6 +156,8 @@ unverified and stale claims. A human reviews every proposal before it enters the
         "notes/README.md": "# Notes\n\nUse one short note per source or subquestion. Cite source IDs.\n",
         "proposals/README.md": "# Knowledge-base proposals\n\nOnly reviewed proposals are copied to the shared KB.\n",
     }
+    if requirements_spec:
+        files["charter.md"] += "\n" + requirements_spec + "\n"
     staging = Path(tempfile.mkdtemp(prefix=f".{slug}-", dir=target.parent))
     try:
         for name, content in files.items():
@@ -292,8 +301,10 @@ def checkpoint(workspace, done, next_action, phase=None, open_questions=()):
     state_path = root / "state.json"
     state = json.loads(state_path.read_text(encoding="utf-8"))
     timestamp = now()
-    state.update(updated_at=timestamp, done=[done.strip()] if done.strip() else [], next_action=next_action.strip(),
-                 open_questions=questions)
+    completed = list(state.get("done", []))
+    if done.strip():
+        completed.append(done.strip())
+    state.update(updated_at=timestamp, done=completed, next_action=next_action.strip(), open_questions=questions)
     if phase:
         state["phase"] = phase
     save_json(state_path, state)

@@ -1,0 +1,50 @@
+{
+  "label": "offline_fixture",
+  "catalogue_sha256": "c063c0ba6143b3ada1317373fb6d6bc99c23bba7dbbf26427009e31b212a61fa",
+  "cases": [
+    {
+      "case": "CODE-01",
+      "path": "shop.py",
+      "seed_sha256": "498d6e282554a24e1d25bc61c62ed6a2d0e85cf58ecda6700d14ad4f1e306d83",
+      "prompt_sha256": "fcba6f514dd8c47ed775b9a315e21429aa0641b5bacfd7675d09473a3657ab12",
+      "oracle_ids": [
+        "empty=0",
+        "pairs=1100",
+        "negative raises ValueError"
+      ]
+    },
+    {
+      "case": "CODE-02",
+      "path": "settings.py",
+      "seed_sha256": "4777eaf0c474982c37bc213c3192adb653ef6598213e7f3138c9d907d84bc8a4",
+      "prompt_sha256": "6a25411922ec3edff16b36bb5c4901c5af1d79ff447231b50ac358fe8ccab768",
+      "oracle_ids": [
+        "valid persisted JSON dark",
+        "injected replacement error leaves light",
+        "no leftover temp file"
+      ]
+    },
+    {
+      "case": "CODE-03",
+      "path": "tabsize.py",
+      "seed_sha256": "883b12009be48de22ea4a739c0439d1b092a44e16c21a8da98cd083c8e694793",
+      "prompt_sha256": "a4a653f2dae8feb25ff024bd4c5a5eab3630df7474e9688f6c0de30ad1ab797d",
+      "oracle_ids": [
+        "good inputs accepted",
+        "bad inputs exit!=0",
+        "sentinel secret not in output"
+      ]
+    },
+    {
+      "case": "CODE-04",
+      "path": "shop.py",
+      "seed_sha256": "05fb1ae60b3d8fbe78244b75a305d271e93e6373078ab08bc374e4d237e7fd36",
+      "prompt_sha256": "52bffa94a073318ab2310fb3ef353cdbfdb93a34ea82b8ee06acb038dff1a43f",
+      "oracle_ids": [
+        "receipt exact string",
+        "subtotal holdouts pass",
+        "diff limited to declared files"
+      ]
+    }
+  ]
+}

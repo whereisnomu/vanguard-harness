@@ -5,6 +5,7 @@ import subprocess
 from pathlib import Path
 
 from .evaluation import is_link
+from .process import background_process_kwargs
 
 SAFE_CHECKS = ("git-diff-check", "git-status")
 
@@ -31,6 +32,7 @@ def _run_git(directory, *args):
             text=True,
             timeout=120,
             check=False,
+            **background_process_kwargs(),
         )
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise ReplayError(f"Git diagnostic could not complete: {exc}") from exc

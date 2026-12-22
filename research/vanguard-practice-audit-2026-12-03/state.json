@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "id": "vanguard-practice-audit-2026-12-03",
+  "repo": "C:\\Users\\admin\\Desktop\\projects\\vanguard-harness",
+  "question": "За двухчасовую сессию проверить практики самоулучшения Vanguard/Hermes и координации параллельных Codex-чатов в этом проекте: что подтверждено кодом и run evidence, где текущие границы, как безопасно связывать активные чаты, и какой один небольшой следующий шаг даст проверяемое улучшение. Не менять пользовательские незакоммиченные файлы, доверенные инструкции, skills или общую память; любые предложения постоянной политики оставить на human review.",
+  "phase": "accepted",
+  "created_at": "2026-12-02T22:38:28.012948+00:00",
+  "updated_at": "2026-12-03T11:37:51.964241+00:00",
+  "next_action": "No active work remains in this audit. If starting a code increment, prepare a separate scoped plan for Windows-compatible PID liveness and lease-gated retry/resume; keep linked-worktree registry and M6 release review separate.",
+  "done": [
+    "Completed the evidence-backed self-improvement audit: reviewed learning, coordination and run registries; inspected three related chats; coordinated active threads; reconciled FCC follow-up 31660d5542a4 complete at isolated candidate a1701a4 after 106 focused tests, Ruff and diff-check passed. Corrected the initial false-positive finding: regex [A-Za-z0-9._~+/-] already permits underscore; attempt 2 added test coverage, while the actual implementation fix rejects reserved runtime environment names for Claude key_env. Documented Windows PID false interruption, linked-worktree claim visibility, incomplete run discovery, and the historical learning proposal. No product code, policy, memory, or Git refs were changed by this audit."
+  ],
+  "open_questions": [],
+  "budget": {
+    "max_sessions": null,
+    "max_minutes": 120,
+    "max_model_calls": null
+  }
+}
