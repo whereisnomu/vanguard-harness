@@ -431,9 +431,6 @@ def messages_for(task, directory, context, *, backend="local"):
         if "vanguard-research" not in skills:
             skills.append("vanguard-research")
         task = {**task, "skills": skills}
-    style = Path(context.get("skills_root")) / "clear-prose" / "SKILL.md" if context.get("skills_root") else None
-    if style and style.is_file() and "clear-prose" not in task.get("skills", []):
-        task = {**task, "skills": [*task.get("skills", []), "clear-prose"]}
     rules = []
     if (directory / "AGENTS.md").exists():
         rules.append(read_bounded(directory / "AGENTS.md", 16000))

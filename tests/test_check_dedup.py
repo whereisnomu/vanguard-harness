@@ -54,7 +54,8 @@ def _model_server():
             request = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
             messages = request["messages"]
             if messages[-1]["role"] == "user":
-                task_data = json.loads(messages[-1]["content"])["task"]
+                task_data, _ = json.JSONDecoder().raw_decode(messages[-1]["content"])
+                task_data = task_data["task"]
                 response = {"role": "assistant", "content": None, "tool_calls": [{
                     "id": f"write-{task_data['id']}", "type": "function",
                     "function": {"name": "write_file", "arguments": json.dumps({

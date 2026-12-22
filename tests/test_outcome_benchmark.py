@@ -85,7 +85,7 @@ def test_adapter_fingerprint_is_reported_by_the_live_cli(tmp_path):
               "--baseline-profile", "same-route", "--model", "synthetic-model",
               "--versions", '{"adapter":"fixture-v1"}', "--environment", environment,
               "--baseline-root", harness, "--baseline-adapter",
-              json.dumps([sys.executable, str(adapter)])]
+              json.dumps([str(Path(sys.executable).resolve()), str(adapter)])]
 
     first = tmp_path / "first.jsonl"
     first_result = run_driver(*common, "--output", first)
@@ -128,7 +128,7 @@ def test_live_adapter_rejects_malformed_measurements(tmp_path, measurements, mes
               "--baseline-profile", "same-route", "--model", "synthetic-model",
               "--versions", '{"adapter":"fixture-v1"}', "--environment", environment,
               "--baseline-root", harness, "--baseline-adapter",
-              json.dumps([sys.executable, str(adapter)])]
+              json.dumps([str(Path(sys.executable).resolve()), str(adapter)])]
 
     result = run_driver(*common, "--output", output)
 
