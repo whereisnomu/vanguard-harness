@@ -54,7 +54,15 @@ def _tree_hash(root):
     if not root.is_dir():
         raise ValueError(f"fixture root is not a directory: {root}")
     entries = []
-    for path in sorted(root.rglob("*")):
+    # Match the frozen Windows ordering on every platform.
+    paths = sorted(root.rglob("*"), key=lambda path: tuple(
+        part.casefold() for part in path.relative_to(root).parts))
+    seen = set()
+    for path in paths:
+        name = path.relative_to(root).as_posix().casefold()
+        if name in seen:
+            raise ValueError(f"fixture contains case-colliding paths: {path}")
+        seen.add(name)
         if _is_link_or_reparse(path):
             raise ValueError(f"fixture contains a link: {path}")
         # Python may create bytecode caches while running an oracle.

@@ -194,7 +194,7 @@ class AppRuntime:
 
     def stop(self):
         """Stop only the exact Popen process owned by this runtime instance."""
-        if self.process is None:
+        if self.process is None or self.process.poll() is not None:
             return
         if self.pid_identity != self._process_identity(self.process):
             raise AppRuntimeError("owned process identity mismatch; refusing shutdown")
