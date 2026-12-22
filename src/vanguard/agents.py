@@ -164,7 +164,8 @@ class ChatClient:
 
     def resolve_model(self, *, deadline=None, cancel_event=None):
         if not self.model:
-            models = self.request("/models", deadline=deadline, cancel_event=cancel_event).get("data", [])
+            limits = {"deadline": deadline, "cancel_event": cancel_event} if deadline is not None or cancel_event is not None else {}
+            models = self.request("/models", **limits).get("data", [])
             models = [model["id"] for model in models]
             if len(models) != 1:
                 raise ValueError("Select --model explicitly; API returned zero or multiple models")
@@ -185,7 +186,8 @@ class ChatClient:
         if tools:
             payload.update(tools=tools, tool_choice="auto")
         self.calls += 1
-        response = self.request("/chat/completions", payload, deadline=deadline, cancel_event=cancel_event)
+        limits = {"deadline": deadline, "cancel_event": cancel_event} if deadline is not None or cancel_event is not None else {}
+        response = self.request("/chat/completions", payload, **limits)
         choice = response["choices"][0]
         if choice.get("finish_reason") == "length":
             raise RuntimeError("Model output was truncated; no success recorded")

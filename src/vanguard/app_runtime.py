@@ -119,12 +119,11 @@ class AppRuntime:
                     ctypes.byref(kernel), ctypes.byref(user)):
                 raise AppRuntimeError("unable to capture owned process identity")
             return (process.pid, creation.dwHighDateTime, creation.dwLowDateTime)
-        try:
-            with open(f"/proc/{process.pid}/stat", encoding="ascii") as stream:
-                fields = stream.read().split()
-            return (process.pid, fields[21])
-        except (OSError, IndexError):
-            return (process.pid, id(process))
+        from .process import process_identity
+        created = process_identity(process.pid)
+        if created is None:
+            raise AppRuntimeError("unable to capture owned process identity")
+        return (process.pid, created)
 
     def __init__(self, argv, *, cwd, timeout=MAX_READINESS_SECONDS, env=None):
         if (not isinstance(argv, (list, tuple)) or not argv

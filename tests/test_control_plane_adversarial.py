@@ -216,7 +216,7 @@ def test_opaque_subprocess_reports_unknown_spend(tmp_path, monkeypatch):
     monkeypatch.setattr(cli, "authorize_codex", lambda *args: None)
     calls = []
 
-    def stub_process(argv, directory, timeout, *, env, input_text, cancel=None):
+    def stub_process(argv, directory, timeout, *, env, input_text, cancel=None, **kwargs):
         assert cancel is None or callable(cancel)
         calls.append(argv)
         assert MARKER in input_text

@@ -25,7 +25,9 @@ def verified_toolchain(argv):
     try:
         executable = Path(argv[0]).expanduser()
         runtime = Path(sys.executable)
-        if (executable.is_symlink() or runtime.is_symlink()
+        # A virtual environment may link to its base interpreter on POSIX.
+        # Require the invoked environment's path and fingerprint the resolved binary.
+        if (executable.absolute() != runtime.absolute()
                 or executable.resolve(strict=True) != runtime.resolve(strict=True)
                 or not executable.is_file()):
             return None
@@ -38,7 +40,8 @@ def verified_toolchain(argv):
         identity = {
             "version": 1,
             "python_version": sys.version,
-            "executable": {"path": str(executable.resolve()), "sha256": executable_hash},
+            "executable": {"path": str(executable.absolute()), "resolved": str(executable.resolve()),
+                           "sha256": executable_hash},
             "platform": platform.platform(),
             "distributions": distributions,
         }

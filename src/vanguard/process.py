@@ -239,7 +239,8 @@ def _terminate_owned_process(process, grace):
     if os.name == "nt":
         try:
             subprocess.run(["taskkill", "/PID", str(process.pid), "/T", "/F"],
-                           capture_output=True, check=False, timeout=max(1.0, grace))
+                           capture_output=True, check=False, timeout=max(1.0, grace),
+                           **background_process_kwargs())
         except (OSError, subprocess.TimeoutExpired):
             process.kill()
     else:

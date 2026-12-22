@@ -57,6 +57,9 @@ def _tree_hash(root):
     for path in sorted(root.rglob("*")):
         if _is_link_or_reparse(path):
             raise ValueError(f"fixture contains a link: {path}")
+        # Python may create bytecode caches while running an oracle.
+        if "__pycache__" in path.relative_to(root).parts:
+            continue
         if path.is_file():
             entries.append([path.relative_to(root).as_posix(), _file_hash(path)])
     return _sha256(json.dumps(entries, separators=(",", ":")).encode())
