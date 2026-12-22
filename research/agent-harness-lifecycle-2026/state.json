@@ -5,15 +5,17 @@
   "question": "Which evidence-backed practices should Vanguard adopt for simple UI-driven software lifecycle management, context-efficient long-running agents, and safe self-evolution?",
   "phase": "review",
   "created_at": "2026-11-27T20:35:42.254863+00:00",
-  "updated_at": "2026-11-28T15:15:18.813655+00:00",
-  "next_action": "Review the OWASP addendum and approve the P0 baseline; then implement bounded synthetic security tests for prompt injection, excessive agency, disclosure and unbounded execution without changing trusted policy automatically.",
+  "updated_at": "2026-12-11T20:54:12.830014+00:00",
+  "next_action": "Review the Anthropic addendum; if a local evaluation is wanted, select one backend and 5-10 known tasks for a frozen-gates prompt ablation before changing worker prompts or budget signals.",
   "done": [
-    "Added OWASP Agentic Applications 2026, LLM Applications 2025 and GenAI Red Teaming research notes; appended 14 official sources and 9 evidence-linked claims; integrated OWASP-derived invariants, threat priorities and bounded red-team baseline into synthesis."
+    "Added the Dec 8 Anthropic playbook evidence note and current Vanguard map, appended five source records and eleven evidence-linked claims, and integrated the limits, model-specific effort/verification guidance, safe transfer, and frozen-gates evaluation proposal; earlier research records remain in the append-only event history."
   ],
   "open_questions": [
     "Should the next implementation slice add a controller-level goal/scope capsule and per-tool policy decision record?",
     "Which local OS/container boundary is acceptable for a restricted Hermes worker profile?",
-    "Which synthetic canary fixtures should be part of the default regression suite?"
+    "Which synthetic canary fixtures should be part of the default regression suite?",
+    "Which backend and representative tasks should seed the first local prompt-ablation evaluation?",
+    "Can LocalWorker show a truthful remaining-time/turn signal without presenting estimated cost as fact?"
   ],
   "budget": {
     "max_sessions": null,

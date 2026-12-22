@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "id": "free-claude-code-vanguard",
+  "repo": "C:\\Users\\admin\\Desktop\\projects\\vanguard-harness",
+  "question": "Проверяемое практическое сравнение локального Vanguard Harness с публичным Free Claude Code (Alishahryar1/free-claude-code): разные уровни задачи, архитектура, durable orchestration, провайдеры/модели, Git/integration, evidence/acceptance, memory/research, безопасность, интерфейсы, зрелость, лицензии и приоритеты улучшений Vanguard.",
+  "goal": {
+    "objective": "Дать пользователю проверяемое русскоязычное сравнение FCC и Vanguard с практическим выбором по сценариям.",
+    "success_criteria": [
+      "Зафиксировать точные снимки двух проектов.",
+      "Сопоставить продуктовые границы по реализации и официальной документации.",
+      "Связать выводы с источниками и claims.",
+      "Перечислить ограничения и приоритеты улучшений Vanguard.",
+      "Пройти Vanguard provenance validation."
+    ],
+    "status": "complete",
+    "next_action": "Если пользователь имел в виду другой проект, заменить FCC target и повторить сравнение.",
+    "source": "user-request"
+  },
+  "phase": "review",
+  "created_at": "2026-12-02T21:41:18.476130+00:00",
+  "updated_at": "2026-12-02T21:56:00.020510+00:00",
+  "next_action": "User review; if the inferred FCC repository is wrong, repeat against the intended project",
+  "done": [
+    "Final comparison artifact and durable goal recorded; source/claim links complete"
+  ],
+  "open_questions": [
+    "Confirm that the intended project was Alishahryar1/free-claude-code."
+  ],
+  "budget": {
+    "max_sessions": null,
+    "max_minutes": null,
+    "max_model_calls": null
+  }
+}

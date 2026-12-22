@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "status": "planned-not-installed",
+  "verified_registry_metadata_at": "2026-12-01",
+  "registry": "https://registry.npmjs.org",
+  "packages": {
+    "@playwright/test": "1.65.1",
+    "@axe-core/playwright": "4.11.0"
+  },
+  "destination": ".vanguard/toolchains/harness-outcomes-2026/ui/",
+  "bootstrap_owner": "controller before M3",
+  "install_flags": [
+    "--ignore-scripts"
+  ],
+  "environment": {
+    "PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD": "1"
+  },
+  "browser": "installed Microsoft Edge; no browser downloads",
+  "lockfile": "Controller resolves/fixes transitive lock before execution; record SHA256 and review diff.",
+  "native_app": {
+    "name": "Visual Studio Code",
+    "observed_version": "1.148.0",
+    "observed_executable": "C:/Users/admin/AppData/Local/Programs/Microsoft VS Code/Code.exe",
+    "use": "disposable user-data and extensions-dir only; re-probe before launch"
+  }
+}

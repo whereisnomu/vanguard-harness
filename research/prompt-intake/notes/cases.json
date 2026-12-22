@@ -1,0 +1,152 @@
+[
+  {
+    "request": "@vanguard-research исследуй тему с [тема], найди проверенные источники и эффективные решения, оцени их и внедри в систему если они полезны",
+    "ask": true,
+    "at_least": [
+      "topic",
+      "search_scope",
+      "source_trust",
+      "metric",
+      "comparison_method",
+      "utility_threshold",
+      "adoption_target"
+    ]
+  },
+  {
+    "request": "Исследуй варианты кэширования SQLite, найди проверенные источники и эффективные решения, оцени их и внедри в систему если они полезны",
+    "ask": true,
+    "at_least": [
+      "search_scope",
+      "source_trust",
+      "metric",
+      "comparison_method",
+      "utility_threshold",
+      "adoption_target"
+    ]
+  },
+  {
+    "request": "Найди проверенные источники о кэшировании SQLite",
+    "ask": true,
+    "at_least": [
+      "search_scope",
+      "source_trust"
+    ]
+  },
+  {
+    "request": "Сравни две модели по скорости",
+    "ask": true,
+    "at_least": [
+      "comparison_method"
+    ]
+  },
+  {
+    "request": "Улучши скрипт",
+    "ask": true,
+    "at_least": []
+  },
+  {
+    "request": "Напиши скрипт",
+    "ask": true,
+    "at_least": []
+  },
+  {
+    "request": "Сделай всё лучше",
+    "ask": true,
+    "at_least": []
+  },
+  {
+    "request": "Автоматизируй это",
+    "ask": true,
+    "at_least": []
+  },
+  {
+    "request": "Исправь баг",
+    "ask": true,
+    "at_least": []
+  },
+  {
+    "request": "Внедри в систему",
+    "ask": true,
+    "at_least": [
+      "adoption_target"
+    ]
+  },
+  {
+    "request": "Optimize it",
+    "ask": true,
+    "at_least": []
+  },
+  {
+    "request": "Find verified sources and effective solutions for [topic]. Implement them if useful.",
+    "ask": true,
+    "at_least": [
+      "topic",
+      "search_scope",
+      "source_trust",
+      "metric",
+      "comparison_method",
+      "utility_threshold",
+      "adoption_target"
+    ]
+  },
+  {
+    "request": "Воспроизведи ошибку [описание]. Добавь регрессионный тест, исправь причину и проверь связанные сценарии. Покажи результаты проверок.",
+    "ask": true,
+    "at_least": []
+  },
+  {
+    "request": "Реализуй [функция] для [пользователь]. Опиши критерии приёмки, добавь тесты поведения и обнови документацию интерфейса.",
+    "ask": true,
+    "at_least": []
+  },
+  {
+    "request": "Исследуй [вопрос]. Зафиксируй источники и ограничения, сравни варианты по единым критериям и подготовь вывод со ссылками.",
+    "ask": true,
+    "at_least": []
+  },
+  {
+    "request": "Проверь [изменения] на ошибки, регрессии и пробелы в тестах. Приведи подтверждения с файлами и строками. Не меняй файлы без отдельного запроса.",
+    "ask": true,
+    "at_least": []
+  },
+  {
+    "request": "Добавь в README пример запуска команды vanguard doctor.",
+    "ask": false
+  },
+  {
+    "request": "Исправь опечатку «VanGuard Hardness» на «Vanguard Harness» в README.md.",
+    "ask": false
+  },
+  {
+    "request": "В файле src/cli.py добавь флаг --quiet, который скрывает stdout при успехе и сохраняет stderr при ошибке.",
+    "ask": false
+  },
+  {
+    "request": "Create greeting.txt with the text Hello.",
+    "ask": false
+  },
+  {
+    "request": "Research whether this workflow preserves citations",
+    "ask": false
+  },
+  {
+    "request": "Сравнить строки в тесте на равенство",
+    "ask": false
+  },
+  {
+    "request": "Прочитай src/vanguard/cli.py и перечисли подкоманды. Ничего не меняй.",
+    "ask": false
+  },
+  {
+    "request": "Сделай так, чтобы cli.py возвращал 2 при пустом вводе.",
+    "ask": false
+  },
+  {
+    "request": "Напиши скрипт на Python, который читает CSV из stdin и печатает число записей без заголовка в stdout.",
+    "ask": false
+  },
+  {
+    "request": "Проверь, что README.md содержит пример команды «найди проверенные источники».",
+    "ask": false
+  }
+]

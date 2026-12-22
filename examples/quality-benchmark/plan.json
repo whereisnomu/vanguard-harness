@@ -1,0 +1,122 @@
+{
+  "version": 1,
+  "name": "Quality benchmark",
+  "goal": {
+    "objective": "Implement five independent utility functions",
+    "success_criteria": [
+      "All fixed unit tests pass without modifying tests"
+    ],
+    "status": "active",
+    "next_action": "slug",
+    "source": "user-request"
+  },
+  "spec": "slugify: Lowercase ASCII letters and digits, replace each run of other characters with one hyphen, trim hyphens; return empty for no ASCII alphanumerics.\nclamp: Return value bounded by inclusive low and high; raise ValueError when low exceeds high.\nchunks: Return a list of consecutive list chunks of size n, with a possibly shorter final chunk. Raise ValueError for n <= 0.\nparse_duration: Parse a nonnegative decimal integer followed by exactly one of s, m, h into seconds. Reject all other strings with ValueError.\ninvoice_total: Sum (unit_cents, quantity) pairs as integer cents; raise ValueError for a negative unit price or quantity.",
+  "risk_review": {
+    "risk": "low",
+    "human_gate_required": false,
+    "threats": [],
+    "controls": []
+  },
+  "tasks": [
+    {
+      "id": "slug",
+      "title": "Implement slugify",
+      "prompt": "Lowercase ASCII letters and digits, replace each run of other characters with one hyphen, trim hyphens; return empty for no ASCII alphanumerics.",
+      "role": "implementer",
+      "depends_on": [],
+      "paths": [
+        "bench/slug.py"
+      ],
+      "checks": [
+        [
+          "{python}",
+          "-m",
+          "unittest",
+          "tests.test_cases.SlugTests"
+        ]
+      ]
+    },
+    {
+      "id": "clamp",
+      "title": "Implement clamp",
+      "prompt": "Return value bounded by inclusive low and high; raise ValueError when low exceeds high.",
+      "role": "implementer",
+      "depends_on": [],
+      "paths": [
+        "bench/clamp.py"
+      ],
+      "checks": [
+        [
+          "{python}",
+          "-m",
+          "unittest",
+          "tests.test_cases.ClampTests"
+        ]
+      ]
+    },
+    {
+      "id": "chunks",
+      "title": "Implement chunks",
+      "prompt": "Return a list of consecutive list chunks of size n, with a possibly shorter final chunk. Raise ValueError for n <= 0.",
+      "role": "implementer",
+      "depends_on": [],
+      "paths": [
+        "bench/chunks.py"
+      ],
+      "checks": [
+        [
+          "{python}",
+          "-m",
+          "unittest",
+          "tests.test_cases.ChunkTests"
+        ]
+      ]
+    },
+    {
+      "id": "duration",
+      "title": "Implement parse_duration",
+      "prompt": "Parse a nonnegative decimal integer followed by exactly one of s, m, h into seconds. Reject all other strings with ValueError.",
+      "role": "implementer",
+      "depends_on": [],
+      "paths": [
+        "bench/duration.py"
+      ],
+      "checks": [
+        [
+          "{python}",
+          "-m",
+          "unittest",
+          "tests.test_cases.DurationTests"
+        ]
+      ]
+    },
+    {
+      "id": "invoice",
+      "title": "Implement invoice_total",
+      "prompt": "Sum (unit_cents, quantity) pairs as integer cents; raise ValueError for a negative unit price or quantity.",
+      "role": "implementer",
+      "depends_on": [],
+      "paths": [
+        "bench/invoice.py"
+      ],
+      "checks": [
+        [
+          "{python}",
+          "-m",
+          "unittest",
+          "tests.test_cases.InvoiceTests"
+        ]
+      ]
+    }
+  ],
+  "integration_checks": [
+    [
+      "{python}",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "tests"
+    ]
+  ]
+}

@@ -36,7 +36,7 @@ def terminal_events(root):
 
 def test_checkout_default():
     cfg, _ = cli.config(type("Args", (), {"config": None})())
-    assert cfg["check_timeout"] == 300
+    assert cfg["check_timeout"] == 900
     assert cfg["api_timeout"] == 120
 
 
@@ -71,11 +71,11 @@ def test_controller_passes_per_check_budget(repo, tmp_path, monkeypatch, overrid
     calls = []
     actual_run = runner.run
 
-    def intercept(argv, cwd, *args):
+    def intercept(argv, cwd, *args, **kwargs):
         if argv == COMMAND:
             calls.append((Path(cwd).name, *args))
             return {"argv": argv, "code": 0, "timeout": False, "output": "", "seconds": 0}
-        return actual_run(argv, cwd, *args)
+        return actual_run(argv, cwd, *args, **kwargs)
 
     monkeypatch.setattr(runner, "run", intercept)
     plan = {**contract([task("one", checks=[COMMAND])]), "integration_checks": [COMMAND]}
@@ -140,10 +140,10 @@ def test_check_stops_use_structured_timeout_and_preserve_results(repo, tmp_path,
     failed_check = {"argv": COMMAND, "code": 124, "timeout": timed_out, "output": SECRET, "seconds": 0}
     actual_run = runner.run
 
-    def fake_run(argv, cwd, *args):
+    def fake_run(argv, cwd, *args, **kwargs):
         if argv == COMMAND:
             return {**failed_check, "code": 0, "timeout": False}
-        return actual_run(argv, cwd, *args)
+        return actual_run(argv, cwd, *args, **kwargs)
 
     def observe(self, key, current_phase, index, argv, directory, **kwargs):
         if current_phase == phase:

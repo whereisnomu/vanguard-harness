@@ -7,6 +7,41 @@ from .contracts import safe_relative
 from .storage import save_json, write_bytes
 
 
+REDACTED_TOOL_ARGUMENTS = '{"_vanguard_redacted":true}'
+HANDOFF_DEFAULTS = {"recent_actions": 8, "recent_failures": 6, "observed_files": 24}
+
+
+def handoff_policy(settings):
+    settings = {} if settings is None else settings
+    bounds = {"recent_actions": 32, "recent_failures": 16, "observed_files": 64}
+    if not isinstance(settings, dict) or set(settings) - set(bounds):
+        raise ValueError("Invalid handoff policy")
+    if any(type(n) is not int or not 0 <= n <= bounds[key] for key, n in settings.items()):
+        raise ValueError("Handoff limits must be bounded non-negative integers")
+    return {**HANDOFF_DEFAULTS, **settings}
+
+
+def _tail(items, count):
+    return items[-count:] if count else []
+
+
+def redact_tool_calls(value, names):
+    if isinstance(value, dict):
+        clean = {key: redact_tool_calls(item, names) for key, item in value.items()}
+        function = value.get("function")
+        if (isinstance(function, dict)
+                and any(function.get("name") == name for name in names)):
+            clean["function"]["arguments"] = REDACTED_TOOL_ARGUMENTS
+        return clean
+    if isinstance(value, list):
+        return [redact_tool_calls(item, names) for item in value]
+    return value
+
+
+def redact_reframe_calls(value):
+    return redact_tool_calls(value, {"reframe"})
+
+
 class WorkPaused(RuntimeError):
     """Progress is durable and the same attempt can be continued with resume."""
 
@@ -28,6 +63,10 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else None
 
 
+def fingerprint(value):
+    return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
+
+
 class Session:
     def __init__(self, task, directory, context, seed):
         self.task = task
@@ -35,23 +74,34 @@ class Session:
         self.cancel = context.get("cancel")
         self.path = checkpoint_path(context["run_dir"], task["id"], context.get("attempt", 1))
         self.root = self.path.parent
+        self.spec_sha256 = hashlib.sha256(context["spec"].encode()).hexdigest()
+        self.handoff_policy = handoff_policy(context.get("handoff_policy"))
         signature = hashlib.sha256(json.dumps({"task": task, "spec": context["spec"]},
                                               sort_keys=True, ensure_ascii=False).encode()).hexdigest()
         if self.path.exists():
             self.data = json.loads(self.path.read_text(encoding="utf-8"))
             if self.data["fingerprint"] != signature or self.data["directory"] != str(self.directory):
                 raise ValueError("Checkpoint does not belong to this task/worktree")
+            if self.data.get("handoff_policy", HANDOFF_DEFAULTS) != self.handoff_policy:
+                raise ValueError("Checkpoint handoff policy changed")
+            self.verify_specification()
         else:
             self.data = {"version": 1, "fingerprint": signature, "directory": str(self.directory),
                          "task_id": task["id"], "phase": "active", "session": 1, "window_turns": 0,
                          "messages": seed, "events": [], "usage": [], "pending": [], "inflight": None,
                          "files": {}, "notes": {}, "stagnant_sessions": 0, "progress_signature": None,
                          "generation": 0, "tool_failures": 0, "preflight_failures": 0, "result": None}
+            self.data["handoff_policy"] = self.handoff_policy
             write_bytes(self.root / "SPEC.md", context["spec"].encode())
             self.save()
 
+    def verify_specification(self):
+        path = self.root / "SPEC.md"
+        if not path.is_file() or digest(path) != self.spec_sha256:
+            raise ValueError("Checkpoint specification is missing or changed")
+
     def save(self):
-        save_json(self.path, self.data)
+        self.save_state(self.data)
         text = (f"# Task {self.data['task_id']}\n\nPhase: {self.data['phase']}\n"
                 f"Context session: {self.data['session']}\nWorktree: {self.directory}\n\n"
                 "## Progress notes (agent observations, verify against files)\n\n"
@@ -59,6 +109,34 @@ class Session:
                 + "\n\n## Observed files\n\n" + "\n".join(self.data["files"])
                 + "\n\nFull actions: journal.jsonl. Previous windows: windows/.\n")
         write_bytes(self.root / "CHECKPOINT.md", text.encode())
+
+    def save_state(self, data):
+        save_json(self.path, redact_reframe_calls(data))
+
+    @property
+    def reframe_required(self):
+        return self.data.get("check_loop", {}).get("required", False)
+
+    def record_check(self, before, after, result):
+        if self.reframe_required:
+            return
+        previous = self.data.pop("check_loop", None)
+        if result is None or result["code"] == 0 or before is None or before != after:
+            return
+        failure = fingerprint([result["argv"], result["code"], result["timeout"], result["output"], after])
+        self.data["check_loop"] = {"required": True} if previous == {"failure": failure} else {"failure": failure}
+
+    def save_reframe(self, args):
+        accepted = {"accepted_sha256": fingerprint(args)}
+        if not self.reframe_required:
+            if self.data.get("check_loop") == accepted:
+                # Recovery can replay the intent if the process stopped after commit.
+                return
+            raise ValueError("No repeated check failure requires reframe")
+        # state.json is the authoritative atomic checkpoint. CHECKPOINT.md is a
+        # derived view of notes/files and does not change in this transition.
+        self.save_state({**self.data, "check_loop": accepted})
+        self.data["check_loop"] = accepted
 
     def track(self, relative):
         safe_relative(relative)
@@ -75,7 +153,8 @@ class Session:
 
     def journal(self, value):
         with (self.root / "journal.jsonl").open("a", encoding="utf-8") as out:
-            out.write(json.dumps(value, ensure_ascii=False) + "\n")
+            entry = redact_tool_calls(value, {"reframe", "web_search"})
+            out.write(json.dumps(entry, ensure_ascii=False) + "\n")
 
     def start_tool(self, call, before=None, after=None):
         self.data["inflight"] = {"call": call, "before": before, "after": after}
@@ -154,7 +233,7 @@ class Session:
 
     def handoff(self):
         recent = []
-        for e in self.data["events"][-8:]:
+        for e in _tail(self.data["events"], self.handoff_policy["recent_actions"]):
             value = e["result"]
             recent.append({"tool": e["tool"], "error": e["error"], "path": e.get("args", {}).get("path"),
                            "query": (e.get("args", {}).get("query", "")[:240]
@@ -170,10 +249,25 @@ class Session:
                 failures.append({"tool": e["tool"], "args": args,
                                  "error": str(e["result"])[:500]})
         return {"context_session": self.data["session"], "notes": self.data["notes"],
+                "immutable_facts": {
+                    "spec_sha256": self.spec_sha256,
+                    "spec_ref": "read_context(document='spec')",
+                    "observed_files": [
+                        {"path": path, "observation_sha256": fingerprint(observed)}
+                        for path, observed in _tail(list(self.data["files"].items()),
+                                                    self.handoff_policy["observed_files"])
+                    ],
+                    "evidence_ref": "journal.jsonl",
+                },
+                **({"reframe_required": True} if self.reframe_required else {}),
                 "assigned_task": {"id": self.task["id"], "title": self.task["title"],
                                   "writable_paths": self.task["paths"]},
-                "recent_failures": failures[-6:],
-                "observed_files": list(self.data["files"])[-24:], "recent_actions": recent,
+                "recent_failures": _tail(failures, self.handoff_policy["recent_failures"]),
+                "observed_files": _tail(list(self.data["files"]), self.handoff_policy["observed_files"]),
+                "recent_actions": recent,
+                "omitted": {"actions": len(self.data["events"]) - len(recent),
+                            "failures": max(0, len(failures) - self.handoff_policy["recent_failures"]),
+                            "files": max(0, len(self.data["files"]) - self.handoff_policy["observed_files"])},
                 "instructions": "Continue only the assigned task in the same worktree. Its writable paths are "
                 "the exclusive scope; use no files from sibling tasks. If a retrieved Modern Web Guidance guide "
                 "did not fit the last context window, retrieve the same guide ID again from the local npm cache. "
@@ -195,12 +289,15 @@ class Session:
         self.data["stagnant_sessions"] = (self.data["stagnant_sessions"] + 1
                                           if signature == self.data["progress_signature"] else 0)
         self.data["progress_signature"] = signature
-        save_json(self.root / "windows" / f"{self.data['session']:06}.json", self.data["messages"])
+        save_json(self.root / "windows" / f"{self.data['session']:06}.json",
+                  redact_reframe_calls(self.data["messages"]))
         self.data["session"] += 1
         self.data["window_turns"] = 0
         self.data["messages"] = seed + [{"role": "user", "content":
             "Durable handoff (observations; original task remains authoritative):\n"
             + json.dumps(self.handoff(), ensure_ascii=False)}]
+        from .steering import restore
+        restore(self)
         self.data["last_rollover_reason"] = reason
         self.save()
         self.journal({"phase": "context_rollover", "session": self.data["session"], "reason": reason})

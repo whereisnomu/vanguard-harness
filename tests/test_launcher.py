@@ -1,10 +1,44 @@
+import hashlib
 import json
+import subprocess
+import sys
+from types import SimpleNamespace
 
 import pytest
 
 from vanguard.launcher import (create_project, ensure_model, execute_request, menu, prepare_request,
                                resumable_runs, execute_prepared_plan)
 from vanguard.process import git
+
+
+def test_prepared_plan_launches_cli_without_a_windows_console(tmp_path, monkeypatch):
+    repo = create_project(tmp_path / "project")
+    job = tmp_path / "jobs" / "approved"
+    job.mkdir(parents=True)
+    plan = b"{}"
+    (job / "plan.json").write_bytes(plan)
+    base_head = git(repo, "rev-parse", "HEAD")
+    (job / "lifecycle.json").write_text(json.dumps({
+        "repo": str(repo), "base_head": base_head,
+        "plan_sha256": hashlib.sha256(plan).hexdigest(), "stages": [],
+    }), encoding="utf-8")
+    observed_flags = []
+    def fake_popen(argv, **kwargs):
+        assert argv[1:3] == ["-m", "vanguard.cli"]
+        observed_flags.append(kwargs.get("creationflags"))
+        return SimpleNamespace(stdout=[], wait=lambda: 0)
+
+    def fake_run(argv, **kwargs):
+        stdout = base_head if argv[-2:] == ["rev-parse", "HEAD"] else ""
+        return SimpleNamespace(returncode=0, stdout=stdout)
+
+    monkeypatch.setattr(subprocess, "CREATE_NO_WINDOW", 0x08000000, raising=False)
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setattr(subprocess, "Popen", fake_popen)
+    monkeypatch.setattr(subprocess, "run", fake_run)
+
+    assert execute_prepared_plan(job, "local")["exit_code"] == 0
+    assert observed_flags == [0x08000000]
 
 
 def test_new_project_is_ready_for_work_and_existing_files_are_not_committed(tmp_path):
@@ -26,7 +60,10 @@ def test_text_request_creates_reviewable_plan_before_any_worker_starts(tmp_path)
             return {"role": "assistant", "content": json.dumps({"version": 1, "name": "Greeting",
                 "spec": "Create greeting.txt containing hello", "tasks": [{"id": "greeting",
                 "title": "Greeting", "prompt": "Write hello", "paths": ["greeting.txt"],
-                "checks": [["{python}", "-c", "print('check')"]]}],
+                "checks": [["{python}", "-c", "print('check')"]],
+                "classification": {"intent": "implement", "domain": "software",
+                                   "rationale": "Create a greeting file.", "confidence": 1,
+                                   "tools": [], "unavailable": []}}],
                 "integration_checks": [["{python}", "-c", "print('check')"]]})}, {}
     result = execute_request(repo, "Create a greeting", tmp_path / "jobs", Planner(),
                              model="synthetic", approve=lambda plan, path: False)
@@ -45,7 +82,10 @@ def test_text_request_materializes_goal_when_planner_omits_it(tmp_path):
             return {"role": "assistant", "content": json.dumps({"version": 1, "name": "Greeting",
                 "spec": "Create greeting.txt containing hello", "tasks": [{"id": "greeting",
                 "title": "Greeting", "prompt": "Write hello", "paths": ["greeting.txt"],
-                "checks": [["{python}", "-c", "print('check')"]]}],
+                "checks": [["{python}", "-c", "print('check')"]],
+                "classification": {"intent": "implement", "domain": "software",
+                                   "rationale": "Create a greeting file.", "confidence": 1,
+                                   "tools": [], "unavailable": []}}],
                 "integration_checks": [["{python}", "-c", "print('check')"]]})}, {}
 
     prepared = prepare_request(repo, "Create a greeting", tmp_path / "jobs", Planner())
@@ -69,7 +109,10 @@ def test_prepared_plan_records_lifecycle_and_rejects_stale_project(tmp_path):
             return {"role": "assistant", "content": json.dumps({"version": 1, "name": "Greeting",
                 "spec": "Create greeting.txt containing hello", "tasks": [{"id": "greeting",
                 "title": "Greeting", "prompt": "Write hello", "paths": ["greeting.txt"],
-                "checks": [["{python}", "-c", "print('check')"]]}],
+                "checks": [["{python}", "-c", "print('check')"]],
+                "classification": {"intent": "implement", "domain": "software",
+                                   "rationale": "Create a greeting file.", "confidence": 1,
+                                   "tools": [], "unavailable": []}}],
                 "integration_checks": [["{python}", "-c", "print('check')"]]})}, {}
 
     prepared = prepare_request(repo, "Create a greeting", tmp_path / "jobs", Planner(),
@@ -94,7 +137,10 @@ def test_prepared_plan_rejects_edits_after_user_review(tmp_path):
             return {"role": "assistant", "content": json.dumps({"version": 1, "name": "Greeting",
                 "spec": "Create greeting.txt containing hello", "tasks": [{"id": "greeting",
                 "title": "Greeting", "prompt": "Write hello", "paths": ["greeting.txt"],
-                "checks": [["{python}", "-c", "print('check')"]]}],
+                "checks": [["{python}", "-c", "print('check')"]],
+                "classification": {"intent": "implement", "domain": "software",
+                                   "rationale": "Create a greeting file.", "confidence": 1,
+                                   "tools": [], "unavailable": []}}],
                 "integration_checks": [["{python}", "-c", "print('check')"]]})}, {}
 
     prepared = prepare_request(repo, "Create a greeting", tmp_path / "jobs", Planner())
@@ -148,6 +194,7 @@ def test_resume_prefers_the_saved_model_if_its_instance_has_unloaded(tmp_path, m
     calls = []
     monkeypatch.setattr(launcher, "ChatClient", Client)
     monkeypatch.setattr(launcher, "run", lambda argv, *a, **kw: calls.append(argv) or {"code": 0, "output": ""})
+    monkeypatch.setattr(launcher.shutil, "which", lambda name: "lms" if name == "lms" else None)
     monkeypatch.setattr(builtins, "input", lambda prompt: "")
     selected = ensure_model({"profiles": {"lmstudio": {"base_url": "http://127.0.0.1:1234/v1"}}}, root,
                             preferred="old-qwen-alias")
@@ -187,7 +234,7 @@ def test_menu_resume_keeps_hermes_backend(tmp_path, monkeypatch):
     monkeypatch.setattr(cli, "main", lambda argv: calls.append(argv) or 0)
 
     assert launcher.menu({}, root) == 0
-    assert calls == [["--config", str(root / "harness.toml"), "resume", str(run), "--progress"]]
+    assert calls == [["resume", str(run), "--progress"]]
 
 
 def test_menu_creates_a_research_workspace_through_the_cli(tmp_path, monkeypatch):
@@ -203,7 +250,7 @@ def test_menu_creates_a_research_workspace_through_the_cli(tmp_path, monkeypatch
     monkeypatch.setattr(cli, "main", lambda argv: calls.append(argv) or 0)
 
     assert menu({}, root) == 0
-    assert calls == [["--config", str(root / "harness.toml"), "research", "init", "--repo", str(repo),
+    assert calls == [["research", "init", "--repo", str(repo),
                       "--slug", "safe-agents", "--question", "How should agents persist work?"]]
 
 
@@ -219,7 +266,7 @@ def test_menu_initializes_the_shared_knowledge_base_through_the_cli(tmp_path, mo
     monkeypatch.setattr(cli, "main", lambda argv: calls.append(argv) or 0)
 
     assert menu({}, root) == 0
-    assert calls == [["--config", str(root / "harness.toml"), "research", "kb-init"]]
+    assert calls == [["research", "kb-init"]]
 
 
 def test_menu_opens_project_learning_report(tmp_path, monkeypatch):
@@ -236,4 +283,4 @@ def test_menu_opens_project_learning_report(tmp_path, monkeypatch):
     monkeypatch.setattr(cli, "main", lambda argv: calls.append(argv) or 0)
 
     assert menu({}, root) == 0
-    assert calls == [["--config", str(root / "harness.toml"), "learn", "status", "--repo", str(repo)]]
+    assert calls == [["learn", "status", "--repo", str(repo)]]

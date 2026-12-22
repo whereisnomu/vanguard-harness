@@ -128,7 +128,7 @@ def test_selected_guidance_skill_is_loaded_into_local_worker_prompt(tmp_path):
 
     messages = messages_for(task, tmp_path, {"spec": "Build an accessible dialog", "skills_root": skills_root})
 
-    assert "Use modern_web_guidance before browser UI work." in messages[0]["content"]
+    assert "Use modern_web_guidance before browser UI work." in "\n".join(m["content"] for m in messages)
 
 
 def test_planner_routes_browser_tasks_to_the_guidance_skill():
@@ -140,11 +140,14 @@ def test_planner_routes_browser_tasks_to_the_guidance_skill():
             return {"content": json.dumps({"version": 1, "name": "Dialog", "spec": "Build a dialog",
                 "tasks": [{"id": "dialog", "title": "Accessible dialog", "prompt": "Build dialog",
                            "paths": ["src/dialog.js"], "skills": ["modern-web-guidance"],
+                           "classification": {"intent": "implement", "domain": "web",
+                                              "rationale": "Build an accessible dialog", "confidence": 0.9,
+                                              "tools": ["modern_web_guidance"], "unavailable": []},
                            "checks": [["python", "-m", "pytest"]]}],
                 "integration_checks": [["python", "-m", "pytest"]]})}, {}
 
     planner = Planner()
-    plan = make_plan(planner, "Build an accessible dialog UI")
+    plan = make_plan(planner, "Build an accessible dialog UI", worker_backend="local")
 
     assert plan["tasks"][0]["skills"] == ["modern-web-guidance"]
     assert "Assign modern-web-guidance to tasks that modify HTML, CSS, DOM, or browser-side JavaScript" \

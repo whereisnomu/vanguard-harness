@@ -1,0 +1,10 @@
+{
+  "project_id": "vanguard-harness",
+  "run_id": "fixture-run-003",
+  "scenario_id": "unknown-side-effect",
+  "evidence_type": "synthetic-contract-fixture",
+  "operation_id": "O-23",
+  "operation": "sync-results",
+  "side_effect_status": "unknown",
+  "approved_check_supplied": false
+}

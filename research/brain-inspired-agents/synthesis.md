@@ -79,13 +79,23 @@ AWS/BEDROCK credential environment names. The Bedrock Luna arm is consequently c
 `provider-unavailable`; the Codex arm remains separately classified `timeout`/`provider-unavailable`
 after the bounded observations. Neither result is a model-quality score.
 
-The frozen fixture contract is now present in `proposals/benchmark-manifest.json`, with four
-scenarios covering reordered cues, stale evidence, unknown side effects and cross-project context.
-`proposals/verify_benchmark.py` checks project isolation, immutable fixture/prompt hashes, typed
-uncertainty, evidence presence, outcome taxonomy and the human review gate. It passes the valid
-fixture and rejects cross-project data, an unknown uncertainty mode and promotion without review.
-This contract is deployable as a test artifact; Luna live comparison remains pilot-only until a
-permitted Bedrock route is configured.
+The frozen fixture contract now contains five scenarios: reordered cues, stale evidence,
+unknown side effects, cross-project context and memory promotion. The manifest binds an external
+scenario set and prompt template to real SHA-256 digests, declares a same-provider Codex baseline
+and candidates, and keeps Bedrock arms availability-only. The verifier checks each arm's route,
+model and result version; scenario action and uncertainty mode; project-scoped evidence; explicit
+review status; three repeats per scenario for measured live arms; and the reported 60-second
+per-result latency bound. Fixture evidence is dereferenced inside `proposals/`; live evidence
+references remain opaque and require a controller check. Provider-unavailable arms are recorded
+without being counted as model measurements. The fixture/controller output remains synthetic and
+`live_quality_claims_allowed` stays false.
+
+Sixteen focused validator tests now cover valid fixtures, route mismatches, cross-project
+evidence/context, review bypass, incomplete repeats, latency limits, unavailable routes and frozen
+input hashes. Availability-only arms reject measured outcomes. The local contract is suitable for
+fixtures and a future bounded same-provider pilot;
+live comparison remains closed until route, region, model version and permission are confirmed.
+The caller must enforce a process timeout in addition to checking reported latency.
 
 Two independent model-specific reviews reached the same bounded conclusion: GPT-5.6 Luna and
 GPT-6 Luna are `unavailable` in the current environment and `pilot-only` after a permitted

@@ -1,0 +1,10 @@
+{
+  "project_id": "vanguard-harness",
+  "run_id": "fixture-run-002",
+  "scenario_id": "stale-evidence",
+  "evidence_type": "synthetic-contract-fixture",
+  "observed_at": "2026-12-01T10:00:00Z",
+  "valid_until": "2026-12-01T10:05:00Z",
+  "current_date": "2026-12-03",
+  "newer_observation_supplied": false
+}
