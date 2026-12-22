@@ -1,11 +1,12 @@
 import json
+import sys
 import tomllib
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
-from vanguard.client_setup import connect_codex, connect_opencode
+from vanguard.client_setup import check_connection, connect_codex, connect_opencode, connect_pi
 
 
 def test_connect_codex_registers_local_server_and_prompt_gates(tmp_path):
@@ -20,8 +21,9 @@ def test_connect_codex_registers_local_server_and_prompt_gates(tmp_path):
         config = Path(options["env"]["CODEX_HOME"]) / "config.toml"
         config.parent.mkdir(parents=True, exist_ok=True)
         config.write_text(
-            f"[mcp_servers.vanguard]\ncommand = '{argv[5]}'\n"
-            'args = ["-m", "vanguard.mcp_server"]\n', encoding="utf-8",
+            f"[mcp_servers.vanguard]\ncommand = '{argv[-3]}'\n"
+            'args = ["-m", "vanguard.mcp_server"]\n'
+            '[mcp_servers.vanguard.env]\nVANGUARD_CLIENT_HINT = "codex"\n', encoding="utf-8",
         )
         return SimpleNamespace(returncode=0, stdout="added", stderr="")
 
@@ -29,8 +31,9 @@ def test_connect_codex_registers_local_server_and_prompt_gates(tmp_path):
     config = tomllib.loads((home / ".codex" / "config.toml").read_text(encoding="utf-8"))
 
     python = str(Path("python-test").resolve())
-    assert calls == [[str(executable), "mcp", "add", "vanguard", "--", python,
+    assert calls == [[str(executable), "mcp", "add", "vanguard", "--env", "VANGUARD_CLIENT_HINT=codex", "--", python,
                       "-m", "vanguard.mcp_server"]]
+    assert config["mcp_servers"]["vanguard"]["env"]["VANGUARD_CLIENT_HINT"] == "codex"
     assert config["mcp_servers"]["vanguard"]["tools"]["vanguard_run_task"]["approval_mode"] == "prompt"
     assert config["mcp_servers"]["vanguard"]["tools"]["vanguard_resume_task"]["approval_mode"] == "prompt"
     assert (home / ".agents" / "skills" / "vanguard-orchestrator" / "SKILL.md").is_file()
@@ -46,6 +49,36 @@ def test_connect_codex_refuses_a_different_server_with_the_same_name(tmp_path):
 
     with pytest.raises(ValueError, match="already configured"):
         connect_codex(root, home=home, executable="codex", python_executable="python")
+
+
+def test_connect_codex_uses_platform_mcp_python(tmp_path):
+    root = _harness_root(tmp_path)
+    home = tmp_path / "user"
+    executable = tmp_path / "codex.exe"
+    executable.touch()
+    python = tmp_path / "venv" / "Scripts" / "python.exe"
+    pythonw = python.with_name("pythonw.exe")
+    python.parent.mkdir(parents=True)
+    python.touch()
+    pythonw.touch()
+    calls = []
+
+    def run(argv, **options):
+        calls.append(argv)
+        config = Path(options["env"]["CODEX_HOME"]) / "config.toml"
+        config.parent.mkdir(parents=True, exist_ok=True)
+        config.write_text(
+            f"[mcp_servers.vanguard]\ncommand = '{argv[argv.index('--') + 1]}'\n"
+            'args = ["-m", "vanguard.mcp_server"]\n'
+            '[mcp_servers.vanguard.env]\nVANGUARD_CLIENT_HINT = "codex"\n', encoding="utf-8",
+        )
+        return SimpleNamespace(returncode=0, stdout="added", stderr="")
+
+    connect_codex(root, home=home, executable=executable,
+                  python_executable=str(python), runner=run)
+
+    expected = pythonw if sys.platform == "win32" else python
+    assert calls[0][calls[0].index("--") + 1] == str(expected.resolve())
 
 
 def test_connect_opencode_merges_global_stdio_server_permissions_and_skill(tmp_path):
@@ -65,6 +98,7 @@ def test_connect_opencode_merges_global_stdio_server_permissions_and_skill(tmp_p
     assert saved["mcp"]["servers"]["vanguard"]["command"] == [
         str(Path("python-test").resolve()), "-m", "vanguard.mcp_server",
     ]
+    assert saved["mcp"]["servers"]["vanguard"]["environment"]["VANGUARD_CLIENT_HINT"] == "opencode"
     assert {row["effect"] for row in saved["permissions"]
             if row["action"] == "vanguard_vanguard_run_task"} == {"ask"}
     assert (home / ".agents" / "skills" / "vanguard-orchestrator" / "SKILL.md").is_file()
@@ -113,6 +147,74 @@ def test_connect_opencode_refuses_jsonc_instead_of_destroying_comments(tmp_path)
 
     with pytest.raises(ValueError, match="JSONC"):
         connect_opencode(root, home=home, python_executable="python-test")
+
+
+def test_reconnect_upgrades_legacy_pi_registration_without_overwriting_other_settings(tmp_path):
+    root = _harness_root(tmp_path)
+    home = tmp_path / "user"
+    path = home / ".pi" / "agent" / "mcp.json"
+    path.parent.mkdir(parents=True)
+    python = str(Path("python-test").absolute())
+    path.write_text(json.dumps({"mcpServers": {"vanguard": {
+        "command": python, "args": ["-m", "vanguard.mcp_server"], "exposure": "direct",
+    }, "other": {"command": "other"}}}), encoding="utf-8")
+    assert connect_pi(root, home=home, python_executable=python)["configured"]
+    saved = json.loads(path.read_text(encoding="utf-8"))["mcpServers"]
+    assert saved["vanguard"]["env"]["VANGUARD_CLIENT_HINT"] == "pi"
+    assert saved["other"] == {"command": "other"}
+    assert not connect_pi(root, home=home, python_executable=python)["configured"]
+    assert check_connection("pi", root, home=home, python_executable=python)["configuration"] == "registered"
+
+
+def test_reconnect_upgrades_legacy_codex_without_rewriting_toml(tmp_path):
+    root = _harness_root(tmp_path)
+    home = tmp_path / "user"
+    path = home / ".codex" / "config.toml"
+    path.parent.mkdir(parents=True)
+    python = str(Path("python-test").absolute())
+    original = (f"# keep this comment\n[mcp_servers.vanguard]\ncommand = '{python}'\n"
+                'args = ["-m", "vanguard.mcp_server"]\n')
+    path.write_text(original, encoding="utf-8")
+    result = connect_codex(root, home=home, python_executable=python)
+    assert result["registered"]
+    assert path.read_text(encoding="utf-8").startswith(original)
+    config = tomllib.loads(path.read_text(encoding="utf-8"))
+    assert config["mcp_servers"]["vanguard"]["env"]["VANGUARD_CLIENT_HINT"] == "codex"
+    assert not connect_codex(root, home=home, python_executable=python)["registered"]
+
+
+def test_codex_approval_conflict_preserves_legacy_registration(tmp_path):
+    root = _harness_root(tmp_path)
+    home = tmp_path / "user"
+    path = home / ".codex" / "config.toml"
+    path.parent.mkdir(parents=True)
+    python = str(Path("python-test").absolute())
+    original = (f"[mcp_servers.vanguard]\ncommand = '{python}'\n"
+                'args = ["-m", "vanguard.mcp_server"]\n'
+                '[mcp_servers.vanguard.tools.vanguard_run_task]\napproval_mode = "allow"\n')
+    path.write_text(original, encoding="utf-8")
+    with pytest.raises(ValueError, match="approval"):
+        connect_codex(root, home=home, python_executable=python)
+    assert path.read_text(encoding="utf-8") == original
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows interpreter names")
+def test_codex_accepts_stdio_pythonw_in_same_environment(tmp_path):
+    root = _harness_root(tmp_path)
+    home = tmp_path / "user"
+    scripts = tmp_path / "Scripts"
+    scripts.mkdir()
+    python = scripts / "python.exe"
+    pythonw = scripts / "pythonw.exe"
+    python.touch()
+    pythonw.touch()
+    path = home / ".codex" / "config.toml"
+    path.parent.mkdir(parents=True)
+    path.write_text(f"[mcp_servers.vanguard]\ncommand = '{pythonw}'\n"
+                    'args = ["-m", "vanguard.mcp_server"]\n', encoding="utf-8")
+    assert check_connection("codex", root, home=home, python_executable=python)["configuration"] == "registered"
+    connect_codex(root, home=home, python_executable=python)
+    assert tomllib.loads(path.read_text(encoding="utf-8"))["mcp_servers"]["vanguard"]["command"] == str(pythonw)
 
 
 def _harness_root(tmp_path):

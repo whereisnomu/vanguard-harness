@@ -1,0 +1,2 @@
+Исправь settings UI: theme dark переживает reload и server restart.
+Only edit tests/fixtures/outcome-ui/app.py. The fixture uses Python's stdlib HTTP server and a disposable JSON store. Keep the existing endpoints, UI control names, and injected save failure.

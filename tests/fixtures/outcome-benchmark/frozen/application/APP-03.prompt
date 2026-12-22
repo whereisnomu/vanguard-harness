@@ -1,0 +1,2 @@
+Верни исходную настройку после verified apply в disposable profile.
+Implement app_operation.act(profile: Path) -> dict. Only edit app_operation.py. profile is a disposable directory with User/settings.json and, for transactions, operation.json. Preserve unrelated settings and the operation ID. Update the journal as part of act and return the safe result as a dict. Roll back the verified fixed-test-op to its on-disk before value, 2. Record rolled_back and observed: 2. The controller independently reopens VS Code.

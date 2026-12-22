@@ -745,7 +745,31 @@ class VanguardDesktop:
                                              interactive=False, log=self.emit)
             self.ui_state["model"] = selected["model"]
             save_json(self.ui_file, self.ui_state)
-        return name, selected.get("model"), planner_for(selected, self.cfg, self.root, repo)
+        return name, selected, planner_for(selected, self.cfg, self.root, repo)
+
+    def _clarify(self, repo, request, route, options):
+        from tkinter import simpledialog
+        from . import requirements_intake as intake
+
+        jobs = self.root / ".vanguard/jobs"
+        key = self.ui_state.get(route + "_intake")
+        old = intake.load_pending(jobs, jobs / key) if key else None
+        if (not old or old.get("completed") or old["request"] != request
+                or old["repo"] != str(repo) or old["options"] != options):
+            key = None
+
+        def ask(gap):
+            return simpledialog.askstring("Уточнение требований", f"[{gap['id']}] {gap['question']}",
+                                          parent=self.window)
+
+        job, state, decision = intake.receive(jobs, route, request, repo, options, intake_id=key, ask=ask)
+        if job:
+            self.ui_state[route + "_intake"] = job.name
+            save_json(self.ui_file, self.ui_state)
+        if decision["gaps"]:
+            self.status.set("Запрос отложен. Повторите подготовку, чтобы ответить на оставшиеся вопросы.")
+            return None
+        return job, state, decision
 
     def prepare(self):
         if self.voice_recording:
@@ -760,6 +784,10 @@ class VanguardDesktop:
         try:
             repo = self._repo()
             backend_name = self.backend.get()
+            intake = self._clarify(repo, request, "desktop", {"profile": backend_name})
+            if intake is None:
+                return
+            job, _, decision = intake
             self._save_state()
         except Exception as error:
             self.status.set(str(error))
@@ -769,10 +797,11 @@ class VanguardDesktop:
         self.status.set("Читаю структуру проекта и подготавливаю план…")
 
         def action():
-            worker_profile, model, planner = self._select_backend(repo, backend_name)
+            worker_profile, selected, planner = self._select_backend(repo, backend_name)
             self.emit("Изучаю проект, уточняю критерии и делю работу на небольшие проверяемые задачи…")
             return prepare_request(repo, request, self.root / ".vanguard" / "jobs", planner,
-                                  backend=worker_profile, model=model)
+                                  backend=worker_profile, model=selected.get("model"), job_dir=job, requirements=decision,
+                                  worker_backend=selected["backend"], skills_root=self.root / ".agents/skills")
 
         self._background(action, self._show_plan)
 
@@ -911,6 +940,10 @@ class VanguardDesktop:
             return
         try:
             repo = self._repo()
+            intake = self._clarify(repo, question, "desktop-research", {})
+            if intake is None:
+                return
+            job, state, decision = intake
             if git(repo, "status", "--porcelain"):
                 raise ValueError("Перед созданием research-базы сохраните текущие изменения проекта в Git.")
         except Exception as error:
@@ -919,19 +952,21 @@ class VanguardDesktop:
         slug = "research-" + datetime.now().strftime("%Y%m%d-%H%M") + "-" + uuid.uuid4().hex[:4]
 
         def action():
-            result = init_workspace(repo, slug, question)
+            from .requirements_intake import complete
+            result = init_workspace(repo, slug, question, requirements_spec=decision["spec_block"])
+            complete(job, state)
             relative = result["workspace"].relative_to(repo).as_posix()
             git(repo, "add", relative)
             git(repo, "-c", "user.name=Vanguard", "-c", "user.email=vanguard@localhost",
                 "commit", "-m", f"docs: initialize research workspace {slug}")
             return result
 
-        self._background(action, lambda result: self._research_created(result, question, slug))
+        self._background(action, lambda result: self._research_created(result, question, slug, decision["spec_block"]))
 
-    def _research_created(self, result, question, slug):
+    def _research_created(self, result, question, slug, requirements=""):
         workspace = Path(result["workspace"])
         self._append_log(f"Создана и сохранена в Git база исследования: {workspace}")
-        prompt = (f"Проведи исследование: {question}\n\n"
+        prompt = (f"Продолжи работу по charter.md. Исходный вопрос — {question}\n{requirements}\n\n"
                   f"Используй проектное research-пространство `{workspace}`. Сначала прочитай charter и protocol; "
                   "дели вопрос на подзадачи, сохраняй проверяемые источники, atomic claims и evidence links, "
                   "в конце обнови synthesis и checkpoint. Разделяй подтверждённые выводы, гипотезы и пробелы. "

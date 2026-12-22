@@ -28,25 +28,8 @@ def test_invalid_or_redundant_breaks_are_rejected(tmp_path, blocks):
         parse_document(_document(tmp_path, blocks))
 
 
-def test_handwritten_break_and_coverage(tmp_path):
-    pytest.importorskip("fontTools")
-    from vanguard.handwriting import coverage, layout
-
-    doc = parse_document(_document(tmp_path, [{"text": "a"}, {"page_break": True}, {"text": "a"}]))
-    bank = {"a": [(["M4 42 L36 42 L36 75 L4 75 Z"], 50, 75)]}
-    assert coverage(doc, bank)["missing_text"] == []
-    pages = layout(doc, bank, seed=3)
-    assert len(pages) == 2
-    assert all(pages)
 
 
-def test_leading_break_can_make_a_title_page(tmp_path):
-    pytest.importorskip("fontTools")
-    from vanguard.handwriting import layout
-
-    doc = parse_document(_document(tmp_path, [{"page_break": True}, {"text": "a"}]))
-    bank = {"a": [(["M4 42 L36 42 L36 75 L4 75 Z"], 50, 75)]}
-    assert len(layout(doc, bank, seed=3)) == 2
 
 
 def test_docx_pipeline_uses_openxml_page_break(tmp_path, monkeypatch):

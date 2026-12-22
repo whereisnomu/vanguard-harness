@@ -13,19 +13,26 @@ import traceback
 import uuid
 from pathlib import Path
 
-from . import __version__, approvals, paths
+from . import __version__, approvals, paths, requirements_intake
 from .agents import (ChatClient, CodexClient, CodexWorker, HermesClient, HermesWorker, LocalWorker,
                      hermes_config_preflight, make_plan, read_bounded)
 from .contracts import load
+from .capabilities import capability_report
 from .evaluation_replay import SAFE_CHECKS, replay as replay_evidence, summary as evidence_summary
+from .gate import evaluate as evaluate_gate
+from .local_run_quality import evaluate_quality_files, quality_exit_code
+from .evaluation import Evaluation
 from .memory import Memory
+from .opencode_adapter import OpenCodeClient, OpenCodeWorker
 from .learning import project_learning_dir, refresh_project_learning, review_learning
 from .process import CHECK_ENV_ALLOWLIST, git, python_executable, run
-from .profiles import authorize_codex, require_resume_profile, resolve_profile, saved_runtime, saved_selection
+from .profiles import (HTTP_BACKENDS, authorize_codex, claude_key_env, claude_transport,
+                       configured_claude_route, require_resume_profile, resolve_profile, saved_runtime, saved_selection)
 from .research import checkpoint as research_checkpoint
 from .research import init_knowledge_base, init_workspace, propose_kb, status as research_status
 from .research import validate_workspace as validate_research_workspace
 from .runner import Orchestrator, save_json
+from .skills import scan as scan_skills
 
 ROOT = paths.install_root()
 
@@ -88,6 +95,7 @@ def dry_run_plan(plan, repo, run_dir, cfg, *, resume=False):
     return {"status": "dry-run", "resume": resume, "repo": str(Path(repo).resolve()),
             "run_dir": str(Path(run_dir).resolve()), "would_dispatch": False,
             "tasks": tasks, "integration_checks": resolved(plan.get("integration_checks", [])),
+            "quality": cfg.get("quality", {}), "execution_budget": cfg.get("execution_budget", {}),
             "writable_paths": sorted(writable),
             "environment": {"checks_backend": check_backend,
                             "checks_inherit_env": inherit,
@@ -101,16 +109,33 @@ def profile(args, cfg):
     for field in ("base_url", "model", "key_env"):
         if getattr(args, field, None):
             result[field] = getattr(args, field)
-    return result
+    return configured_claude_route(result) if result["backend"] == "claude" else result
 
 
-def client_for(p, cfg):
+def client_for(p, cfg, *, local_only=False):
+    compatible = p.get("backend") == "openai-compatible"
     return ChatClient(base_url=p.get("base_url", "http://127.0.0.1:1234/v1"), model=p.get("model"),
-                      key_env=p.get("key_env", "LM_STUDIO_API_TOKEN"),
-                      timeout=cfg.get("api_timeout", 120), max_tokens=cfg.get("max_tokens", 3072))
+                      key_env=p.get("key_env", None if compatible else "LM_STUDIO_API_TOKEN"),
+                      require_key=compatible and bool(p.get("key_env")),
+                      max_tokens_field=p.get("max_tokens_field", "max_tokens"),
+                      send_temperature=p.get("send_temperature", True),
+                      timeout=cfg.get("api_timeout", 120), max_tokens=cfg.get("max_tokens", 3072),
+                      prompt_cache_key=p.get("prompt_cache_key"),
+                      prompt_cache_retention=p.get("prompt_cache_retention"), local_only=local_only,
+                      seed=p.get("seed"))
 
 
 def planner_for(selected, cfg, root, cwd):
+    if selected["backend"] == "opencode":
+        return OpenCodeClient(selected.get("executable", "opencode"), cwd, selected.get("model"),
+                              selected.get("worker_timeout", 300))
+
+    if selected["backend"] == "claude":
+        from .claude import ClaudeClient
+
+        route = claude_transport(selected)
+        return ClaudeClient(cwd, route.key_env, selected.get("model"),
+                            selected.get("worker_timeout", 300), transport=route)
     if selected["backend"] != "codex":
         if selected["backend"] == "hermes":
             executable = selected.get("executable", "hermes")
@@ -140,7 +165,20 @@ def web_search_settings(cfg):
 
 
 def worker_for(selected, cfg, root, max_turns=None, max_sessions=None, context_tokens=None):
+    from .profiles import local_fallback
+
+    fallback = local_fallback(selected)
     backend = selected["backend"]
+    if backend == "opencode":
+        return OpenCodeWorker(selected.get("executable", "opencode"), selected.get("model"),
+                              selected.get("worker_timeout", 900))
+
+    if backend == "claude":
+        from .claude import ClaudeWorker
+
+        route = claude_transport(selected)
+        return ClaudeWorker(route.key_env, selected.get("model"),
+                            selected.get("worker_timeout", 900), transport=route)
     if backend == "hermes":
         exe = resolve_install_path(root, selected["executable"])
         if not exe.exists():
@@ -155,6 +193,9 @@ def worker_for(selected, cfg, root, max_turns=None, max_sessions=None, context_t
                            selected.get("worker_timeout", 900), selected.get("windows_sandbox"),
                            selected.get("reasoning_effort"))
     continuation = cfg.get("continuation", {})
+    show_budget_signal = continuation.get("show_budget_signal", False)
+    if not isinstance(show_budget_signal, bool):
+        raise ValueError("[continuation].show_budget_signal must be a boolean")
     search = web_search_settings(cfg)
     endpoint = search.get("endpoint")
     if search.get("enabled") and "endpoint" not in search:
@@ -165,7 +206,9 @@ def worker_for(selected, cfg, root, max_turns=None, max_sessions=None, context_t
                        context_tokens=(context_tokens if context_tokens is not None
                                        else continuation.get("context_tokens")),
                        web_search_enabled=search.get("enabled", False),
-                       web_search_endpoint=endpoint)
+                       web_search_endpoint=endpoint,
+                       fallback_client=client_for(fallback, cfg, local_only=True) if fallback else None,
+                       handoff_policy=continuation.get("handoff"), show_budget_signal=show_budget_signal)
 
 
 def usage_report(directory):
@@ -222,6 +265,8 @@ def usage_report(directory):
                    **_codex_token_totals(codex_turns)}
     report = {"status": state["status"], "tasks": tasks, "tokens_reported_by_api": totals,
             "recorded_api_calls": len(usages),
+            "api_cache": _api_cache_metrics(usages),
+            "quality": _quality_metrics(directory, state),
             "codex_cli_usage": codex_usage,
             "note": "Missing usage is unknown, not zero. Saved failed attempts are included; requests "
                     "without a returned usage record remain unknown. Codex CLI counters are reported by "
@@ -230,7 +275,277 @@ def usage_report(directory):
     if "dispatch_journal_version" in state:
         from .dispatch_evidence import cost_report
         report["dispatch_cost"] = cost_report(directory, state)
+    claude_runs = {}
+    for task_id, _, usage in _claude_attempts(evidence, tasks):
+        claude_runs.setdefault(task_id, []).append(usage)
+    if claude_runs:
+        for task_id, calls in claude_runs.items():
+            tasks[task_id]["claude_sdk_usage"] = _claude_usage_totals(calls)
+        report["claude_sdk_usage"] = _claude_usage_totals(
+            [call for calls in claude_runs.values() for call in calls])
     return report
+
+
+def _quality_metrics(directory, state):
+    """Summarise attempts, repair passes and first-attempt passes from saved evidence."""
+    evidence = Path(directory) / "evidence"
+    tasks = {}
+    for tid, record in state.get("tasks", {}).items():
+        attempts = record.get("attempt")
+        attempts = attempts if type(attempts) is int and attempts >= 0 else None
+        repairs = None
+        if attempts:
+            total = 0
+            for number in range(1, attempts + 1):
+                try:
+                    data = json.loads((evidence / f"{tid}-{number}.json").read_text(encoding="utf-8"))
+                except (OSError, json.JSONDecodeError):
+                    total = None
+                    break
+                entries = data.get("repairs") if isinstance(data, dict) else None
+                total += len(entries) if isinstance(entries, list) else 0
+            repairs = total
+        status = record.get("status")
+        first_pass = (repairs == 0) if status == "merged" and repairs is not None else None
+        tasks[tid] = {"status": status, "attempts": attempts, "repairs": repairs,
+                      "first_pass": first_pass}
+    known = [task["first_pass"] for task in tasks.values() if task["first_pass"] is not None]
+    measured = [task["repairs"] for task in tasks.values() if task["repairs"] is not None]
+    repaired = sum(1 for count in measured if count > 0)
+    return {"tasks": tasks,
+            "first_pass": {"passed": sum(known), "known": len(known),
+                           "unknown": len(tasks) - len(known)},
+            "repaired_tasks": repaired, "measured_tasks": len(measured),
+            "repair_rate": round(repaired / len(measured), 4) if measured else None,
+            "gate": _gate_quality(directory)}
+
+
+def _gate_quality(directory):
+    """Summarise the approval gate decision from the saved plan, when present."""
+    try:
+        plan = json.loads((Path(directory) / "plan.json").read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+    if not isinstance(plan, dict):
+        return None
+    decision = evaluate_gate(plan)
+    return {"required": decision["required"],
+            "derived_required": decision["derived"]["required"],
+            "declared_required": decision["declared"]["required"],
+            "reasons": decision["summary"][:20]}
+
+
+def _cached_input_tokens(usage):
+    details = usage.get("prompt_tokens_details")
+    candidates = [details.get("cached_tokens") if isinstance(details, dict) else None,
+                  usage.get("cached_input_tokens"), usage.get("cache_read_input_tokens")]
+    input_details = usage.get("input_token_details")
+    if isinstance(input_details, dict):
+        candidates.append(input_details.get("cache_read"))
+    for value in candidates:
+        if type(value) is int and value >= 0:
+            return value
+    return None
+
+
+def _api_cache_metrics(usages):
+    prompt_total = cached_total = measured = 0
+    for usage in usages:
+        if not isinstance(usage, dict):
+            continue
+        prompt = usage.get("prompt_tokens")
+        if type(prompt) is not int or prompt < 0:
+            prompt = usage.get("input_tokens")
+        cached = _cached_input_tokens(usage)
+        if type(prompt) is not int or prompt < 0 or cached is None:
+            continue
+        prompt_total += prompt
+        cached_total += min(cached, prompt)
+        measured += 1
+    if not measured:
+        return {"measured_calls": 0, "prompt_tokens": None, "cached_tokens": None, "hit_ratio": None}
+    return {"measured_calls": measured, "prompt_tokens": prompt_total, "cached_tokens": cached_total,
+            "hit_ratio": round(cached_total / prompt_total, 4) if prompt_total else None}
+
+
+def _claude_attempts(evidence, task_ids):
+    for path in evidence.glob("*-*.json"):
+        task_id, _, attempt = path.stem.rpartition("-")
+        if task_id not in task_ids or not attempt.isascii() or not attempt.isdigit() or path.is_symlink():
+            continue
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        worker = data.get("worker") if isinstance(data, dict) else None
+        if isinstance(worker, dict) and worker.get("backend") == "claude":
+            usage = worker.get("usage")
+            yield task_id, int(attempt), usage if isinstance(usage, dict) else {}
+
+
+def _claude_usage_totals(calls):
+    totals = {"worker_runs": len(calls)}
+    for key in ("input_tokens", "output_tokens", "cached_input_tokens",
+                "cache_creation_input_tokens", "estimated_cost_usd"):
+        types = (int, float) if key == "estimated_cost_usd" else (int,)
+        values = [call.get(key) for call in calls]
+        totals[key] = (sum(values) if all(type(value) in types and 0 <= value <= 2**53 - 1
+                                          for value in values) else None)
+    return totals
+
+
+def outcome_summary(directory):
+    """Return current outcomes only when controller events and artifacts still verify."""
+    from .artifacts import ArtifactCollector
+    from .outcomes import OutcomeStore
+
+    root = Path(directory).expanduser().resolve()
+    state = json.loads((root / "state.json").read_text(encoding="utf-8"))
+    run_id = state.get("run_id")
+    result = {"version": 1, "run_id": run_id, "tasks": {}}
+    tasks = state.get("tasks", {})
+    plan_path = root / "plan.json"
+    plan = json.loads(plan_path.read_text(encoding="utf-8")) if plan_path.is_file() else {}
+    definitions = {task.get("id"): task for task in plan.get("tasks", [])}
+    collector = ArtifactCollector(root)
+    for task_id, record in tasks.items():
+        attempt = record.get("attempt")
+        row = {"status": "unknown", "execution_status": record.get("status", "unknown"),
+               "attempt": attempt, "criteria": [], "uncertainty": "No trusted current-attempt outcome records"}
+        result["tasks"][task_id] = row
+        if type(attempt) is not int or attempt < 1:
+            row["uncertainty"] = "Task has no valid current attempt"
+            continue
+        try:
+            _, manifest = Evaluation(root, run_id).read(task_id, attempt)
+            outcome_doc = OutcomeStore(root, run_id).read(task_id, attempt)
+            candidates = [event.get("revision") for event in manifest["events"]
+                          if event.get("kind") == "candidate" and event.get("phase") == "commit"
+                          and event.get("source") == "controller" and event.get("revision")]
+            accepted = []
+            for item in outcome_doc["outcomes"]:
+                verdict = item.get("verdict")
+                trusted = (item.get("observer") == "controller" and verdict in {"pass", "fail", "blocked"}
+                           and item.get("revision") in candidates and item.get("artifacts"))
+                if trusted:
+                    for pointer in item["artifacts"]:
+                        stored = dict(pointer)
+                        artifact_revision = stored.pop("revision", None)
+                        if artifact_revision != item["revision"]:
+                            trusted = False
+                            break
+                        collector.validate(stored)
+                entry_status = verdict if trusted else "unknown"
+                row["criteria"].append({"criterion_id": item.get("criterion_id"), "status": entry_status,
+                                        "revision": item.get("revision") if trusted else None,
+                                        "artifact_paths": [p.get("path") for p in item.get("artifacts", [])]
+                                        if trusted else []})
+                if trusted:
+                    accepted.append(entry_status)
+            required = {o["id"] for o in definitions.get(task_id, {}).get("outcomes", [])
+                        if o.get("required") is True}
+            by_id = {entry.get("criterion_id"): entry["status"] for entry in row["criteria"]}
+            if required and all(by_id.get(criterion) == "pass" for criterion in required):
+                row["status"] = "pass"
+                row["uncertainty"] = None
+            elif any(by_id.get(criterion) == "fail" for criterion in required):
+                row["status"] = "fail"
+                row["uncertainty"] = None
+            elif any(by_id.get(criterion) == "blocked" for criterion in required):
+                row["status"] = "blocked"
+                row["uncertainty"] = None
+            elif not required and accepted:
+                row["status"] = "unknown"
+                row["uncertainty"] = "No required criteria are defined for this task"
+        except (OSError, ValueError, TypeError, KeyError, json.JSONDecodeError):
+            row["uncertainty"] = "Current evidence is missing, stale, or invalid"
+    return result
+
+
+def scorecard_summary(directory):
+    from .scorecard import build_scorecard
+
+    root = Path(directory).expanduser().resolve()
+    state = json.loads((root / "state.json").read_text(encoding="utf-8"))
+    evaluation = Evaluation(root, state.get("run_id"))
+    events = {}
+    for task_id, record in state.get("tasks", {}).items():
+        count = record.get("attempt")
+        if type(count) is not int or not 1 <= count <= 100:
+            continue
+        events[task_id] = []
+        for attempt in range(1, count + 1):
+            try:
+                _, document = evaluation.read(task_id, attempt)
+                events[task_id].append(document["events"])
+            except (OSError, ValueError, TypeError, KeyError, json.JSONDecodeError):
+                events[task_id].append([])
+    return {"version": 1, **build_scorecard(state, events, usage={"coverage": "unknown"}),
+            "uncertainty": "Usage and cost are unknown unless independently recorded"}
+
+
+def release_status(directory):
+    """Return a compact evidence handoff without implying controller acceptance."""
+    from .reconciliation import budget_diagnostic, handoff_summary
+
+    root = Path(directory).expanduser().resolve()
+    state = json.loads((root / "state.json").read_text(encoding="utf-8"))
+    tasks = state.get("tasks", {})
+    workers = [record["worker"] for record in tasks.values()
+               if isinstance(record, dict) and isinstance(record.get("worker"), dict)]
+    routes = sorted({(worker.get("backend"), worker.get("provider"), worker.get("model"))
+                     for worker in workers}, key=lambda route: tuple(value or "" for value in route))
+    backend, provider, model = routes[0] if len(routes) == 1 else (None, None, None)
+    runtime_path = root / "runtime.json"
+    try:
+        runtime = json.loads(runtime_path.read_text(encoding="utf-8")) if runtime_path.is_file() else {}
+    except (OSError, ValueError, TypeError):
+        runtime = {}
+    effective_routes = runtime.get("routes", {}) if isinstance(runtime, dict) else {}
+    if not effective_routes and isinstance(runtime, dict) and isinstance(runtime.get("selected"), dict):
+        effective_routes = {"selected": runtime["selected"]}
+
+    def route_report(route):
+        report = capability_report(route, local_browser=bool(route.get("local_browser", False)))
+        if "local_browser" not in route:
+            report["capabilities"]["local_browser"].update(
+                status="unknown", evidence="not-recorded",
+                reason="The saved effective route does not record browser integration.")
+        return report
+
+    capabilities = {name: route_report(route) for name, route in effective_routes.items()
+                    if isinstance(name, str) and isinstance(route, dict)}
+    if not capabilities:
+        fallback = {"backend": backend}
+        fallback_report = route_report(fallback)
+        if "local_browser" not in runtime.get("selected", {}) if isinstance(runtime, dict) \
+                and isinstance(runtime.get("selected"), dict) else True:
+            fallback_report["capabilities"]["local_browser"].update(
+                status="unknown", evidence="not-recorded",
+                reason="The saved task metadata does not identify browser integration.")
+        capabilities = {"saved-worker-metadata": fallback_report}
+    return {
+        "version": 1,
+        "run_id": state.get("run_id"),
+        "status": state.get("status", "unknown"),
+        "profile": {"backend": backend, "provider": provider, "model": model,
+                    "selection": "saved task worker metadata" if backend else "unknown"},
+        "capabilities": capabilities,
+        "deadline": budget_diagnostic(root),
+        "outcomes": outcome_summary(root),
+        "scorecard": scorecard_summary(root),
+        "handoffs": handoff_summary(root, state),
+        "live_gates": {
+            "ui": {"status": "not_run", "evidence": None,
+                   "reason": "Requires controller-run live UI scenarios."},
+            "vscode_native_ui": {"status": "blocked", "evidence": None,
+                                 "reason": "Disposable VS Code browser/native verification is controller-owned; "
+                                          "worker cannot provide the required UI verdict."},
+            "baseline_comparison": {"status": "not_run", "evidence": None,
+                                    "reason": "Requires paired baseline and candidate results."},
+        },
+        "controller_gate": {"status": "not_decided", "release_claim": False},
+    }
 
 
 def _codex_token_totals(turns):
@@ -251,6 +566,24 @@ def installed(name):
         return importlib.metadata.version(name)
     except importlib.metadata.PackageNotFoundError:
         return None
+
+
+def _claude_diagnostics(cfg):
+    profiles = {}
+    # Enumerate names without retrieving the credential value, including an empty value.
+    names = set(os.environ)
+    for profile_name, selected in cfg.get("profiles", {}).items():
+        if selected.get("backend") != "claude":
+            continue
+        try:
+            name = claude_key_env(selected)
+        except ValueError:
+            profiles[profile_name] = {"key_env": None, "key_env_present": None,
+                                      "error": "Invalid environment variable name."}
+            continue
+        lookup_name = name.upper() if os.name == "nt" else name
+        profiles[profile_name] = {"key_env": name, "key_env_present": lookup_name in names}
+    return {"version": installed("claude-agent-sdk"), "profiles": profiles}
 
 
 def _inside(path, parent):
@@ -280,6 +613,9 @@ def doctor(cfg, root, info=None):
                       "version": result["output"].strip()[-500:]}
     ouroboros = resolve_install_path(root, ".tools/ouroboros-env/Scripts/ooo.exe")
     skills = info["skills"]
+    skill_entries = scan_skills(skills["dir"])
+    invalid_skills = [{"name": entry["name"], "errors": entry["errors"]}
+                      for entry in skill_entries if not entry["valid"]]
     mcp_available = importlib.util.find_spec("mcp") is not None
     default_profile = cfg.get("default_profile")
     selected = (cfg.get("profiles", {}).get(default_profile) or {})
@@ -298,6 +634,8 @@ def doctor(cfg, root, info=None):
                         "`vanguard connect` would register a server that cannot start.")
     if selected_path is not None and not selected_path.exists():
         warnings.append(f"Default profile '{default_profile}' points to a missing executable: {selected_path}")
+    if invalid_skills:
+        warnings.append("Invalid project skills: " + ", ".join(item["name"] for item in invalid_skills))
     return {"python": sys.version.split()[0], "harness": installed("vanguard-harness"),
             "git": shutil.which("git"), "uv": shutil.which("uv"), "model_api": api,
             "hermes_installed": bool(hermes and hermes.exists()),
@@ -310,8 +648,12 @@ def doctor(cfg, root, info=None):
                                                                        "issues": ["not configured"]}),
                        "auth": "not probed; authenticate Hermes explicitly"},
             "ouroboros_installed": ouroboros.exists(), "honcho_sdk": installed("honcho-ai"),
+            "claude_sdk": _claude_diagnostics(cfg),
             "honcho_key_configured": bool(os.environ.get(cfg.get("memory", {}).get("honcho_key_env", ""))),
             "project_skills": skills["available"],
+            "skills_validation": {"checked": len(skill_entries),
+                                  "valid": len(skill_entries) - len(invalid_skills),
+                                  "invalid": invalid_skills},
             "mcp_available": mcp_available,
             "config": info["config"], "paths": info, "warnings": warnings,
             "memory_backend": cfg.get("memory", {}).get("backend", "sqlite")}
@@ -355,7 +697,36 @@ def parser():
     p.add_argument("--config", help="Path to harness.toml")
     p.add_argument("--debug", action="store_true", help="Show a traceback instead of a one-line error")
     sub = p.add_subparsers(dest="command", required=True)
+    sub.add_parser("client-info", help="Report client and provider evidence from the local environment")
+    citations = sub.add_parser("verify-citations", help="Check code locations against a Git commit")
+    citations.add_argument("--repo", required=True)
+    citations.add_argument("--revision", default="HEAD")
+    citations.add_argument("--file", required=True, help="JSON array of code citations")
+    citations.add_argument("--claims", help="JSON array of claims with citation_ids")
+    policy = sub.add_parser("explain-policy", help="Describe configured worker data boundaries")
+    policy.add_argument("--plan", required=True)
+    policy.add_argument("--profile", help="Explicit profile for all roles")
+    revision = sub.add_parser("revise-plan", help="Write a new plan for review without starting a run")
+    revision.add_argument("--parent", required=True)
+    revision.add_argument("--candidate", required=True)
+    revision.add_argument("--reason", required=True)
+    revision.add_argument("--evidence", action="append", required=True)
+    revision.add_argument("--out", required=True, help="New JSON file; existing files are never overwritten")
+    app_config = sub.add_parser("app-config", help="Inspect and transact one disposable app setting")
+    app_actions = app_config.add_subparsers(dest="app_config_action", required=True)
+    for action in ("inspect", "apply", "verify", "reconcile", "rollback"):
+        operation = app_actions.add_parser(action)
+        operation.add_argument("--run-root", required=True,
+                               help="Disposable app profile root; never the primary profile")
+        operation.add_argument("--adapter", choices=("vscode-settings",), required=True)
+        operation.add_argument("--target", default="User/settings.json")
+        if action != "inspect":
+            operation.add_argument("--operation-id", required=True)
+        if action == "apply":
+            operation.add_argument("--value", type=int, required=True)
     sub.add_parser("doctor", help="Inspect installed tools and the local API; no inference")
+    toolchain = sub.add_parser("toolchain-fingerprint", help="Show the verified current Python toolchain identity")
+    toolchain.add_argument("--json", action="store_true", help="Emit the canonical fingerprint document")
     sub.add_parser("models", help="List models exposed by the selected API")
     sub.add_parser("start", help="Open the interactive local-agent launcher")
     document = sub.add_parser("document", help="Generate local documents with LaTeX mathematics")
@@ -365,90 +736,21 @@ def parser():
     render.add_argument("--output", required=True, help="Output path without extension")
     render.add_argument("--format", nargs="+", choices=("md", "tex", "pdf", "docx"),
                         default=("tex", "pdf"), help="Formats to generate")
-    render.add_argument("--font", help="TrueType font for PDF body text, including a handwriting font")
+    render.add_argument("--font", help="TrueType font for PDF body text, including a custom font")
     render.add_argument("--fetch", action="store_true", help="Allow Tectonic to download missing packages")
-    handwriting = document_sub.add_parser("handwriting", help="Render digitized SVG handwriting")
-    handwriting.add_argument("input", help="UTF-8 document JSON")
-    handwriting.add_argument("--glyphs", required=True, help="SVG glyph bank")
-    handwriting.add_argument("--plot", nargs=4, type=float, metavar=("M1", "B1", "M2", "B2"),
-                             help="Append a graph for y=M1*x+B1 and y=M2*x+B2")
-    handwriting.add_argument("--carnot", nargs=3, type=float, metavar=("HOT", "COLD", "GAMMA"),
-                             help="Append an ideal-gas Carnot p-V diagram using kelvin and heat-capacity ratio")
-    learn = document_sub.add_parser("ink-style", help="Extract connected writing from annotated lines")
-    learn.add_argument("mapping")
-    learn.add_argument("--output", required=True)
-    learn.add_argument("--fragments", action="store_true", help="Extract aligned short cursive groups")
-    learn.add_argument("--phrases", action="store_true", help="Extract adjacent handwritten words")
-    learn.add_argument("--thin", type=int, choices=range(4), default=0,
-                       help="Limit thinning of broad strokes to 0..3 iterations")
-    augment = document_sub.add_parser("ink-augment", help="Generate synthetic handwriting variants")
-    augment.add_argument("bank", help="Observed SVG handwriting bank")
-    augment.add_argument("--extra-bank", action="append", default=[], help="Additional observed bank")
-    augment.add_argument("--output", required=True, help="New compressed .svgz bank")
-    augment.add_argument("--variants", type=int, choices=range(1, 11), default=2)
-    augment.add_argument("--letters-only", action="store_true",
-                         help="Generate up to ten variants per Cyrillic letter")
-    augment.add_argument("--letter-reference", action="append", default=[],
-                         help="Licensed cursive forms for letter variants")
-    augment.add_argument("--letter-print", action="append", default=[],
-                         help="Licensed print-like forms for letter variants")
-    augment.add_argument("--seed", type=int, default=0)
-    reference = document_sub.add_parser("ink-reference", help="Fit licensed reference letters to observed forms")
-    reference.add_argument("bank", help="Observed SVG handwriting bank")
-    reference.add_argument("manifest", help="JSON manifest of licensed fonts and their licenses")
-    reference.add_argument("--extra-bank", action="append", default=[], help="Additional observed bank")
-    reference.add_argument("--output", required=True, help="New compressed .svgz bank")
-    reference.add_argument("--max-distance", type=float, default=3.5)
-    pairs = document_sub.add_parser("ink-pairs", help="Generate Cyrillic letter pairs with optional joins")
-    pairs.add_argument("bank", help="Observed SVG handwriting bank")
-    pairs.add_argument("--extra-bank", action="append", default=[], help="Additional observed bank")
-    pairs.add_argument("--output", required=True, help="New compressed .svgz bank")
-    pairs.add_argument("--variants", type=int, choices=range(1, 4), default=1)
-    pairs.add_argument("--seed", type=int, default=0)
-    phrases = document_sub.add_parser("ink-phrases", help="Generate phrases for a document")
-    phrases.add_argument("bank", help="Observed SVG style bank")
-    phrases.add_argument("--document", required=True, help="Local document JSON")
-    phrases.add_argument("--extra-bank", action="append", default=[], help="Additional observed bank")
-    phrases.add_argument("--pair-bank", action="append", default=[], help="Generated letter pairs")
-    phrases.add_argument("--output", required=True, help="New compressed .svgz bank")
-    phrases.add_argument("--variants", type=int, choices=range(1, 4), default=1)
-    phrases.add_argument("--limit", type=int, default=40)
-    phrases.add_argument("--seed", type=int, default=0)
-    handwriting.add_argument("--fallback-font", help="Local font for missing text characters")
-    coverage_parser = document_sub.add_parser("coverage", help="List missing text and math samples")
-    coverage_parser.add_argument("input")
-    coverage_parser.add_argument("--glyphs", required=True)
-    for ink_command in (handwriting, coverage_parser):
-        ink_command.add_argument("--style", help="Personal SVG generated with ink-style")
-        ink_command.add_argument("--extra-glyphs", action="append", default=[], help="Additional SVG bank")
-        ink_command.add_argument("--letter-variants", action="append", default=[],
-                                 help="Low-priority synthetic Cyrillic letter bank")
-        ink_command.add_argument("--specimen-bank", action="append", default=[],
-                                 help="Image-generated synthetic handwriting specimens")
-        ink_command.add_argument("--reference-glyphs", action="append", default=[], help="Low-priority licensed letters")
-        ink_command.add_argument("--pair-bank", action="append", default=[], help="Generated letter pairs")
-    handwriting.add_argument("--output", required=True, help="Output path without extension")
-    handwriting.add_argument("--format", nargs="+", choices=("svg", "pdf", "png"), default=("svg", "pdf"))
-    handwriting.add_argument("--dpi", type=int, default=144, help="PNG resolution, 72..300 dpi")
-    handwriting.add_argument("--seed", type=int, default=0, help="Repeatable variation seed")
-    handwriting.add_argument("--size", type=float, default=22, help="Text size in points")
-    handwriting.add_argument("--careful-joins", action="store_true",
-                             help="Use directional contacts and guard bridges with a style profile")
-    handwriting.add_argument("--natural-ink", action="store_true",
-                             help="Vary pen motion and ink tone across words and lines")
-    handwriting.add_argument("--pace-variation", type=float, default=.35,
-                             help="Bounded variation across lines, 0..1; 0 disables it")
-    glyphs = document_sub.add_parser("glyph-bank", help="Trace isolated glyph images into an SVG bank")
-    glyphs.add_argument("manifest", help="JSON mapping text to cropped glyph images")
-    glyphs.add_argument("--scan", help="PDF or image with labeled regions in the manifest")
-    sheet = document_sub.add_parser("worksheet", help="Create a handwriting PDF and crop manifest")
-    sheet.add_argument("--output", required=True, help="New path without extension")
-    glyphs.add_argument("--output", required=True, help="New SVG bank path")
-    glyphs.add_argument("--threshold", type=int, default=150, help="Dark stroke threshold from 1 to 254")
     init = sub.add_parser("init", help="Write a user-level harness.toml outside the installation")
     init.add_argument("--force", action="store_true", help="Overwrite an existing configuration file")
     paths_parser = sub.add_parser("paths", help="Print resolved config, state and asset paths")
     paths_parser.add_argument("--format", choices=("text", "json"), default="json")
+    update_parser = sub.add_parser(
+        "update", help="Check the upstream repository for a newer release and update this install",
+    )
+    update_parser.add_argument("--check", action="store_true",
+                               help="Only check the latest release; do not update")
+    update_parser.add_argument("--dry-run", action="store_true",
+                               help="Show the update command without running it")
+    update_parser.add_argument("--repository", default=None,
+                               help=f"GitHub repository owner/name (default {os.environ.get('VANGUARD_UPDATE_REPOSITORY') or 'whereisnomu/vanguard-harness'})")
     context = sub.add_parser("context", help="Read the selected project's bounded run context")
     context.add_argument("--repo", required=True, help="Explicit project root")
     context.add_argument("--format", choices=("text", "json"), default="text")
@@ -513,6 +815,18 @@ def parser():
     session_import.add_argument("--repo", required=True, help="Explicit current Git project")
     session_import.add_argument("--task", required=True, help="The current task this historical context may inform")
     session_import.add_argument("--profile", help="Vanguard planner profile")
+    bundle_export = sessions_sub.add_parser("bundle-export", help="Export a portable local session handoff")
+    bundle_export.add_argument("--client", choices=("harness", "codex", "opencode", "pi"), required=True)
+    bundle_export.add_argument("--id", required=True)
+    bundle_export.add_argument("--repo", required=True)
+    bundle_export.add_argument("--out", required=True)
+    bundle_inspect = sessions_sub.add_parser("bundle-inspect", help="Inspect a portable handoff")
+    bundle_inspect.add_argument("file")
+    bundle_import = sessions_sub.add_parser("bundle-import", help="Review and prepare a plan from a handoff")
+    bundle_import.add_argument("file")
+    bundle_import.add_argument("--repo", required=True)
+    bundle_import.add_argument("--task", required=True)
+    bundle_import.add_argument("--profile")
     worker = sub.add_parser("worker-run", help=argparse.SUPPRESS)
     worker.add_argument("job_dir")
     v = sub.add_parser("validate", help="Validate a task plan without executing commands")
@@ -521,10 +835,18 @@ def parser():
     approve_parser.add_argument("task_id")
     approve_parser.add_argument("--ttl", type=int, default=approvals.DEFAULT_TTL,
                                help="Token lifetime in seconds (30..3600)")
+    intake = sub.add_parser("formalize", help="Check a request locally without planning or saving a job")
+    intake.add_argument("--request-file", required=True, help="UTF-8 request")
+    intake.add_argument("--kind", choices=("task", "research"), default="task")
+    intake.add_argument("--answers-file", help="UTF-8 JSON object keyed by question ID")
     plan = sub.add_parser("plan", help="Draft and validate a JSON plan; does not execute it")
-    plan.add_argument("--request-file", required=True)
+    plan.add_argument("--request-file")
     plan.add_argument("--repo", required=True)
-    plan.add_argument("--out", required=True)
+    plan.add_argument("--out")
+    plan.add_argument("--mode", choices=("write", "audit"), default="write")
+    capabilities = sub.add_parser("capabilities", help="Report safe capability knowledge for a selected route")
+    capabilities.add_argument("--profile", required=True)
+    capabilities.add_argument("--json", action="store_true")
     for name in ("run", "resume"):
         r = sub.add_parser(name, help="Execute an explicit plan" if name == "run" else "Resume a saved run")
         if name == "run":
@@ -535,6 +857,7 @@ def parser():
         else:
             r.add_argument("run_dir")
             r.add_argument("--retry-failed", action="store_true", help="Retry failed tasks in new worktrees")
+            r.add_argument("--answers-file", help="UTF-8 JSON object keyed by pending requirement IDs")
         r.add_argument("--workers", type=int)
         r.add_argument("--max-turns", type=int)
         r.add_argument("--max-sessions", type=int, help="Fresh contexts per invocation; then pause durably")
@@ -542,6 +865,16 @@ def parser():
         r.add_argument("--progress", action="store_true", help="Print task/tool/context progress to stderr")
         r.add_argument("--dry-run", action="store_true",
                        help="Print resolved checks, paths and environment without executing")
+    project_view = sub.add_parser("project-view", help="Show shared local project tasks and leases")
+    project_view.add_argument("--repo", required=True)
+    project_events = sub.add_parser("project-events", help="Read the local project event feed")
+    project_events.add_argument("--repo", required=True)
+    project_events.add_argument("--cursor")
+    project_events.add_argument("--limit", type=int, default=50)
+    project_integrate = sub.add_parser("project-integrate", help="Verify completed runs in a new local worktree")
+    project_integrate.add_argument("--repo", required=True)
+    project_integrate.add_argument("--runs", nargs="+", required=True)
+    project_integrate.add_argument("--timeout", type=int, default=120)
     s = sub.add_parser("status")
     s.add_argument("run_dir")
     log = sub.add_parser("check-log", help="Read a bounded window of a saved check log")
@@ -561,17 +894,94 @@ def parser():
     monitor.add_argument("--interval", type=int, default=10)
     monitor.add_argument("--count", type=int, default=1, help="Number of heartbeats, 0 to watch continuously")
     monitor.add_argument("--refresh-learning", action="store_true", help="Refresh review-only learning proposals")
+    monitor_mode = monitor.add_mutually_exclusive_group()
+    monitor_mode.add_argument("--decisions-only", action="store_true", help="Emit only new states needing attention")
+    monitor_mode.add_argument("--alerts-only", action="store_true", help="Emit raised and cleared local alerts")
+    stop = sub.add_parser("stop", help="Request a cooperative stop at the next safe boundary")
+    stop.add_argument("run_dir")
+    project_eval = sub.add_parser("project-eval", help="Run a trusted project regression suite")
+    project_eval.add_argument("--repo", required=True)
+    project_eval.add_argument("--manifest", required=True, help="Relative path in the project")
+    project_eval.add_argument("--timeout", type=int, default=120)
+    audit = sub.add_parser("code-audit", help="Find Python duplication and unused private candidates")
+    audit.add_argument("--repo", required=True)
+    docs_check_parser = sub.add_parser("docs-check", help="Check local Markdown links")
+    docs_check_parser.add_argument("--repo", required=True)
+    health = sub.add_parser("health-check", help="Check a loopback HTTP service")
+    health.add_argument("url")
+    health.add_argument("--status", type=int, default=200)
+    health.add_argument("--text")
+    health.add_argument("--timeout", type=float, default=5)
+    templates = sub.add_parser("templates", help="List or show reusable task requests")
+    templates_sub = templates.add_subparsers(dest="template_action", required=True)
+    templates_sub.add_parser("list")
+    templates_show = templates_sub.add_parser("show")
+    templates_show.add_argument("name")
+    quality = sub.add_parser("quality-evaluate", help="Evaluate a local artifact with a fail-closed rubric")
+    quality.add_argument("manifest", help="Local quality manifest JSON")
+    quality.add_argument("evaluator_json", help="Local evaluator response JSON")
     evidence = sub.add_parser("evidence", help="Show metadata-only evaluation evidence for a run")
     evidence.add_argument("run_dir")
     evidence.add_argument("--task")
     evidence.add_argument("--attempt", type=int)
+    for name in ("outcomes", "scorecard"):
+        summary = sub.add_parser(name, help="Show verified run outcomes" if name == "outcomes"
+                                 else "Show run outcome, latency and usage scorecard")
+        summary.add_argument("run_dir")
+        summary.add_argument("--json", action="store_true", help="Emit safe structured JSON")
+    release = sub.add_parser(
+        "release-status", help="Show compact run evidence and pending controller gates")
+    release.add_argument("run_dir")
     replay = sub.add_parser("evidence-replay", help="Run one safe, read-only diagnostic check")
     replay.add_argument("run_dir")
     replay.add_argument("check", choices=SAFE_CHECKS)
     u = sub.add_parser("usage", help="Summarize observed worker calls and API usage; no model call")
     u.add_argument("run_dir")
+    trace = sub.add_parser("trace", help="Export local dispatch traces or cost by step")
+    trace.add_argument("run_dir")
+    trace.add_argument("--format", choices=("summary", "otlp"), default="summary")
+    provenance = sub.add_parser("provenance", help="Inspect saved model and environment provenance")
+    provenance.add_argument("run_dir")
+    budget = sub.add_parser("budget-report", help="Inspect observed run and role budgets")
+    budget.add_argument("run_dir")
+    review = sub.add_parser("step-review", help="Store and read local comments on dispatch steps")
+    review_sub = review.add_subparsers(dest="review_action", required=True)
+    review_add = review_sub.add_parser("add")
+    review_add.add_argument("run_dir")
+    review_add.add_argument("--step", required=True)
+    review_add.add_argument("--author", required=True)
+    review_add.add_argument("--comment", required=True)
+    review_list = review_sub.add_parser("list")
+    review_list.add_argument("run_dir")
+    review_export = review_sub.add_parser("export")
+    review_export.add_argument("run_dir")
+    review_export.add_argument("--out", required=True)
+    review_inspect = review_sub.add_parser("inspect")
+    review_inspect.add_argument("file")
+    feedback = sub.add_parser("review-feedback", help="Preview or promote a review to local project memory")
+    feedback_sub = feedback.add_subparsers(dest="feedback_action", required=True)
+    for action in ("preview", "promote"):
+        command_parser = feedback_sub.add_parser(action)
+        command_parser.add_argument("--repo", required=True)
+        command_parser.add_argument("--run-dir", required=True)
+        command_parser.add_argument("--review", required=True)
+        if action == "promote":
+            command_parser.add_argument("--sha256", required=True, help="Digest from the reviewed preview")
     comparison = sub.add_parser("compare-runs", help="Compare saved run outcomes without invoking models")
+    evals = sub.add_parser(
+        "eval-set", help="Run deterministic controller regression evals; no model call",
+    )
+    sub.add_parser("red-team", help="Run offline adversarial scope and approval fixtures")
+    evals.add_argument("cases", nargs="*", help="Case IDs to run (default: all)")
     comparison.add_argument("run_dirs", nargs="+")
+    comparison.add_argument("--format", choices=("json", "html"), default="json")
+    diff_review = sub.add_parser("diff-review", help="Find advisory risks in changed lines")
+    diff_review.add_argument("--repo", required=True)
+    diff_review.add_argument("--base", default="HEAD")
+    migration = sub.add_parser("migration-rehearsal", help="Test SQLite up/down SQL on an in-memory copy")
+    migration.add_argument("--database", required=True)
+    migration.add_argument("--up", required=True, help="UTF-8 forward SQL file")
+    migration.add_argument("--down", required=True, help="UTF-8 rollback SQL file")
     reconcile_parser = sub.add_parser("reconcile", help="Inspect saved run evidence without resuming")
     reconcile_parser.add_argument("run_dir")
     m = sub.add_parser("memory")
@@ -591,6 +1001,23 @@ def parser():
     learn_status = learn_sub.add_parser("status", help="Refresh and show automatic run-quality observations")
     learn_status.add_argument("--repo", required=True)
     learn_status.add_argument("--runs-root", help="Defaults to this Vanguard installation's run directory")
+    learn_outcomes = learn_sub.add_parser("outcomes", help="Show recorded project outcomes")
+    learn_outcomes.add_argument("--repo", required=True)
+    learn_compare = learn_sub.add_parser("compare", help="Compare frozen evidence offline")
+    learn_compare.add_argument("--repo", required=True)
+    learn_compare.add_argument("--manifest", type=Path, required=True)
+    learn_propose = learn_sub.add_parser("propose", help="Create a route or workflow proposal from eligible evidence")
+    learn_propose.add_argument("--repo", required=True)
+    learn_propose.add_argument("--manifest", type=Path, required=True)
+    learn_propose.add_argument("--scope", choices=("route", "workflow"), required=True)
+    learn_propose.add_argument("--acceptance", required=True)
+    learn_propose.add_argument("--rollback", required=True)
+    proposal_review = learn_sub.add_parser("review-proposal", help="Record a human decision on an exact proposal")
+    proposal_review.add_argument("--repo", required=True)
+    proposal_review.add_argument("--manifest", type=Path, required=True)
+    proposal_review.add_argument("--proposal-sha256", required=True)
+    proposal_review.add_argument("--evidence-sha256", required=True)
+    proposal_review.add_argument("--decision", choices=("approve", "reject"), required=True)
     learn_review = learn_sub.add_parser("review", help="Approve or reject one repeated-signal lesson")
     learn_review.add_argument("--repo", required=True)
     learn_review.add_argument("--proposal", required=True)
@@ -600,6 +1027,11 @@ def parser():
     h.add_argument("--session", required=True)
     research = sub.add_parser("research", help="Create and maintain durable research workspaces")
     research_sub = research.add_subparsers(dest="research_command", required=True)
+    perspective = research_sub.add_parser("perspective", help="Build a local report for review")
+    perspective.add_argument("--repo", required=True)
+    perspective.add_argument("--input", required=True)
+    perspective.add_argument("--enable", action="store_true")
+    perspective.add_argument("--promote", action="store_true")
     research_init = research_sub.add_parser("init", help="Create a project-local research workspace")
     research_init.add_argument("--repo", required=True)
     research_init.add_argument("--slug", required=True)
@@ -626,6 +1058,31 @@ def parser():
                           help="Confirm a planned CLI-Hub install, update, removal or app launch")
     anything.add_argument("hub_args", nargs=argparse.REMAINDER,
                           help="CLI-Hub command: setup, doctor, list, search, info, install, ...")
+    skills_parser = sub.add_parser("skills", help="List, validate and install portable agent skills")
+    skills_sub = skills_parser.add_subparsers(dest="skills_command", required=True)
+    for action in ("audit", "gate"):
+        audit = skills_sub.add_parser(action, help="Audit skill bundles before use")
+        audit.add_argument("--root", default=str(paths.skills_dir()))
+        audit.add_argument("--skill", action="append", dest="skills", default=None)
+        if action == "audit":
+            audit.add_argument("--strict", action="store_true")
+        audit.add_argument("--format", choices=("json", "text"), default="json")
+    skills_list = skills_sub.add_parser("list", help="Show the skill catalog and installation state")
+    skills_list.add_argument("--source", help="Skill catalog folder (default: installed skills directory)")
+    skills_list.add_argument("--home", help="User home for client skill folders (default: current user)")
+    skills_validate = skills_sub.add_parser("validate", help="Check SKILL.md front matter and size")
+    skills_validate.add_argument("names", nargs="*", help="Skill names to check (default: all)")
+    skills_validate.add_argument("--source", help="Skill catalog folder (default: installed skills directory)")
+    skills_install = skills_sub.add_parser(
+        "install", help="Copy skills into the shared and/or Codex user skill folders without overwriting",
+    )
+    skills_install.add_argument("names", nargs="*", help="Skill names to install (default: all valid)")
+    skills_install.add_argument("--source", help="Skill catalog folder (default: installed skills directory)")
+    skills_install.add_argument("--home", help="User home for client skill folders (default: current user)")
+    skills_install.add_argument("--client", choices=("agents", "codex", "all"), default="all",
+                                help="Target folders: ~/.agents/skills, ~/.codex/skills or both (default)")
+    skills_install.add_argument("--replace", action="store_true",
+                                help="Replace a different existing copy with the catalog version")
     for command in ("models", "plan", "run", "resume"):
         cmd = sub.choices[command]
         cmd.add_argument("--profile")
@@ -679,10 +1136,207 @@ def paths_command(args):
     return info
 
 
+def skills_command(args):
+    from . import skills
+    if args.skills_command in ("audit", "gate"):
+        from .skill_security import audit_skills
+
+        gate = args.skills_command == "gate"
+        report = audit_skills(args.root, args.skills, strict=gate or getattr(args, "strict", False))
+        code = 2 if (report.status != "pass" if gate else report.status == "blocked") else 0
+        return report.as_dict(), code
+
+    source = (Path(args.source).expanduser().resolve() if getattr(args, "source", None)
+              else paths.skills_dir())
+    home = Path(args.home).expanduser().resolve() if getattr(args, "home", None) else Path.home()
+    if args.skills_command == "list":
+        entries = skills.catalog(source, home)
+        return {"source": str(source), "count": len(entries), "skills": entries}, 0
+    if args.skills_command == "validate":
+        report = skills.validation_report(source, args.names or None)
+        return report, 0 if report["valid"] else 1
+    if args.skills_command == "install":
+        dirs = skills.client_dirs(home)
+        targets = dirs if args.client == "all" else {args.client: dirs[args.client]}
+        result = skills.install(source, args.names or None, targets=targets, replace=args.replace)
+        result["source"] = str(source)
+        blocked = any(status in ("missing", "invalid")
+                      for statuses in result["skills"].values() for status in statuses.values())
+        return result, 1 if blocked else 0
+    raise ValueError("Unknown skills command")
+
+
+def _finish_intake(job, state, decision, cfg, root, config_path):
+    if decision["gaps"]:
+        return requirements_intake.waiting(job, decision, config_path)
+    repo, options, request = state["repo"], state["options"], state["request"]
+    if state["route"] == "plan":
+        from .agents import private
+        from .launcher import codex_account_status
+
+        out = Path(options["out"])
+        if out.exists():
+            raise ValueError("Output plan already exists; choose a new path")
+        files = [f for f in git(repo, "ls-files").splitlines() if not private(f)]
+        selected = profile(argparse.Namespace(**options), cfg)
+        authorize_codex(selected, root, codex_account_status)
+        plan = make_plan(planner_for(selected, cfg, root, repo), request, files, decision,
+                         worker_backend=selected["backend"], skills_root=root / ".agents/skills")
+        save_json(out, plan)
+        result = {"plan": str(out), "tasks": len(plan["tasks"]),
+                  "next": "Read the spec, scopes and executable check commands, then run this plan"}
+    elif state["route"] == "import":
+        from .mcp_server import VanguardMCPService
+        service = VanguardMCPService(root, config_file=config_path)
+        if job is None:
+            result = service.prepare_task(repo, request, options["profile"])
+        else:
+            result = service.prepare_ready(repo, request, options["profile"], None, job, decision)
+    elif state["route"] == "research":
+        result = init_workspace(repo, options["slug"], request, requirements_spec=decision["spec_block"])
+    else:
+        raise ValueError("Unknown requirements intake route")
+    requirements_intake.complete(job, state)
+    return result
+
+
+def _start_intake(route, request, repo, options, cfg, root, config_path):
+    job, state, decision = requirements_intake.start(
+        root / ".vanguard" / "jobs", route, request, repo, options)
+    if job is not None:
+        decision = requirements_intake.collect(job, state, decision)
+    return _finish_intake(job, state, decision, cfg, root, config_path)
+
+
+def _intake_exit(result):
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+    return 75 if result.get("status") == "awaiting_requirements" else 0
+
+
 def main(argv=None):
-    args = parser().parse_args(argv)
     try:
+        args = parser().parse_args(argv)
         command = args.command
+        if command == "app-config":
+            from .app_adapters import VSCodeSettingsAdapter
+            from .app_transactions import AppTransactionJournal
+
+            run_root = Path(args.run_root).expanduser()
+            adapter = VSCodeSettingsAdapter(run_root)
+            target = str((adapter.run_root / args.target).resolve())
+            journal = AppTransactionJournal(adapter.run_root / ".vanguard" / "app-transactions.json")
+            if args.app_config_action == "inspect":
+                result = journal.inspect(adapter=adapter, target=target)
+            else:
+                operation = getattr(journal, args.app_config_action)
+                kwargs = {"operation_id": args.operation_id, "adapter": adapter, "target": target}
+                if args.app_config_action == "apply":
+                    kwargs["value"] = args.value
+                result = operation(**kwargs)
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+            return 1 if result.get("status") == "conflict" else 0
+        if command == "red-team":
+            from .red_team import run_red_team
+
+            result = run_red_team()
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+            return 0 if result["ok"] else 1
+        if command == "formalize":
+            from .requirements_formalizer import formalize
+
+            answers = {}
+            if args.answers_file:
+                answers = json.loads(read_bounded(args.answers_file))
+                if not isinstance(answers, dict):
+                    raise ValueError("Expected an object keyed by question ID")
+            result = formalize(read_bounded(args.request_file), kind=args.kind, answers=answers)
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+            return 2 if result["gaps"] or result["answer_errors"] else 0
+        if command == "templates":
+            from .task_templates import templates
+
+            entries = templates()
+            if args.template_action == "show" and args.name not in entries:
+                raise ValueError(f"Unknown task template: {args.name}")
+            result = entries[args.name] if args.template_action == "show" else {
+                key: value["title"] for key, value in entries.items()}
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+            return 0
+        if command in ("code-audit", "docs-check", "health-check"):
+            from .project_inspection import code_audit, docs_check, health_check
+
+            if command == "code-audit":
+                result, ok = code_audit(args.repo), True
+            elif command == "docs-check":
+                result = docs_check(args.repo)
+                ok = not result["broken_links"]
+            else:
+                result = health_check(args.url, args.status, args.text, args.timeout)
+                ok = result["ok"]
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+            return 0 if ok else 1
+        if command == "client-info":
+            from .client_identity import detect_client
+
+            print(json.dumps(detect_client(), ensure_ascii=False, indent=2))
+            return 0
+        if command == "project-eval":
+            from .quality import load_evals
+
+            if not 1 <= args.timeout <= 86400:
+                raise ValueError("Timeout must be 1..86400 seconds")
+            cases = load_evals(args.repo, args.manifest)
+            results = []
+            for case in cases:
+                outcome = run(case["argv"], Path(args.repo).resolve(), args.timeout)
+                results.append({"id": case["id"], "kind": case["kind"], "code": outcome["code"],
+                                "timeout": outcome["timeout"], "seconds": outcome["seconds"]})
+            print(json.dumps({"ok": all(row["code"] == 0 for row in results), "cases": results}, indent=2))
+            return 0 if all(row["code"] == 0 for row in results) else 1
+        if command == "stop":
+            from .budget import request_stop
+
+            directory = Path(args.run_dir).resolve()
+            state = json.loads((directory / "state.json").read_text(encoding="utf-8-sig"))
+            if state.get("status") != "running":
+                raise ValueError("Only a running task can be stopped")
+            print(json.dumps(request_stop(directory), indent=2))
+            return 0
+        if command in ("verify-citations", "revise-plan"):
+            from .plan_revision import read_document, revise_plan
+
+            if command == "verify-citations":
+                from .citations import verify_citations
+
+                result = verify_citations(args.repo, args.revision, read_document(args.file),
+                                          read_document(args.claims) if args.claims else None)
+                print(json.dumps(result, ensure_ascii=False, indent=2))
+                return 0 if result["ok"] else 1
+            revised = revise_plan(read_document(args.parent), read_document(args.candidate),
+                                  args.reason, args.evidence)
+            with Path(args.out).open("x", encoding="utf-8") as output:
+                json.dump(revised, output, ensure_ascii=False, indent=2)
+                output.write("\n")
+            print(json.dumps({"status": "needs-review", "plan": str(Path(args.out).resolve())}, indent=2))
+            return 0
+        if command == "skills":
+            result, code = skills_command(args)
+            if args.skills_command in ("audit", "gate") and args.format == "text":
+                print(f"status: {result['status']}")
+                for skill in result["skills"]:
+                    print(f"{skill['status']:7} {skill['name']} ({len(skill['findings'])} findings)")
+                    for finding in skill["findings"]:
+                        print(f"  {finding['path']}:{finding['line']} {finding['severity']} "
+                              f"{finding['category']}: {finding['message']}")
+            else:
+                print(json.dumps(result, ensure_ascii=False, indent=2))
+            return code
+        if command == "eval-set":
+            from .eval_set import run_eval_set
+
+            result = run_eval_set(args.cases or None)
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+            return 0 if result["ok"] else 1
         if command == "paths":
             resolved = paths_command(args)
             print(resolved if isinstance(resolved, str)
@@ -691,6 +1345,14 @@ def main(argv=None):
         if command == "init":
             print(json.dumps(init_command(args), ensure_ascii=False, indent=2))
             return 0
+        if command == "update":
+            from .update import run_update
+
+            result = run_update(repository=args.repository, check_only=args.check,
+                                dry_run=args.dry_run)
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+            return 0 if result["status"] in ("up-to-date", "update-available", "updated",
+                                             "planned") else 1
         if command == "analyze":
             from .analyzer import analyze_project, render_report
 
@@ -713,75 +1375,8 @@ def main(argv=None):
             if args.repo is not None or args.auto_context_operation:
                 raise ValueError("--repo and adapter operations require --auto-context")
         if command == "document":
-            if args.document_command == "ink-style":
-                from .ink_style import extract
-
-                result = extract(args.mapping, args.output, args.fragments, args.thin, args.phrases)
-            elif args.document_command == "ink-reference":
-                from .ink_reference import build_reference
-
-                result = build_reference(args.bank, args.manifest, args.output, args.extra_bank, args.max_distance)
-            elif args.document_command == "ink-augment":
-                from .ink_augment import augment
-
-                result = augment(args.bank, args.output, args.variants, args.seed, args.extra_bank, args.letters_only,
-                                 args.letter_reference, args.letter_print)
-            elif args.document_command == "ink-phrases":
-                from .ink_phrases_generate import generate_phrases
-
-                result = generate_phrases(args.bank, args.document, args.output, args.variants,
-                                         args.seed, args.extra_bank, args.pair_bank, args.limit)
-            elif args.document_command == "ink-pairs":
-                from .ink_pairs import make_pairs
-
-                result = make_pairs(args.bank, args.output, args.variants, args.seed, args.extra_bank)
-            elif args.document_command == "coverage":
-                from .documents import parse_document
-                from .handwriting import coverage, load_ink_bank
-                from .ink_pairs import add_pairs
-
-                bank = load_ink_bank(args.glyphs, args.style, args.extra_glyphs)
-                add_pairs(bank, args.pair_bank)
-                if args.letter_variants:
-                    from .ink_letters import add_letter_variants
-
-                    if not args.style:
-                        raise ValueError("--letter-variants requires --style")
-                    add_letter_variants(bank, args.letter_variants)
-                if args.specimen_bank:
-                    from .ink_specimens import add_specimens
-
-                    if not args.style:
-                        raise ValueError("--specimen-bank requires --style")
-                    add_specimens(bank, args.specimen_bank)
-                if args.reference_glyphs:
-                    from .ink_reference import add_references
-
-                    if not args.style:
-                        raise ValueError("--reference-glyphs requires --style")
-                    add_references(bank, args.reference_glyphs)
-                result = coverage(parse_document(args.input), bank)
-            elif args.document_command == "worksheet":
-                from .ink_sheet import worksheet
-
-                result = worksheet(args.output)
-            elif args.document_command == "glyph-bank":
-                from .glyphs import build_bank
-
-                result = {"glyphs": build_bank(args.manifest, args.output, args.threshold, args.scan)}
-            elif args.document_command == "handwriting":
-                from .handwriting import generate_handwriting
-
-                result = generate_handwriting(args.input, args.glyphs, args.output, args.format,
-                                              args.seed, args.size, args.fallback_font, args.extra_glyphs,
-                                              args.style, args.plot, args.dpi, args.pair_bank, args.reference_glyphs, args.carnot,
-                                              args.letter_variants, args.pace_variation, careful_joins=args.careful_joins,
-                                              **({"specimen_banks": args.specimen_bank} if args.specimen_bank else {}),
-                                              **({"natural_ink": True} if args.natural_ink else {}))
-            else:
-                from .documents import generate_document
-
-                result = generate_document(args.input, args.output, args.format, args.font, args.fetch)
+            from .documents import generate_document
+            result = generate_document(args.input, args.output, args.format, args.font, args.fetch)
             print(json.dumps(result, ensure_ascii=False, indent=2))
             return 0
         if command == "reconcile":
@@ -790,12 +1385,25 @@ def main(argv=None):
             result = reconcile(args.run_dir)
             print(json.dumps(result, ensure_ascii=False, indent=2))
             return {"safe_to_continue": 0, "human_review": 1, "blocked": 2}[result["decision"]]
+        if command == "toolchain-fingerprint":
+            from .check_execution import verified_toolchain
+            result = verified_toolchain([sys.executable])
+            if result is None:
+                raise ValueError("The current Python toolchain cannot be fingerprinted safely")
+            print(json.dumps(result, ensure_ascii=False, sort_keys=True, indent=2))
+            return 0
         cfg, root = config(args)
         config_path, config_source = paths.resolve_config(getattr(args, "config", None))
         if config_path is not None and not config_path.is_file():
             raise FileNotFoundError(
                 f"No harness.toml at {config_path} (from {config_source}). "
                 "Run `vanguard init` or pass an existing --config path.")
+        if command == "explain-policy":
+            from .data_policy import configured_routes, explain_routes
+
+            result = explain_routes(load(args.plan), configured_routes(cfg, args.profile), cfg.get("data_policy"))
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+            return 1 if result["enforcement"] == "blocked" else 0
         if command == "doctor":
             result = doctor(cfg, root, paths.describe(getattr(args, "config", None)))
         elif command == "start":
@@ -826,7 +1434,25 @@ def main(argv=None):
             from .client_sessions import (confirmed_handoff_import, handoff_preview, list_sessions,
                                           search_sessions, show_session)
             repo = Path(getattr(args, "repo", None) or ".").expanduser().resolve()
-            if args.sessions_command == "list":
+            def prepare_import(payload):
+                # Called only after the user has confirmed these exact bytes.
+                return _start_intake("import", payload, repo, {"profile": args.profile}, cfg, root, config_path)
+
+            if args.sessions_command.startswith("bundle-"):
+                from .session_bundle import export_bundle, import_bundle, inspect_bundle
+
+                if args.sessions_command == "bundle-export":
+                    result = export_bundle(args.client, args.id, repo, args.out, harness_root=root)
+                elif args.sessions_command == "bundle-inspect":
+                    result = inspect_bundle(args.file)
+                else:
+                    result = import_bundle(args.file, args.task, prepare_import)
+                    if result["status"] == "awaiting_requirements":
+                        return _intake_exit(result)
+                    if result["status"] != "planned":
+                        print(json.dumps(result, ensure_ascii=False, indent=2))
+                        return 1
+            elif args.sessions_command == "list":
                 result = list_sessions(args.client, repo, all_projects=args.all_projects,
                                        limit=args.limit, harness_root=root)
                 if args.client == "opencode" and result["status"] != "ok":
@@ -840,14 +1466,11 @@ def main(argv=None):
                 result = search_sessions(args.query, repo, client=args.client, content=args.content,
                                          all_projects=args.all_projects, limit=args.limit, harness_root=root)
             elif args.sessions_command == "import":
-                from .mcp_server import VanguardMCPService
-
-                service = VanguardMCPService(root, config_file=args.config)
                 result = confirmed_handoff_import(
-                    args.client, args.id, repo, args.task,
-                    lambda request: service.prepare_task(str(repo), request, profile=args.profile),
-                    harness_root=root,
+                    args.client, args.id, repo, args.task, prepare_import, harness_root=root,
                 )
+                if result["status"] == "awaiting_requirements":
+                    return _intake_exit(result)
                 if result["status"] != "planned":
                     print(json.dumps(result, ensure_ascii=False, indent=2))
                     return 1 if result["status"] == "interactive-required" else 0
@@ -872,42 +1495,86 @@ def main(argv=None):
             result = {"valid": True, "name": plan["name"], "tasks": len(plan["tasks"])}
         elif command == "models":
             selected = profile(args, cfg)
-            if selected["backend"] != "local":
-                raise ValueError("Model listing requires a local API profile, e.g. --profile lmstudio")
-            result = client_for(selected, cfg).models()
-        elif command == "plan":
-            if Path(args.out).exists():
-                raise ValueError("Output plan already exists; choose a new path")
-            files = git(args.repo, "ls-files").splitlines()
-            from .agents import private
-            from .launcher import codex_account_status
+            if selected["backend"] == "claude":
+                from .fcc_models import list_fcc_models
 
-            files = [f for f in files if not private(f)]
-            selected = profile(args, cfg)
-            authorize_codex(selected, root, codex_account_status)
-            result = make_plan(planner_for(selected, cfg, root, args.repo),
-                               read_bounded(args.request_file), files)
-            save_json(args.out, result)
-            result = {"plan": str(Path(args.out).resolve()), "tasks": len(result["tasks"]),
-                      "next": "Read the spec, scopes and executable check commands, then run this plan"}
+                result = list_fcc_models(selected)
+            elif selected["backend"] in HTTP_BACKENDS:
+                result = client_for(selected, cfg).models()
+            else:
+                raise ValueError("Model listing requires an OpenAI-compatible API or FCC profile")
+        elif command == "capabilities":
+            result = capability_report(profile(args, cfg))
+        elif command == "plan":
+            if args.mode == "audit":
+                from .audit_snapshot import create_snapshot
+                result = create_snapshot(args.repo)
+            else:
+                if not args.request_file or not args.out:
+                    raise ValueError("Write planning requires --request-file and --out")
+                if Path(args.out).exists():
+                    raise ValueError("Output plan already exists; choose a new path")
+                options = {key: getattr(args, key) for key in ("profile", "model", "base_url", "key_env")}
+                options["out"] = str(Path(args.out).resolve())
+                return _intake_exit(_start_intake("plan", read_bounded(args.request_file), args.repo,
+                                                  options, cfg, root, config_path))
         elif command in ("run", "resume"):
             from .launcher import codex_account_status
 
             resume = command == "resume"
             run_dir = Path(args.run_dir).resolve() if args.run_dir else root / ".vanguard/runs" / uuid.uuid4().hex[:12]
+            if resume:
+                pending = requirements_intake.load_pending(root / ".vanguard" / "jobs", run_dir)
+                if pending is not None:
+                    if pending["route"] not in ("plan", "research", "import"):
+                        raise ValueError("Continue this intake through its original client")
+                    if pending.get("completed"):
+                        raise ValueError("Требования уже обработаны; повторное планирование не запущено.")
+                    if args.dry_run:
+                        raise ValueError("--dry-run для ожидающего задания недоступен; план ещё не создан.")
+                    jobs = root / ".vanguard/jobs"
+                    with requirements_intake.resume_lock(jobs, run_dir.name):
+                        pending = requirements_intake.load_pending(jobs, run_dir)
+                        if not pending or pending.get("completed"):
+                            raise ValueError("Intake already completed")
+                        decision = requirements_intake.collect(run_dir, pending, answers_file=args.answers_file)
+                        return _intake_exit(_finish_intake(run_dir, pending, decision, cfg, root, config_path))
+                if args.answers_file is not None:
+                    raise ValueError("--answers-file requires a pending requirements job")
+                from .reconciliation import resume_blocker
+
+                blocker = resume_blocker(run_dir)
+                if blocker is not None:
+                    print(json.dumps({"status": "blocked", "run_dir": str(run_dir), **blocker}, ensure_ascii=False))
+                    return 2
             plan = load(run_dir / "plan.json" if resume else args.plan)
+            if plan.get("execution_allowed") is False:
+                raise ValueError("Audit snapshots are read-only and cannot be executed")
             repo = json.loads((run_dir / "state.json").read_text(encoding="utf-8"))["repo"] if resume else args.repo
             if getattr(args, "dry_run", False):
                 print(json.dumps(dry_run_plan(plan, repo, run_dir, cfg, resume=resume),
                                  ensure_ascii=False, indent=2))
                 return 0
             saved = saved_runtime(run_dir) if resume else {}
+            route_overrides = args.base_url or args.model or args.key_env
             if resume:
                 require_resume_profile(saved, args.profile)
-            selected = dict(saved_selection(saved)) if resume and not args.profile else profile(args, cfg)
-            for field in ("model", "base_url", "key_env"):
-                if getattr(args, field):
-                    selected[field] = getattr(args, field)
+            if resume and not args.profile:
+                selected = dict(saved_selection(saved))
+                if route_overrides:
+                    for route in saved.get("routes", {}).values():
+                        backends = (selected["backend"], route["backend"])
+                        if "claude" in backends and (
+                            backends[0] != backends[1] or claude_transport(selected) != claude_transport(route)
+                        ):
+                            raise ValueError("Saved worker routes differ. Specify --profile explicitly to override.")
+                for field in ("model", "base_url", "key_env"):
+                    if getattr(args, field):
+                        selected[field] = getattr(args, field)
+                if selected["backend"] == "claude":
+                    selected = configured_claude_route(selected)
+            else:
+                selected = profile(args, cfg)
             if saved:
                 cfg = {**cfg, "continuation": saved.get("continuation", cfg.get("continuation", {}))}
             routes = dict(saved.get("routes", {})) if resume and not args.profile else {}
@@ -927,16 +1594,22 @@ def main(argv=None):
             runtime = {"selected": selected, "routes": routes, "continuation": continuation}
             if getattr(args, "base_head", None):
                 runtime["base_head"] = args.base_head
-            override_route = args.profile or args.base_url or args.model or args.key_env
+            override_route = args.profile or route_overrides
             effective_routes = routes if saved.get("envelope_routes_version") == 1 and not override_route else None
             if effective_routes is None:
                 effective_routes = {}
                 for role, route in routes.items():
                     route = selected if override_route else route
                     effective_routes[role] = {**route, "api_timeout": cfg.get("api_timeout", 120)}
+            from .data_policy import enforce_policy
+
+            enforce_policy(plan, effective_routes, cfg.get("data_policy"))
             runtime["worker_backends"] = {role: route["backend"] for role, route in effective_routes.items()}
             for role in {task.get("role", "implementer") for task in plan["tasks"]}:
-                authorize_codex(effective_routes[role], root, codex_account_status)
+                route = effective_routes[role]
+                if route["backend"] == "claude":
+                    claude_key_env(route)
+                authorize_codex(route, root, codex_account_status)
 
             def worker(task, directory, context):
                 role = task.get("role", "implementer")
@@ -960,7 +1633,7 @@ def main(argv=None):
                 print(message, file=sys.stderr, flush=True)
             runner = Orchestrator(repo, plan, run_dir, worker=worker,
                                   max_workers=args.workers if args.workers is not None else cfg.get("max_workers", 1),
-                                  timeout=cfg.get("check_timeout", 120), resume=resume,
+                                  timeout=cfg.get("check_timeout", 300), resume=resume,
                                   retry_failed=getattr(args, "retry_failed", False),
                                   skills_root=paths.skills_dir(), runtime=runtime,
                                   on_event=progress if args.progress else None,
@@ -972,6 +1645,8 @@ def main(argv=None):
                                   checks_inherit_env=cfg.get("checks", {}).get("inherit_env", False),
                                   checks_redact_output=cfg.get("checks", {}).get("redact_output", True),
                                   check_settings=cfg.get("checks", {}),
+                                  budget_settings=cfg.get("execution_budget"),
+                                  quality_settings=cfg.get("quality"),
                                   memory_path=(root / ".vanguard/memory.sqlite3"
                                                if cfg.get("memory", {}).get("backend") == "honcho" else None))
             result = runner.execute()
@@ -980,12 +1655,26 @@ def main(argv=None):
                               "integration_path": result["integration_path"],
                               "tasks": {k: v["status"] for k, v in result["tasks"].items()}}, ensure_ascii=False, indent=2))
             return 0 if result["status"] == "complete" else 75 if result["status"] == "paused" else 1
+        elif command == "project-integrate":
+            from .project_integration import integrate_runs
+
+            result = integrate_runs(args.repo, args.runs, args.timeout)
+        elif command in ("project-view", "project-events"):
+            from .project_view import project_events, project_view
+
+            if command == "project-view":
+                result = project_view(args.repo, root / ".vanguard/runs")
+            else:
+                result = project_events(args.repo, args.cursor, args.limit, root / ".vanguard/runs")
         elif command == "status":
             run_path = Path(args.run_dir)
             state_path = run_path / "state.json"
             coordination_path = run_path / "coordination.json"
             if state_path.is_file():
                 result = json.loads(state_path.read_text(encoding="utf-8"))
+                from .reconciliation import budget_diagnostic, handoff_summary
+                result["run_budget_status"] = budget_diagnostic(run_path)
+                result["handoffs"] = handoff_summary(run_path, result)
                 if coordination_path.is_file():
                     result["coordination"] = json.loads(coordination_path.read_text(encoding="utf-8"))
             elif coordination_path.is_file():
@@ -993,16 +1682,91 @@ def main(argv=None):
                 result = {"status": coordination.get("status", "unknown"), "coordination": coordination}
             else:
                 raise FileNotFoundError(f"Vanguard run not found: {run_path}")
+        elif command == "quality-evaluate":
+            result = evaluate_quality_files(args.manifest, args.evaluator_json)
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+            return quality_exit_code(result["decision"])
+        elif command == "quality-evaluate":
+            result = evaluate_quality_files(args.manifest, args.evaluator_json)
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+            return quality_exit_code(result["decision"])
         elif command == "evidence":
             result = evidence_summary(args.run_dir, args.task, args.attempt)
+            task_ids = {manifest["task_id"] for manifest in result["manifests"]}
+            attempts = {(task_id, attempt): usage for task_id, attempt, usage in
+                        _claude_attempts(Path(args.run_dir) / "evidence", task_ids)}
+            for manifest in result["manifests"]:
+                usage = attempts.get((manifest["task_id"], manifest["attempt"]))
+                if usage is not None:
+                    manifest["claude_sdk_usage"] = _claude_usage_totals([usage])
+        elif command == "outcomes":
+            result = outcome_summary(args.run_dir)
+        elif command == "scorecard":
+            result = scorecard_summary(args.run_dir)
+        elif command == "release-status":
+            result = release_status(args.run_dir)
         elif command == "evidence-replay":
             result = replay_evidence(args.run_dir, args.check)
         elif command == "usage":
             result = usage_report(args.run_dir)
+        elif command == "trace":
+            from .traces import trace_report
+
+            report = trace_report(args.run_dir)
+            result = report["otlp"] if args.format == "otlp" else {k: v for k, v in report.items() if k != "otlp"}
+        elif command == "step-review":
+            from .step_review import add_review, export_reviews, inspect_reviews, list_reviews
+
+            if args.review_action == "add":
+                result = add_review(args.run_dir, args.step, args.comment, args.author)
+            elif args.review_action == "export":
+                result = export_reviews(args.run_dir, args.out)
+            elif args.review_action == "inspect":
+                result = inspect_reviews(args.file)
+            else:
+                result = {"reviews": list_reviews(args.run_dir)}
+        elif command == "budget-report":
+            from .budget import budget_report
+
+            result = budget_report(args.run_dir)
+        elif command == "provenance":
+            from .provenance import provenance_report
+
+            result = provenance_report(args.run_dir)
+        elif command == "review-feedback":
+            from .review_feedback import preview_feedback, promote_feedback
+
+            if args.feedback_action == "preview":
+                result = preview_feedback(args.repo, args.run_dir, args.review)
+            else:
+                result = promote_feedback(args.repo, args.run_dir, args.review, args.sha256,
+                                          root / ".vanguard/memory.sqlite3")
+        elif command == "diff-review":
+            from .diff_review import review_diff
+
+            result = review_diff(args.repo, args.base)
+        elif command == "migration-rehearsal":
+            from .migration_rehearsal import MAX_SQL_BYTES, rehearse
+
+            def read_sql(path):
+                with Path(path).open("rb") as stream:
+                    data = stream.read(MAX_SQL_BYTES + 1)
+                if len(data) > MAX_SQL_BYTES:
+                    raise ValueError("Migration SQL exceeds size limit")
+                return data.decode("utf-8-sig")
+
+            result = rehearse(args.database, read_sql(args.up), read_sql(args.down))
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+            return 0 if result["passed"] else 1
         elif command == "compare-runs":
             from .run_comparison import compare_runs
 
             result = compare_runs(args.run_dirs, usage_reader=usage_report)
+            if args.format == "html":
+                from .comparison_view import render_html
+
+                print(render_html(result))
+                return 0
         elif command == "memory":
             if not args.repo:
                 raise ValueError("memory requires --repo")
@@ -1043,11 +1807,31 @@ def main(argv=None):
 
             watch(args.runs_root or root / ".vanguard/runs", args.repo, root / ".vanguard/learning",
                   interval=args.interval, count=args.count, refresh_learning=args.refresh_learning,
+                  decisions_only=args.decisions_only,
+                  alerts_only=args.alerts_only,
                   emit=lambda line: print(line, flush=True))
             return 0
         elif command == "learn":
             learning_root = root / ".vanguard/learning"
-            if args.learn_command == "status":
+            if args.learn_command == "outcomes":
+                from .learning_comparison import outcomes
+
+                result = outcomes(learning_root, args.repo)
+            elif args.learn_command == "compare":
+                from .learning_comparison import compare
+
+                result = compare(learning_root, args.repo, args.manifest)
+            elif args.learn_command == "propose":
+                from .learning_proposals import create_proposal
+
+                result = create_proposal(learning_root, args.repo, args.manifest, args.scope,
+                                         args.acceptance, args.rollback)
+            elif args.learn_command == "review-proposal":
+                from .learning_proposals import review_proposal
+
+                result = review_proposal(learning_root, args.repo, args.manifest, args.proposal_sha256,
+                                         args.evidence_sha256, args.decision)
+            elif args.learn_command == "status":
                 runs_root = Path(args.runs_root) if args.runs_root else root / ".vanguard/runs"
                 result = refresh_project_learning(runs_root, learning_root, args.repo)
                 result["report_file"] = str(project_learning_dir(learning_root, args.repo) / "REPORT.md")
@@ -1060,8 +1844,16 @@ def main(argv=None):
             from .cli_anything import run_cli_anything
             return run_cli_anything(args.repo, root, args.hub_args, args.approve)
         elif command == "research":
+            if args.research_command == "perspective":
+                from .philosophical_perspective import run_perspective
+
+                return run_perspective(args.repo, args.input, enable=args.enable, promote=args.promote)
             if args.research_command == "init":
-                result = init_workspace(args.repo, args.slug, args.question)
+                from .research import validate_workspace_request
+
+                repo, _ = validate_workspace_request(args.repo, args.slug, args.question)
+                return _intake_exit(_start_intake("research", args.question, repo, {"slug": args.slug},
+                                                  cfg, root, config_path))
             elif args.research_command == "status":
                 result = research_status(args.workspace)
             elif args.research_command == "validate":
@@ -1088,6 +1880,8 @@ def main(argv=None):
         else:
             raise ValueError("Unknown command")
         print(json.dumps(result, ensure_ascii=False, indent=2))
+        if command == "project-integrate" and result["status"] != "verified":
+            return 1
         return 0
     except (Exception, KeyboardInterrupt) as exc:
         if getattr(args, "debug", False) and not isinstance(exc, KeyboardInterrupt):

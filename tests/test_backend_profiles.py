@@ -4,10 +4,35 @@ from types import SimpleNamespace
 import pytest
 
 from vanguard import cli
+from vanguard.profiles import resolve_profile
+
+
+@pytest.mark.parametrize("transport", [{}, {"transport": "fcc"}], ids=["legacy-direct", "fcc"])
+@pytest.mark.parametrize("key_env", [
+    "PATH", "pAtH", "PATHEXT", "pAtHeXt", "SYSTEMROOT", "sYsTeMrOoT",
+    "WINDIR", "wInDiR", "SYSTEMDRIVE", "sYsTeMdRiVe", "COMSPEC", "cOmSpEc",
+    "TEMP", "tEmP", "TMP", "tMp", "TMPDIR", "tMpDiR", "LANG", "lAnG", "LC_ALL", "lC_aLl",
+])
+def test_claude_profile_rejects_reserved_credential_names(transport, key_env):
+    profile = {"backend": "claude", "key_env": key_env, **transport}
+    with pytest.raises(ValueError, match="reserved execution variable"):
+        resolve_profile({"profiles": {"claude": profile}}, "claude")
+
+
+@pytest.mark.parametrize(("settings", "expected"), [
+    ({"transport": "fcc"}, "ANTHROPIC_AUTH_TOKEN"),
+    ({"transport": "direct"}, "ANTHROPIC_API_KEY"),
+    ({"transport": "fcc", "key_env": "Custom_Claude_Secret"}, "Custom_Claude_Secret"),
+    ({"key_env": "Custom_Claude_Secret"}, "Custom_Claude_Secret"),
+])
+def test_claude_profile_preserves_supported_credential_names(settings, expected):
+    profile = {"backend": "claude", **settings}
+    _, selected = resolve_profile({"profiles": {"claude": profile}}, "claude")
+    assert selected["key_env"] == expected
 
 
 @pytest.mark.parametrize(("profile", "backend"), [
-    (None, "codex"), ("lmstudio", "local"), ("hermes", "hermes")
+    (None, "openai-compatible"), ("lmstudio", "local"), ("hermes", "hermes")
 ])
 def test_cli_plan_uses_default_or_explicit_profile(tmp_path, monkeypatch, profile, backend):
     request = tmp_path / "request.txt"
@@ -18,7 +43,7 @@ def test_cli_plan_uses_default_or_explicit_profile(tmp_path, monkeypatch, profil
     monkeypatch.setattr(cli, "authorize_codex",
                         lambda selected, root, account_status: authorized.append(selected["backend"]))
     monkeypatch.setattr(cli, "planner_for", lambda selected, *args: seen.append(selected["backend"]))
-    monkeypatch.setattr(cli, "make_plan", lambda *args: {"tasks": []})
+    monkeypatch.setattr(cli, "make_plan", lambda *args, **kwargs: {"tasks": []})
 
     args = ["plan", "--request-file", str(request), "--repo", str(tmp_path), "--out", str(tmp_path / "plan.json")]
     if profile:
@@ -82,8 +107,8 @@ def test_cli_run_dispatches_documented_default_profile_worker(tmp_path, monkeypa
     monkeypatch.setattr(cli, "worker_for", worker_for)
     monkeypatch.setattr(cli, "Orchestrator", orchestrator)
     assert cli.main(["run", "plan.json", "--repo", str(tmp_path), "--run-dir", str(tmp_path)]) == 0
-    assert selected == [("codex", "gpt-6-luna", "max")]
-    assert authorized == ["codex"]
+    assert selected == [("openai-compatible", None, None)]
+    assert authorized == ["openai-compatible"]
 
 
 @pytest.mark.parametrize(("choice", "profile", "backend"), [

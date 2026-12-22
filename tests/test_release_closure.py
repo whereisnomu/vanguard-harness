@@ -1,6 +1,8 @@
 """Tests for release-closure tools and helpers."""
 
 import json
+import re
+import tomllib
 import sys
 import zipfile
 from pathlib import Path
@@ -82,8 +84,10 @@ def test_verify_workflow_runs_release_checks_on_windows_and_linux():
     assert "windows-latest" in workflow
     assert "ubuntu-latest" in workflow
     assert "uv sync --locked" in workflow
-    for extra in ("dev", "clients", "honcho", "handwriting", "web-search"):
-        assert f"--extra {extra}" in workflow
+    extras = set(re.findall(r"--extra ([a-z0-9-]+)", workflow))
+    declared = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["optional-dependencies"]
+    assert {"dev", "clients", "honcho", "web-search"} <= extras
+    assert extras <= declared.keys()
     assert "uv run --no-sync ruff check src tests tools" in workflow
     assert "uv run --no-sync pytest -q" in workflow
     assert "tools/verify_release.py --wheel" in workflow

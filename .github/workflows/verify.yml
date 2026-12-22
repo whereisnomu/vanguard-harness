@@ -32,7 +32,7 @@ jobs:
 
       - name: Install dependencies
         shell: bash
-        run: uv sync --locked --extra dev --extra clients --extra honcho --extra handwriting --extra web-search
+        run: uv sync --locked --extra dev --extra clients --extra honcho --extra web-search
 
       - name: Lint
         shell: bash
@@ -41,6 +41,10 @@ jobs:
       - name: Test
         shell: bash
         run: uv run --no-sync pytest -q
+
+      - name: Controller regression eval set
+        shell: bash
+        run: uv run --no-sync python -m vanguard eval-set
 
       - name: Build wheel
         shell: bash

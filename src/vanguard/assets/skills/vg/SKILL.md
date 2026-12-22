@@ -8,6 +8,15 @@ description: Short Vanguard alias. Use when the user mentions @vg instead of @va
 `@vg` is the short entry point for all Vanguard workflows. Infer the right mode from the request,
 the workspace and the available tools. Do not ask the user to choose a skill or type a long name.
 
+## Request intake
+
+Apply the selected workflow's requirements check before any new work. Preserve quoted examples
+as data. On `awaiting_requirements` surface only open questions and repeat the same call with the
+original arguments, `intake_id`, and `answers` by gap ID. Never start, approve or manually scaffold
+a pending request. If the workflow file is missing, clarify outcome, scope, acceptance and
+material constraints. For research separate topic, search venues, trust, metric, baseline and
+measurement, adoption threshold, and the target stage and component.
+
 ## Routing
 
 1. **Default: orchestrator.** Use for most requests: multi-step design, implementation, debugging,
@@ -37,10 +46,12 @@ core rules below and say which skill file could not be read.
   active task by its saved ID. Otherwise use the installed Vanguard CLI yourself; never ask the
   user to run routine commands.
 - For a new multi-step request in this Vanguard checkout, use
-  `vanguard_prepare_task(repo_path, request, profile="hermes")`. Use `profile="codex"` only when
-  the user explicitly asks Codex CLI to plan/work or Hermes readiness is unavailable and the user
-  accepts the fallback. Read the persisted spec and plan; check scope, dependencies, path
-  ownership, acceptance commands, risk and whether research or a prototype is needed.
+  `vanguard_prepare_task(repo_path, request)`. Use the configured profile.
+  For OpenCode, omit the profile. Never select Codex or a Codex-backed Hermes
+  profile for an OpenCode request. If the exact session model is known, pass it
+  as client_model. Never guess a model identifier.
+  Read the persisted spec and plan. Check scope, dependencies, path ownership,
+  acceptance commands, risk and whether a prototype or research stage is needed.
 - If the user asked only for a plan, report it and stop. When they asked to research, build, fix or
   otherwise deliver, continue automatically after the plan passes review.
 - Start ordinary low/moderate-risk work without a human gate when the client allows it. High risk,

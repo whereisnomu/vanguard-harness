@@ -14,7 +14,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from .agents import ChatClient, make_plan, private
-from .contracts import ContractError
+from .contracts import ContractError, RouteError
 from .process import background_process_kwargs, git, run
 from .profiles import DEFAULT_PROFILE, authorize_codex, resolve_profile, saved_runtime, saved_selection
 from .storage import save_json, write_bytes
@@ -35,8 +35,9 @@ def create_project(path):
 
 
 def execute_request(repo, request, jobs_dir, planner, model, approve, config_file=None, max_sessions=None,
-                    worker_profile=DEFAULT_PROFILE):
-    prepared = prepare_request(repo, request, jobs_dir, planner, backend=worker_profile, model=model)
+                    worker_profile=DEFAULT_PROFILE, *, requirements=None, job_dir=None, worker_backend=None, skills_root=None):
+    prepared = prepare_request(repo, request, jobs_dir, planner, backend=worker_profile, model=model,
+                               requirements=requirements, job_dir=job_dir, worker_backend=worker_backend, skills_root=skills_root)
     if not approve(prepared["plan"], prepared["plan_path"]):
         return {**prepared, "status": "planned"}
     from .cli import main as cli_main
@@ -44,24 +45,42 @@ def execute_request(repo, request, jobs_dir, planner, model, approve, config_fil
                                  runner=cli_main)
 
 
-def prepare_request(repo, request, jobs_dir, planner, backend=DEFAULT_PROFILE, model=None):
+def prepare_request(repo, request, jobs_dir, planner, backend=DEFAULT_PROFILE, model=None, *,
+                    requirements=None, job_dir=None, worker_backend=None, skills_root=None, mode="write"):
     """Create durable intake, design and task artifacts without starting workers."""
     repo = Path(repo).resolve()
+    if mode == "audit":
+        from .audit_snapshot import create_snapshot
+        return create_snapshot(repo)
+    if mode != "write":
+        raise ValueError("Preparation mode must be write or audit")
     if not request.strip():
         raise ValueError("Describe the desired result first")
+    from .requirements_formalizer import require_ready
+    if requirements is None:
+        requirements = require_ready(request)
+    if requirements["gaps"]:
+        raise ValueError("Unresolved requirements")
     base_head = git(repo, "rev-parse", "HEAD")
     if git(repo, "status", "--porcelain"):
         raise ValueError("Project must be clean; save existing user changes before starting")
-    job = Path(jobs_dir) / uuid.uuid4().hex[:12]
-    job.mkdir(parents=True, exist_ok=False)
+    job = job_dir or Path(jobs_dir) / uuid.uuid4().hex[:12]
+    if job_dir is None:
+        job.mkdir(parents=True, exist_ok=False)
+    elif (job.resolve().parent != Path(jobs_dir).resolve() or (job / "plan.json").exists()
+          or (job / "lifecycle.json").exists()):
+        raise ValueError("Invalid or already planned intake")
     request_path, plan_path = job / "request.md", job / "plan.json"
     write_bytes(request_path, request.encode())
     files = [f for f in git(repo, "ls-files").splitlines() if not private(f)]
     original_request = request
     for attempt in range(2):
         try:
-            plan = make_plan(planner, request, files)
+            plan = make_plan(planner, request, files, requirements=requirements,
+                             worker_backend=worker_backend or backend, skills_root=skills_root)
             break
+        except RouteError:
+            raise
         except (ContractError, json.JSONDecodeError) as error:
             if attempt == 1:
                 raise
@@ -421,6 +440,22 @@ def menu(cfg, root, config_file=None):
             while (line := input()) != ".":
                 lines.append(line)
             request = "\n".join(lines).strip()
+            from . import requirements_intake as intake
+            jobs = root / ".vanguard/jobs"
+            if request.startswith("/resume "):
+                job = jobs / request.split(maxsplit=1)[1]
+                state = intake.load_pending(jobs, job)
+                if (not state or state.get("completed") or state["route"] != "menu"
+                        or state["repo"] != str(repo)):
+                    raise ValueError("Нет ожидающего запроса с таким ID в этом проекте")
+                request, decision = state["request"], None
+            else:
+                job, state, decision = intake.start(jobs, "menu", request, repo, {})
+            if job:
+                decision = intake.collect(job, state, decision)
+                if decision["gaps"]:
+                    print("Для продолжения введите вместо запроса /resume", job.name)
+                    continue
             choices = ", ".join(cfg.get("profiles", {}))
             engine = input(f"Профиль исполнителя ({choices}, Enter — по умолчанию): ").strip()
             worker_profile, selected = resolve_profile(cfg, {"1": "codex", "2": "lmstudio"}.get(engine, engine))
@@ -439,7 +474,9 @@ def menu(cfg, root, config_file=None):
                 return input("Enter — запустить этот план; n — только сохранить: ").strip().lower() not in ("n", "нет")
             print("Готовлю спецификацию и небольшие задачи…")
             result = execute_request(repo, request, root / ".vanguard/jobs", planner, model, approve,
-                                     config_file=config_file, worker_profile=worker_profile)
+                                     config_file=config_file, worker_profile=worker_profile,
+                                     requirements=decision, job_dir=job, worker_backend=selected["backend"],
+                                     skills_root=root / ".agents/skills")
             show_result(result)
         except (EOFError, KeyboardInterrupt):
             print("\nВыход. Уже записанные контрольные точки остаются на диске.")

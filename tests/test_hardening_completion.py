@@ -30,7 +30,7 @@ def _plan():
     }
 
 
-def test_approved_run_requires_a_cli_token_and_consumes_it(tmp_path, capsys):
+def test_risky_run_requires_chat_approval_without_a_cli_token(tmp_path):
     calls = []
 
     class FakeProcess:
@@ -39,25 +39,13 @@ def test_approved_run_requires_a_cli_token_and_consumes_it(tmp_path, capsys):
     service, job = _saved_job(tmp_path, risk="high", spawn=lambda argv, **kwargs: (
         calls.append(argv) or FakeProcess()))
 
-    blocked = service.run_task(job.name, approved=True)
+    blocked = service.run_task(job.name)
     assert blocked["status"] == "approval_required"
-    assert blocked["approval_error"] == "missing"
     assert calls == []
-
-    assert cli.main(["--config", str(tmp_path / "harness.toml"), "approve", job.name]) == 0
-    approved = json.loads(capsys.readouterr().out)
-    assert approved["task_id"] == job.name
-    assert approved["token"]
 
     result = service.run_task(job.name, approved=True)
     assert result["status"] == "running"
     assert not (job / "approval.json").exists()
-
-    # A second call needs a fresh human token.
-    lifecycle = json.loads((job / "lifecycle.json").read_text(encoding="utf-8"))
-    lifecycle["phase"] = "planned"
-    (job / "lifecycle.json").write_text(json.dumps(lifecycle), encoding="utf-8")
-    assert service.run_task(job.name, approved=True)["status"] == "approval_required"
 
 
 def test_approve_reports_an_unknown_task_clearly(tmp_path, capsys):
@@ -75,19 +63,13 @@ def test_approve_reports_an_unknown_task_clearly(tmp_path, capsys):
         approvals.issue_for_task(tmp_path, job.name, 5)
 
 
-def test_expired_approval_token_is_rejected(tmp_path):
+def test_approval_token_files_are_ignored(tmp_path):
     service, job = _saved_job(tmp_path, risk="high")
-    lifecycle = json.loads((job / "lifecycle.json").read_text(encoding="utf-8"))
-    (job / "approval.json").write_text(json.dumps({
-        "version": 1, "task_id": job.name, "plan_sha256": lifecycle["plan_sha256"],
-        "token": "old", "issued_at": "2020-01-01T00:00:00+00:00",
-        "expires_at": "2020-01-01T00:10:00+00:00",
-    }), encoding="utf-8")
+    (job / "approval.json").write_text("{not json", encoding="utf-8")
 
     result = service.run_task(job.name, approved=True)
 
-    assert result["status"] == "approval_required"
-    assert result["approval_error"] == "expired"
+    assert result["status"] == "running"
 
 
 def test_project_status_and_handshake_advertise_version_and_schema(tmp_path):
@@ -175,16 +157,6 @@ def test_shared_read_does_not_block_atomic_replace(tmp_path):
         worker.join(timeout=5)
     assert failures == []
     assert storage.read_json(path) == {"round": 199}
-
-
-def test_malformed_approval_file_is_reported_not_raised(tmp_path):
-    service, job = _saved_job(tmp_path, risk="high")
-    (job / "approval.json").write_text("{not json", encoding="utf-8")
-
-    result = service.run_task(job.name, approved=True)
-
-    assert result["status"] == "approval_required"
-    assert result["approval_error"] == "malformed"
 
 
 def test_process_identity_detects_a_reused_pid():

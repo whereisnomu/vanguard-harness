@@ -6,6 +6,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from contextlib import nullcontext
 from pathlib import Path
 
 
@@ -161,52 +162,53 @@ def process_alive(pid, creation_time=None):
         kernel32.CloseHandle(handle)
 
 
-def run(argv, cwd, timeout=120, env=None, input_text=None, inherit_env=True, log_root=None, log_secrets=()):
+def run(argv, cwd, timeout=120, env=None, input_text=None, inherit_env=True, log_root=None, log_secrets=(), cancel=None, *,
+        deadline=None, cancel_event=None, cancellation_grace=5):
     argv = [python_executable() if a == "{python}" else a for a in argv]
     if inherit_env:
         variables = dict(os.environ)
     else:
-        variables = {key: value for key, value in os.environ.items()
-                     if key.upper() in CHECK_ENV_ALLOWLIST}
+        allowed = {"PATH", "SYSTEMROOT", "WINDIR", "COMSPEC", "PATHEXT", "TEMP", "TMP", "TMPDIR",
+                   "USERPROFILE", "HOME", "APPDATA", "LOCALAPPDATA", "SYSTEMDRIVE", "HOMEDRIVE", "HOMEPATH"}
+        variables = {key: value for key, value in os.environ.items() if key.upper() in allowed}
     variables.update(PYTHONDONTWRITEBYTECODE="1", PYTHONUTF8="1", PYTHONIOENCODING="utf-8")
     variables.update(env or {})
     started = time.monotonic()
+    local_deadline = started + timeout
+    deadline_owns_stop = deadline is not None and float(deadline) <= local_deadline
+    if deadline_owns_stop:
+        local_deadline = float(deadline)
+
+    def stop():
+        if (cancel is not None and cancel()) or (cancel_event is not None and cancel_event.is_set()):
+            return "cancelled"
+        if time.monotonic() >= local_deadline:
+            return "deadline" if deadline_owns_stop else "timeout"
+        return None
+
+    input_stream = tempfile.TemporaryFile() if input_text is not None else nullcontext(subprocess.DEVNULL)
     # A file prevents deadlock and unbounded RAM from noisy check commands.
-    with tempfile.TemporaryFile() as log:
-        p = subprocess.Popen(argv, cwd=cwd, env=variables,
-                             stdin=subprocess.PIPE if input_text is not None else subprocess.DEVNULL,
-                             stdout=log, stderr=subprocess.STDOUT,
-                             start_new_session=os.name != "nt", **background_process_kwargs())
-        timed_out = False
-        try:
-            if input_text is None:
-                p.wait(timeout=timeout)
-            else:
-                p.communicate(input=input_text.encode("utf-8"), timeout=timeout)
-        except subprocess.TimeoutExpired:
-            timed_out = True
-            if os.name == "nt":
-                subprocess.run(["taskkill", "/PID", str(p.pid), "/T", "/F"],
-                               capture_output=True, check=False, **background_process_kwargs())
-            else:
-                try:
-                    os.killpg(p.pid, signal.SIGKILL)
-                except ProcessLookupError:
-                    pass
+    with input_stream as stdin, tempfile.TemporaryFile() as log:
+        if input_text is not None:
+            stdin.write(input_text.encode("utf-8"))
+            stdin.seek(0)
+        stop_reason = stop()
+        returncode = None
+        if stop_reason is None:
+            p = subprocess.Popen(argv, cwd=cwd, env=variables, stdin=stdin, stdout=log,
+                                 stderr=subprocess.STDOUT, start_new_session=os.name != "nt",
+                                 **background_process_kwargs())
             try:
-                p.wait(timeout=15)
-            except subprocess.TimeoutExpired:
-                # taskkill can fail on a protected child; never wait forever.
-                kill = getattr(p, "kill", None)
-                if kill is not None:
-                    try:
-                        kill()
-                    except OSError:
-                        pass
-                try:
-                    p.wait(timeout=5)
-                except subprocess.TimeoutExpired:
-                    pass
+                while p.poll() is None:
+                    stop_reason = stop()
+                    if stop_reason:
+                        _terminate_owned_process(p, cancellation_grace)
+                        break
+                    time.sleep(min(0.05, max(0.001, local_deadline - time.monotonic())))
+            except BaseException:
+                _terminate_owned_process(p, cancellation_grace)
+                raise
+            returncode = p.returncode
         log.seek(0, 2)
         length = log.tell()
         padding = max((len(secret.encode("utf-8")) for secret in log_secrets), default=0) + 512 if log_root else 0
@@ -218,11 +220,47 @@ def run(argv, cwd, timeout=120, env=None, input_text=None, inherit_env=True, log
             from .redact import redact
             output = redact(output, log_secrets)[-32000:]
             ref = store_log(log_root, log, log_secrets)
-    result = {"argv": argv, "code": 124 if timed_out else p.returncode, "output": output,
-              "timeout": timed_out, "seconds": round(time.monotonic() - started, 3)}
+    timed_out = stop_reason in ("deadline", "timeout")
+    result = {"argv": argv, "code": 130 if stop_reason == "cancelled" else 124 if timed_out else returncode,
+            "output": output, "timeout": timed_out,
+            "stop_reason": stop_reason, "seconds": round(time.monotonic() - started, 3)}
+    if stop_reason == "cancelled":
+        result["cancelled"] = True
     if ref:
         result["log_ref"] = ref
     return result
+
+
+def _terminate_owned_process(process, grace):
+    """Stop the process tree owned by this invocation, then reap its root."""
+    grace = max(0.0, float(grace))
+    if process.poll() is not None:
+        return
+    if os.name == "nt":
+        try:
+            subprocess.run(["taskkill", "/PID", str(process.pid), "/T", "/F"],
+                           capture_output=True, check=False, timeout=max(1.0, grace),
+                           **background_process_kwargs())
+        except (OSError, subprocess.TimeoutExpired):
+            process.kill()
+    else:
+        try:
+            os.killpg(process.pid, signal.SIGTERM)
+        except ProcessLookupError:
+            pass
+        try:
+            process.wait(timeout=grace)
+        except subprocess.TimeoutExpired:
+            try:
+                os.killpg(process.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+    try:
+        process.wait(timeout=max(1.0, grace))
+    except subprocess.TimeoutExpired:
+        process.kill()
+        process.wait()
+
 
 
 def git(repo, *args):

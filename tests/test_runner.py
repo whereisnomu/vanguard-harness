@@ -1,5 +1,6 @@
 """Public runner behavior using real disposable Git repositories and fixture workers."""
 import json
+import os
 import threading
 import time
 from pathlib import Path
@@ -132,6 +133,36 @@ def test_goal_is_persisted_and_reaches_each_worker(repo, tmp_path):
     goal_text = (run / "GOAL.md").read_text(encoding="utf-8")
     assert "Finish the fixture task" in goal_text
     assert "Status: completed" in goal_text
+
+
+def test_c03_goal_update_on_task_failure(repo, tmp_path):
+    def broken(t, directory, context):
+        raise RuntimeError("C03 fixture failure")
+
+    run = tmp_path / "run"
+    result = Orchestrator(repo, contract([task("one")]), run, worker=broken).execute()
+    events = [json.loads(line) for line in (run / "events.jsonl").read_text(encoding="utf-8").splitlines()]
+    failure_events = [
+        {key: value for key, value in entry.items() if key != "at"}
+        for entry in events if entry["event"] in {"goal_updated", "task_failed", "run_finished"}
+    ]
+    assert failure_events == [
+        {"event": "goal_updated", "reason": "task_failed", "status": "active",
+         "next_action": "inspect:one", "revision": 1},
+        {"event": "task_failed", "task": "one", "error": "C03 fixture failure"},
+        {"event": "goal_updated", "reason": "run_finished", "status": "failed",
+         "next_action": "inspect-run", "revision": 2},
+        {"event": "run_finished", "status": "failed"},
+    ]
+    assert result["tasks"]["one"]["status"] == "failed"
+    assert result["status"] == "failed"
+    goal = result["goal"]
+    assert (goal["status"], goal["next_action"], goal["revision"]) == ("failed", "inspect-run", 2)
+    assert [{key: value for key, value in entry.items() if key != "at"} for entry in goal["history"]] == [
+        {"event": "run_started", "status": "active", "next_action": "one", "revision": 0},
+        {"event": "task_failed", "status": "active", "next_action": "inspect:one", "revision": 1},
+        {"event": "run_finished", "status": "failed", "next_action": "inspect-run", "revision": 2},
+    ]
 
 
 def test_reviewed_memory_is_only_injected_into_matching_project_task(repo, tmp_path):
@@ -341,3 +372,82 @@ def test_successful_retry_replaces_current_error_and_keeps_history(repo, tmp_pat
     assert result["status"] == "complete"
     assert "error" not in result["tasks"]["one"]
     assert "first attempt failed" in (run_dir / "events.jsonl").read_text()
+
+
+def test_external_edit_in_owned_path_blocks_integration(repo, tmp_path):
+    def edit_from_another_client(t, directory, context):
+        result = worker(t, directory, context)
+        (repo / "one.txt").write_text("external edit", encoding="utf-8")
+        return result
+
+    run = tmp_path / "run"
+    result = Orchestrator(repo, contract([task("one")]), run, worker=edit_from_another_client).execute()
+    assert result["status"] == "failed"
+    assert result["tasks"]["one"]["blocker_code"] == "external_edit"
+    assert (repo / "one.txt").read_text(encoding="utf-8") == "external edit"
+    assert '"event": "integration_blocked"' in (run / "events.jsonl").read_text(encoding="utf-8")
+
+
+def test_changed_base_blocks_integration(repo, tmp_path):
+    def commit_from_another_client(t, directory, context):
+        result = worker(t, directory, context)
+        (repo / "README.md").write_text("new base", encoding="utf-8")
+        git(repo, "add", "README.md")
+        git(repo, "-c", "user.name=Other", "-c", "user.email=other@localhost", "commit", "-m", "other")
+        return result
+
+    result = Orchestrator(repo, contract([task("one")]), tmp_path / "run",
+                          worker=commit_from_another_client).execute()
+    assert result["status"] == "failed"
+    assert result["tasks"]["one"]["blocker_code"] == "stale_base"
+
+@pytest.mark.parametrize(("backend", "tools", "unavailable", "message"), [
+    ("local", ["nonexistent"], [], "unknown specialized tool nonexistent"),
+    ("hermes", ["cli_anything_catalog"], [], "cli_anything_catalog is unsupported on hermes"),
+    ("local", ["cli_anything_catalog"], [], "requires selected skills: cli-anything"),
+    ("local", [], ["skill:missing"], "mandatory capabilities unavailable on local: skill:missing"),
+])
+def test_invalid_classified_route_stops_before_worktree_or_dispatch(
+        repo, tmp_path, backend, tools, unavailable, message):
+    classified = task("one")
+    classified["classification"] = {"intent": "implement", "domain": "backend",
+                                    "rationale": "Given requirement", "confidence": 1,
+                                    "tools": tools, "unavailable": unavailable}
+    before = git(repo, "worktree", "list", "--porcelain")
+    dispatched = []
+
+    def observe_worker(*args):
+        dispatched.append(True)
+        return worker(*args)
+
+    with pytest.raises(ValueError, match=f"one: .*{message}"):
+        Orchestrator(repo, contract([classified]), tmp_path / "run", observe_worker,
+                     worker_routes={"implementer": {"backend": backend}}).execute()
+    assert not dispatched
+    assert git(repo, "worktree", "list", "--porcelain") == before
+
+
+def test_integration_works_without_global_git_identity(tmp_path, monkeypatch):
+    empty = tmp_path / "empty-git-config"
+    empty.touch()
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(empty))
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    # Append a config entry so restoring the fixture never overwrites an
+    # inherited empty Git value, which Windows may remove from the environment.
+    index = int(os.environ.get("GIT_CONFIG_COUNT", "0"))
+    while f"GIT_CONFIG_KEY_{index}" in os.environ or f"GIT_CONFIG_VALUE_{index}" in os.environ:
+        index += 1
+    monkeypatch.setenv(f"GIT_CONFIG_KEY_{index}", "user.useConfigOnly")
+    monkeypatch.setenv(f"GIT_CONFIG_VALUE_{index}", "true")
+    monkeypatch.setenv("GIT_CONFIG_COUNT", str(index + 1))
+    for name in ("GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_NAME",
+                 "GIT_COMMITTER_EMAIL", "EMAIL"):
+        monkeypatch.delenv(name, raising=False)
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    git(repo, "init", "-b", "main")
+    (repo / "README.md").write_text("baseline\n", encoding="utf-8")
+    git(repo, "add", ".")
+    git(repo, "-c", "user.name=Test", "-c", "user.email=test@localhost", "commit", "-m", "initial")
+    result = Orchestrator(repo, contract([task("one")]), tmp_path / "run", worker=worker).execute()
+    assert result["status"] == "complete", result["tasks"]
