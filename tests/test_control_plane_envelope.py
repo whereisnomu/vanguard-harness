@@ -82,6 +82,7 @@ def test_noncanonical_scope_fails_before_dispatch(repo, tmp_path, monkeypatch):
 
 def test_cli_retry_restores_effective_route(repo, tmp_path, monkeypatch):
     monkeypatch.setenv("VANGUARD_CONTROL_PLANE", "1")
+    monkeypatch.setattr(cli, "authorize_codex", lambda *args: None)
     run_dir = tmp_path / "run"
     path = tmp_path / "plan.json"
     path.write_text(json.dumps(contract([task("one")])), encoding="utf-8")

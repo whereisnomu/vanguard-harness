@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "name": "Offline learning evidence walkthrough",
+  "spec": "Apply this procedure when checking Vanguard's offline learning workflow with the committed fixture manifest in a local Vanguard checkout. Before starting, make the project Python environment available, confirm the manifest uses fixture-only evidence, and record the selected project and manifest. Run one task at a time. Save each command, exit code, result and next action in the checkpoint. Resume paused work in the same worktree. Inspect the failed check and saved evidence before authorizing a failed-task retry. Stop for human review if scope, provenance or permissions are unclear.",
+  "risk_review": {
+    "risk": "moderate",
+    "threats": ["Scope expansion and mistaking fixture results for live quality evidence."],
+    "controls": [
+      "Use only the declared paths, selected skills and existing local authorization. Require a human gate for secrets, destructive actions, external writes, permission changes, deployment and security-sensitive code.",
+      "The controller independently reruns acceptance checks and verifies the literal diff before integration."
+    ],
+    "human_gate_required": true
+  },
+  "tasks": [
+    {
+      "id": "verify-fixture",
+      "title": "Check the offline comparison contract",
+      "role": "implementer",
+      "depends_on": [],
+      "paths": ["tests/test_evidence_driven_learning_procedure.py"],
+      "skills": ["tdd"],
+      "prompt": "With the local dependencies and committed fixture manifest available, run the fixture comparison twice and confirm identical JSON, two fixture pairs and proposal ineligibility. Record the command outcomes and hashes in the checkpoint. If a regression requires a focused test, use only the declared test path. Stop after the declared check and the fixture observations pass. Pause with the failing command and observed result on any mismatch.",
+      "checks": [
+        ["{python}", "-m", "vanguard.cli", "learn", "compare", "--repo", ".", "--manifest", "examples/evidence-driven-learning-fixture.json"],
+        ["{python}", "-m", "pytest", "-q", "tests/test_evidence_driven_learning_procedure.py"]
+      ]
+    },
+    {
+      "id": "record-handoff",
+      "title": "Record operator evidence and limitations",
+      "role": "implementer",
+      "depends_on": ["verify-fixture"],
+      "paths": ["docs/evidence-driven-learning-loop.md"],
+      "skills": [],
+      "prompt": "Start after the controller verifies the fixture comparison and its checkpoint. Record reproducible commands, observed outcomes, skipped checks and fixture limitations in the operator handoff. Finish when an operator can replay the documented steps and the controller has checked the scoped diff and both plans. Pause with the checkpoint if the prior evidence is missing.",
+      "checks": [
+        ["{python}", "-m", "vanguard.cli", "validate", "examples/evidence-driven-learning-loop.json"],
+        ["{python}", "-m", "vanguard.cli", "validate", "examples/evidence-driven-learning-procedure.json"],
+        ["git", "diff", "--check"]
+      ]
+    }
+  ],
+  "integration_checks": [
+    ["{python}", "-m", "vanguard.cli", "validate", "examples/evidence-driven-learning-loop.json"],
+    ["{python}", "-m", "vanguard.cli", "validate", "examples/evidence-driven-learning-procedure.json"],
+    ["{python}", "-m", "pytest", "-q", "tests/test_evidence_driven_learning_procedure.py"],
+    ["git", "diff", "--check"]
+  ]
+}

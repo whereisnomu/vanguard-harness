@@ -213,9 +213,11 @@ def test_opaque_subprocess_reports_unknown_spend(tmp_path, monkeypatch):
     plan["tasks"][0]["prompt"] += " " + MARKER
     path.write_text(json.dumps(plan), encoding="utf-8")
     monkeypatch.setenv("VANGUARD_CONTROL_PLANE", "1")
+    monkeypatch.setattr(cli, "authorize_codex", lambda *args: None)
     calls = []
 
-    def stub_process(argv, directory, timeout, *, env, input_text):
+    def stub_process(argv, directory, timeout, *, env, input_text, cancel=None, **kwargs):
+        assert cancel is None or callable(cancel)
         calls.append(argv)
         assert MARKER in input_text
         (directory / "one.txt").write_text("ok", encoding="utf-8")
