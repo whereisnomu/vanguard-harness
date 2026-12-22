@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "id": "prompt-intake",
+  "repo": "C:\\Users\\admin\\Desktop\\projects\\vanguard-harness",
+  "question": "Как формализовать требования до планирования и устранить разрывы между входами Vanguard?",
+  "phase": "review",
+  "created_at": "2026-12-19T22:12:10.787600+00:00",
+  "updated_at": "2026-12-20T05:47:17.681821+00:00",
+  "next_action": "Проверить локальное предложение proposals/requirements-review.md и собрать обезличенные поручения для независимой оценки",
+  "done": [
+    "Проверены источники, карта, 26 сценариев, MCP stdio, продолжение CLI и передача семи условий в SPEC.md"
+  ],
+  "open_questions": [],
+  "budget": {
+    "max_sessions": null,
+    "max_minutes": null,
+    "max_model_calls": null
+  }
+}

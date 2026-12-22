@@ -17,6 +17,7 @@ from pathlib import Path
 
 from .client_setup import resolve_opencode
 from .conversations import list_conversations, read_conversation
+from .job_status import job_status
 
 MAX_SESSIONS = 100
 MAX_SOURCE_BYTES = 4 * 1024 * 1024
@@ -252,6 +253,8 @@ def confirmed_handoff_import(client, session_id, repo, target_task, prepare_task
     if response != challenge or hashlib.sha256(payload.encode("utf-8")).hexdigest() != digest:
         return {"status": "cancelled", "written": False, "message": "Confirmation did not match; no plan was created."}
     prepared = prepare_task(payload)
+    if isinstance(prepared, dict) and prepared.get("status") == "awaiting_requirements":
+        return {**prepared, "started": False, "payload_sha256": digest}
     return {"status": "planned", "client": client, "source_id": preview["id"],
             "payload_sha256": digest, "plan": prepared, "started": False, "source_changed": False}
 
@@ -287,7 +290,7 @@ def _list_harness(repo, all_projects, limit, harness_root):
         project = record.get("project")
         rows.append({"id": f"harness:{directory.name}", "client": "harness",
                      "title": _title(record.get("title"), directory.name), "project": project,
-                     "status": record.get("phase", "unknown"),
+                     "status": job_status(directory, jobs.parent / "runs" / directory.name)[0],
                      "updated_at": record.get("updated_at", ""), "source": "local Vanguard job"})
         if len(rows) >= limit:
             break

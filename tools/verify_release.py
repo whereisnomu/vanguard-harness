@@ -58,7 +58,10 @@ def verify(checkout=ROOT, wheel=None):
             problems.append("packaged default config still contains the __INSTALL__ placeholder")
         if not paths.default_config().get("profiles"):
             problems.append("packaged default config has no profiles")
-    for source in sorted((checkout / ".agents" / "skills").glob("vanguard-*/SKILL.md")):
+    skill_dir = checkout / ".agents" / "skills"
+    if not (skill_dir / "vg" / "SKILL.md").is_file():
+        problems.append("checkout skill missing: vg")
+    for source in sorted([*skill_dir.glob("vanguard-*/SKILL.md"), *skill_dir.glob("vg/SKILL.md")]):
         packaged = assets / "skills" / source.parent.name / "SKILL.md"
         if not packaged.is_file():
             problems.append(f"packaged skill missing: {source.parent.name}")
@@ -84,7 +87,7 @@ def verify(checkout=ROOT, wheel=None):
                 wheel_report["version"] = version
                 if version != __version__:
                     problems.append(f"wheel version {version!r} != package version {__version__!r}")
-                for required in ("vanguard/assets/harness.default.toml",
+                for required in ("vanguard/assets/harness.default.toml", "vanguard/assets/skills/vg/SKILL.md",
                                  "vanguard/assets/skills/vanguard-orchestrator/SKILL.md",
                                  "vanguard/__main__.py", "vanguard/gate.py", "vanguard/paths.py",
                                  "vanguard/approvals.py"):
@@ -100,7 +103,7 @@ def main(argv=None):
     parser.add_argument("--wheel")
     args = parser.parse_args(argv)
     report = verify(args.checkout, args.wheel)
-    print(json.dumps(report, ensure_ascii=False, indent=2))
+    print(json.dumps(report, ensure_ascii=True, indent=2))
     return 0 if report["ok"] else 1
 
 

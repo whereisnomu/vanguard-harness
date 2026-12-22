@@ -60,7 +60,10 @@ def test_text_request_creates_reviewable_plan_before_any_worker_starts(tmp_path)
             return {"role": "assistant", "content": json.dumps({"version": 1, "name": "Greeting",
                 "spec": "Create greeting.txt containing hello", "tasks": [{"id": "greeting",
                 "title": "Greeting", "prompt": "Write hello", "paths": ["greeting.txt"],
-                "checks": [["{python}", "-c", "print('check')"]]}],
+                "checks": [["{python}", "-c", "print('check')"]],
+                "classification": {"intent": "implement", "domain": "software",
+                                   "rationale": "Create a greeting file.", "confidence": 1,
+                                   "tools": [], "unavailable": []}}],
                 "integration_checks": [["{python}", "-c", "print('check')"]]})}, {}
     result = execute_request(repo, "Create a greeting", tmp_path / "jobs", Planner(),
                              model="synthetic", approve=lambda plan, path: False)
@@ -79,7 +82,10 @@ def test_text_request_materializes_goal_when_planner_omits_it(tmp_path):
             return {"role": "assistant", "content": json.dumps({"version": 1, "name": "Greeting",
                 "spec": "Create greeting.txt containing hello", "tasks": [{"id": "greeting",
                 "title": "Greeting", "prompt": "Write hello", "paths": ["greeting.txt"],
-                "checks": [["{python}", "-c", "print('check')"]]}],
+                "checks": [["{python}", "-c", "print('check')"]],
+                "classification": {"intent": "implement", "domain": "software",
+                                   "rationale": "Create a greeting file.", "confidence": 1,
+                                   "tools": [], "unavailable": []}}],
                 "integration_checks": [["{python}", "-c", "print('check')"]]})}, {}
 
     prepared = prepare_request(repo, "Create a greeting", tmp_path / "jobs", Planner())
@@ -103,7 +109,10 @@ def test_prepared_plan_records_lifecycle_and_rejects_stale_project(tmp_path):
             return {"role": "assistant", "content": json.dumps({"version": 1, "name": "Greeting",
                 "spec": "Create greeting.txt containing hello", "tasks": [{"id": "greeting",
                 "title": "Greeting", "prompt": "Write hello", "paths": ["greeting.txt"],
-                "checks": [["{python}", "-c", "print('check')"]]}],
+                "checks": [["{python}", "-c", "print('check')"]],
+                "classification": {"intent": "implement", "domain": "software",
+                                   "rationale": "Create a greeting file.", "confidence": 1,
+                                   "tools": [], "unavailable": []}}],
                 "integration_checks": [["{python}", "-c", "print('check')"]]})}, {}
 
     prepared = prepare_request(repo, "Create a greeting", tmp_path / "jobs", Planner(),
@@ -128,7 +137,10 @@ def test_prepared_plan_rejects_edits_after_user_review(tmp_path):
             return {"role": "assistant", "content": json.dumps({"version": 1, "name": "Greeting",
                 "spec": "Create greeting.txt containing hello", "tasks": [{"id": "greeting",
                 "title": "Greeting", "prompt": "Write hello", "paths": ["greeting.txt"],
-                "checks": [["{python}", "-c", "print('check')"]]}],
+                "checks": [["{python}", "-c", "print('check')"]],
+                "classification": {"intent": "implement", "domain": "software",
+                                   "rationale": "Create a greeting file.", "confidence": 1,
+                                   "tools": [], "unavailable": []}}],
                 "integration_checks": [["{python}", "-c", "print('check')"]]})}, {}
 
     prepared = prepare_request(repo, "Create a greeting", tmp_path / "jobs", Planner())
@@ -182,6 +194,7 @@ def test_resume_prefers_the_saved_model_if_its_instance_has_unloaded(tmp_path, m
     calls = []
     monkeypatch.setattr(launcher, "ChatClient", Client)
     monkeypatch.setattr(launcher, "run", lambda argv, *a, **kw: calls.append(argv) or {"code": 0, "output": ""})
+    monkeypatch.setattr(launcher.shutil, "which", lambda name: "lms" if name == "lms" else None)
     monkeypatch.setattr(builtins, "input", lambda prompt: "")
     selected = ensure_model({"profiles": {"lmstudio": {"base_url": "http://127.0.0.1:1234/v1"}}}, root,
                             preferred="old-qwen-alias")

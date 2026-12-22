@@ -12,12 +12,16 @@ import re
 SENSITIVE_NAME = re.compile(r"(?i)(api[_-]?key|token|secret|password|passwd|credential|auth)")
 
 PATTERNS = (
+    (re.compile(r"-----BEGIN [^\r\n]*PRIVATE KEY-----.*?(?:-----END [^\r\n]*PRIVATE KEY-----|\Z)", re.DOTALL),
+     "[redacted-private-key]"),
+    (re.compile(r'''(?i)(["'](?:api[_ -]?key|access[_ -]?token|password|secret)["']\s*:\s*)'''
+                r'''(?:"[^"\r\n]*"|'[^'\r\n]*')'''), r'\1"[redacted]"'),
     (re.compile(r"\b(sk-[A-Za-z0-9_\-]{12,})"), "[redacted-api-key]"),
     (re.compile(r"\b(gh[pousr]_[A-Za-z0-9]{16,})"), "[redacted-github-token]"),
     (re.compile(r"\b(AKIA[0-9A-Z]{16})\b"), "[redacted-aws-key]"),
     (re.compile(r"\b(xox[abprs]-[A-Za-z0-9\-]{10,})"), "[redacted-slack-token]"),
     (re.compile(r"(?i)\b(bearer)\s+([A-Za-z0-9._\-]{16,})"), r"\1 [redacted]"),
-    (re.compile(r"(?i)([\w.\-]*(?:key|token|secret|password)\s*[=:]\s*)([^\s,;\"']{8,})"),
+    (re.compile(r"(?i)(?<![\w.\-])([\w.\-]*(?:key|token|secret|password)\s*[=:]\s*)([^\s,;\"']{8,})"),
      r"\1[redacted]"),
 )
 

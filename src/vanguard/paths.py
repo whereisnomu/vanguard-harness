@@ -111,9 +111,7 @@ def default_config_text():
 def default_config():
     """Packaged defaults, used when no harness.toml exists yet.
 
-    Install-relative placeholders are expanded so the defaults are directly
-    usable, and a machine without the bundled ``.tools`` falls back to the local
-    API exactly like ``vanguard init`` does.
+    Install-relative placeholders are expanded for optional bundled tools.
     """
     return tomllib.loads(render_initial_config())
 
@@ -122,10 +120,6 @@ def render_initial_config(root=None, token="__INSTALL__"):
     """The packaged default with its install-relative placeholders expanded."""
     root = Path(root or install_root()).resolve()
     text = default_config_text().replace(token, root.as_posix())
-    if not (root / ".tools").is_dir():
-        text = text.replace('default_profile = "codex_luna_max"', 'default_profile = "lmstudio"')
-        text += ("\n# This installation ships no .tools directory, so the default profile is\n"
-                 "# the local OpenAI-compatible API. Point profiles.* at your own executables.\n")
     return text
 
 
@@ -141,12 +135,13 @@ def skills_dir():
 
 
 def vanguard_skills():
-    """Every ``vanguard-*`` skill available for installation."""
+    """Vanguard skills and their short ``vg`` entry point."""
     directory = skills_dir()
     if not directory.is_dir():
         return []
     return sorted(path.name for path in directory.iterdir()
-                  if path.name.startswith("vanguard-") and (path / "SKILL.md").is_file())
+                  if (path.name.startswith("vanguard-") or path.name == "vg")
+                  and (path / "SKILL.md").is_file())
 
 
 def describe(explicit=None):

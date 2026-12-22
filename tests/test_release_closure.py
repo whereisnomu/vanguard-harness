@@ -1,6 +1,8 @@
 """Tests for release-closure tools and helpers."""
 
 import json
+import re
+import tomllib
 import sys
 import zipfile
 from pathlib import Path
@@ -42,6 +44,7 @@ def test_isolated_environment_redirects_user_paths(tmp_path, monkeypatch):
     assert "VANGUARD_CONFIG" not in env
     assert env["VANGUARD_HOME"].startswith(str(tmp_path))
     assert env["HOME"] == env["USERPROFILE"]
+    assert env["PYTHONIOENCODING"] == "utf-8"
     assert str(tmp_path / "real-home") not in env["USERPROFILE"]
 
 
@@ -63,12 +66,30 @@ def test_smoke_report_is_json_ready(tmp_path):
     assert "not found" in report["error"]
 
 
+def test_smoke_report_supports_legacy_windows_console(monkeypatch):
+    import io
+    from contextlib import redirect_stdout
+
+    monkeypatch.setattr(smoke_install, "smoke", lambda *args, **kwargs: {"ok": True, "path": "Путь"})
+    buffer = io.BytesIO()
+    output = io.TextIOWrapper(buffer, encoding="cp1252")
+    with redirect_stdout(output):
+        assert smoke_install.main(["--wheel", "unused.whl"]) == 0
+    output.flush()
+    assert json.loads(buffer.getvalue())["path"] == "Путь"
+
+
 def test_verify_workflow_runs_release_checks_on_windows_and_linux():
     workflow = (ROOT / ".github" / "workflows" / "verify.yml").read_text(encoding="utf-8")
     assert "windows-latest" in workflow
     assert "ubuntu-latest" in workflow
-    assert "uv run ruff check src tests tools" in workflow
-    assert "uv run pytest -q" in workflow
+    assert "uv sync --locked" in workflow
+    extras = set(re.findall(r"--extra ([a-z0-9-]+)", workflow))
+    declared = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["optional-dependencies"]
+    assert {"dev", "clients", "honcho", "web-search"} <= extras
+    assert extras <= declared.keys()
+    assert "uv run --no-sync ruff check src tests tools" in workflow
+    assert "uv run --no-sync pytest -q" in workflow
     assert "tools/verify_release.py --wheel" in workflow
     assert "tools/smoke_install.py --wheel" in workflow
     assert "secrets." not in workflow

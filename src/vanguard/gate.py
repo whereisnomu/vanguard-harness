@@ -88,6 +88,10 @@ def derive(plan):
         if not isinstance(task, dict):
             reasons.append("A task entry is not an object.")
             continue
+        risk = task.get("risk_review") or {}
+        if isinstance(risk, dict) and (risk.get("risk") in ("high", "unassessed")
+                                      or risk.get("human_gate_required") is True):
+            reasons.append(f"Task {task.get('id') or '?'} requires human risk review.")
         _inspect(task.get("id") or "?", task.get("checks"), task.get("paths"), reasons)
     # Integration checks run after every task, so they go through the same gate.
     _inspect("integration", plan.get("integration_checks"), [], reasons)
@@ -109,6 +113,12 @@ def evaluate(plan):
     """One decision plus the evidence behind it, safe to show to a human."""
     derived = derive(plan)
     review = declared(plan)
-    return {"required": derived["required"] or review["required"],
+    revision_required = isinstance(plan, dict) and plan.get("revision") is not None
+    reasons = list(derived["reasons"])
+    if revision_required:
+        reasons.append("A revised plan requires a new human review.")
+    if not reasons and review["required"]:
+        reasons = [review.get("reason") or "The declared risk review requires approval."]
+    return {"required": derived["required"] or review["required"] or revision_required,
             "derived": derived, "declared": review,
-            "summary": derived["reasons"] or ([review.get("reason")] if review["required"] else [])}
+            "revision_required": revision_required, "summary": reasons}

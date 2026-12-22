@@ -1,6 +1,8 @@
 # System Design
 
-Статус: headless-архитектура 0.9.3; 28.11.2026.
+Схема ниже учитывает формализацию требований от 20.12.2026. Старый SVG показывает срез 0.9.3.
+[Карта входов до и после](../research/prompt-intake/architecture.html) и
+[контракт формализатора](specs/requirements-formalizer-ru.md) описывают точные границы.
 
 ![Архитектура Vanguard Harness 0.9.3](architecture-vanguard.svg)
 
@@ -12,11 +14,15 @@ flowchart LR
     C --> SK[Portable Agent Skill<br/>vanguard-orchestrator]
     C <-->|локальный stdio MCP| A[client_setup.py · mcp_server.py]
     C -->|терминальный режим| CL[cli.py]
-    A --> L[launcher.py<br/>request · plan · lifecycle]
-    CL --> L
-    L --> GO[Durable Goal<br/>objective · criteria · next action]
-    GO --> P[Планировщик<br/>Codex Plus · LM Studio · Hermes CLI]
-    P --> K[contracts.py<br/>risk · spec · task DAG]
+    A --> F
+    CL -->|новый запрос| F
+    DT[Desktop · голос] --> F
+    F[requirements_formalizer.py] -->|вопросы| Q[requirements_intake.py<br/>ответы по ID]
+    Q -->|уточнение| F
+    F -->|готово| L[launcher.py или CLI plan]
+    L --> P[agents.make_plan<br/>Codex · LM Studio · Hermes]
+    P --> K[contracts.py<br/>goal · risk · spec · task DAG]
+    CL -->|готовый JSON · resume| K
     K --> R[runner.py<br/>resume · checkpoints · gates]
     R --> CP[control_plane.py<br/>run envelope · policy/operation evidence]
     R --> CO[coordination.py<br/>project leases · heartbeat · queue]
@@ -29,7 +35,8 @@ flowchart LR
     G --> I[Интеграция<br/>последовательные gates]
     I --> O[Integration branch<br/>evidence · review]
     R <-->|jobs · runs · checkpoints| D[.vanguard на диске]
-    A <-->|init · status · validate| RE[research/<slug><br/>в Git-проекте]
+    F -->|research init| RE[research/&lt;slug&gt;<br/>в Git-проекте]
+    A -->|status · validate| RE
     C -->|актуальные источники| RE
     RE --> RV[Provenance validation]
     RV -->|review человеком| KB[Отдельная общая Knowledge Base]
@@ -44,6 +51,14 @@ flowchart LR
 ```
 
 ## Границы компонентов
+
+- Перед выбором модели `requirements_formalizer.py` выделяет применимые условия и вопросы.
+  Клиент дополняет их смысловой проверкой. `requirements_intake.py` хранит незаконченные
+  постановки в `.vanguard/jobs/<id>/requirements.json`. У них ещё нет плана для запуска.
+- При импорте анализируется подтверждённая новая цель. История не заполняет поля.
+  Контроллер переносит условия в начало спецификации до хеширования. Исследование получает их в
+  `charter.md`. Команда `steer` проверяет новый текст перед постановкой в очередь локального исполнителя.
+  Готовые планы и их продолжение сохраняют прежний контракт.
 
 - `mcp_server.py`: local stdio API между чатом и durable workflow. Проверяет Git-root, размер
   постановки и task ID, сохраняет hash плана, запускает detached worker и отдаёт компактный статус.
@@ -233,11 +248,13 @@ Worktree — изоляция рабочих копий, а не доступа 
 Фильтр приватных путей не является DLP-системой: пользователь сам отвечает за допустимость контекста
 при выборе удалённого API. Логи могут содержать исходный код и результаты инструментов.
 
-Важно: внешние acceptance-команды контроллер запускает через `process.run` от имени пользователя;
+Важно: по умолчанию внешние acceptance-команды контроллер запускает через `process.run` от имени пользователя;
 это не означает, что они наследуют sandbox Codex worker. После подтверждённого MCP-запуска worker
 использует sandbox и policy своего профиля Codex. Для недоверенного кода нужна дополнительная
 изоляция процессов, очищенное окружение и более узкие лимиты до запуска проекта. Подробный анализ
 и план усиления находятся в [LONG-RUNNING-RESEARCH.md](LONG-RUNNING-RESEARCH.md).
+Опциональный режим контейнерных проверок описан в
+[harness-reliability.md](specs/harness-reliability.md).
 
 Control-plane P0 фиксирует metadata, а P1 перехватывает охваченные локальные model/tool calls до
 dispatch и оставляет redacted evidence. Это всё ещё не short-lived identity, egress boundary или
@@ -246,3 +263,6 @@ OS sandbox; для внешних subprocess нужен отдельный P2 ga
 Независимое содержательное ревью не заменяется зелёными тестами. Навык `code-review` доступен;
 перед переносом integration в основную ветку проверьте спецификацию и diff отдельным проходом.
 Runtime не выдаёт качество текста или семантическую корректность за факт из exit code.
+
+Практические выводы из сравнения других harness приведены в
+[Agent harnesses guide](AGENT-HARNESSES-GUIDE.md).

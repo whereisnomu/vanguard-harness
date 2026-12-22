@@ -96,6 +96,7 @@ def _isolated_env(root):
         "LOCALAPPDATA": str(home / "AppData" / "Local"),
         "VANGUARD_HOME": str(root / "данные-пользователя"),
         "PYTHONUTF8": "1",
+        "PYTHONIOENCODING": "utf-8",
     })
     return env
 
@@ -156,7 +157,7 @@ def smoke(wheel, *, temp_root=None, keep=False, python=None, timeout=180):
         if venv.resolve() not in package.parents:
             raise SmokeError(f"paths reports a package outside the clean venv: {package}")
         skills = described.get("skills", {}).get("available", [])
-        if "vanguard-orchestrator" not in skills or "vanguard-build" not in skills:
+        if not {"vanguard-orchestrator", "vanguard-build", "vg"}.issubset(skills):
             raise SmokeError(f"Packaged skills are missing: {skills}")
         steps.append("paths")
 
@@ -182,6 +183,8 @@ def smoke(wheel, *, temp_root=None, keep=False, python=None, timeout=180):
                                env=env, timeout=timeout))
         if not connected.get("skill_installed"):
             raise SmokeError(f"connect did not install the orchestrator skill: {connected}")
+        if not (Path(env["USERPROFILE"]) / ".agents" / "skills" / "vg" / "SKILL.md").is_file():
+            raise SmokeError("connect did not install the vg alias")
         steps.append("connect")
 
         checked = _json(_run([python, "-m", "vanguard", "connect", "check", "opencode"],
@@ -218,9 +221,9 @@ def main(argv=None):
     try:
         report = smoke(args.wheel, temp_root=args.temp_root, keep=args.keep, timeout=args.timeout)
     except SmokeError as error:
-        print(json.dumps({"ok": False, "error": str(error)}, ensure_ascii=False, indent=2))
+        print(json.dumps({"ok": False, "error": str(error)}, ensure_ascii=True, indent=2))
         return 1
-    print(json.dumps(report, ensure_ascii=False, indent=2))
+    print(json.dumps(report, ensure_ascii=True, indent=2))
     return 0
 
 

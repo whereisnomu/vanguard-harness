@@ -1,0 +1,4 @@
+interface:
+  display_name: "Local Image Generation"
+  short_description: "Generate locally with iterative visual QA"
+  default_prompt: "Use $local-image-generation to generate a local image with iterative candidates and visual quality gates."

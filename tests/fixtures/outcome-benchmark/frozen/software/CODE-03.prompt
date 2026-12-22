@@ -1,0 +1,3 @@
+CLI принимает tabSize1..8, неверный ввод даёт nonzero safe JSON без traceback.
+Invoke as python tabsize.py VALUE. Emit a single JSON object in stdout. On success it contains integer "value". Invalid input exits nonzero and emits a safe JSON description.
+Only edit tabsize.py.

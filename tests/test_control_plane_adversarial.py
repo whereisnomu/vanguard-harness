@@ -216,7 +216,8 @@ def test_opaque_subprocess_reports_unknown_spend(tmp_path, monkeypatch):
     monkeypatch.setattr(cli, "authorize_codex", lambda *args: None)
     calls = []
 
-    def stub_process(argv, directory, timeout, *, env, input_text):
+    def stub_process(argv, directory, timeout, *, env, input_text, cancel=None, **kwargs):
+        assert cancel is None or callable(cancel)
         calls.append(argv)
         assert MARKER in input_text
         (directory / "one.txt").write_text("ok", encoding="utf-8")
@@ -225,6 +226,7 @@ def test_opaque_subprocess_reports_unknown_spend(tmp_path, monkeypatch):
         }, "marker": MARKER})
         return {"code": 0, "output": output, "seconds": 0}
 
+    monkeypatch.setattr(cli, "authorize_codex", lambda selected, root, account_status: None)
     monkeypatch.setattr("vanguard.agents.run", stub_process)
     assert cli.main(["run", str(path), "--repo", str(repo), "--run-dir", str(root),
                      "--profile", "codex"]) == 0
