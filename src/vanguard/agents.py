@@ -19,6 +19,7 @@ from .dispatch_evidence import DispatchStopped
 from .evaluation import revision
 from .http_transport import MAX_RESPONSE_BYTES, RequestCancelled, bounded_request
 from .process import python_executable, run
+from .skill_security import selected_skills_safe
 from .storage import save_json, write_bytes
 from .sessions import REDACTED_TOOL_ARGUMENTS, Session, WorkPaused, digest
 
@@ -384,6 +385,7 @@ def edited_bytes(target, old, new):
 def skill_context(task, root):
     if not root:
         return ""
+    selected_skills_safe(task, root)
     result = []
     for name in task.get("skills", []):
         p = Path(root) / name / "SKILL.md"
@@ -429,6 +431,9 @@ def messages_for(task, directory, context, *, backend="local"):
         if "vanguard-research" not in skills:
             skills.append("vanguard-research")
         task = {**task, "skills": skills}
+    style = Path(context.get("skills_root")) / "clear-prose" / "SKILL.md" if context.get("skills_root") else None
+    if style and style.is_file() and "clear-prose" not in task.get("skills", []):
+        task = {**task, "skills": [*task.get("skills", []), "clear-prose"]}
     rules = []
     if (directory / "AGENTS.md").exists():
         rules.append(read_bounded(directory / "AGENTS.md", 16000))

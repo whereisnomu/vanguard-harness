@@ -1060,6 +1060,13 @@ def parser():
                           help="CLI-Hub command: setup, doctor, list, search, info, install, ...")
     skills_parser = sub.add_parser("skills", help="List, validate and install portable agent skills")
     skills_sub = skills_parser.add_subparsers(dest="skills_command", required=True)
+    for action in ("audit", "gate"):
+        audit = skills_sub.add_parser(action, help="Audit skill bundles before use")
+        audit.add_argument("--root", default=str(paths.skills_dir()))
+        audit.add_argument("--skill", action="append", dest="skills", default=None)
+        if action == "audit":
+            audit.add_argument("--strict", action="store_true")
+        audit.add_argument("--format", choices=("json", "text"), default="json")
     skills_list = skills_sub.add_parser("list", help="Show the skill catalog and installation state")
     skills_list.add_argument("--source", help="Skill catalog folder (default: installed skills directory)")
     skills_list.add_argument("--home", help="User home for client skill folders (default: current user)")
@@ -1131,6 +1138,13 @@ def paths_command(args):
 
 def skills_command(args):
     from . import skills
+    if args.skills_command in ("audit", "gate"):
+        from .skill_security import audit_skills
+
+        gate = args.skills_command == "gate"
+        report = audit_skills(args.root, args.skills, strict=gate or getattr(args, "strict", False))
+        code = 2 if (report.status != "pass" if gate else report.status == "blocked") else 0
+        return report.as_dict(), code
 
     source = (Path(args.source).expanduser().resolve() if getattr(args, "source", None)
               else paths.skills_dir())
@@ -1307,7 +1321,15 @@ def main(argv=None):
             return 0
         if command == "skills":
             result, code = skills_command(args)
-            print(json.dumps(result, ensure_ascii=False, indent=2))
+            if args.skills_command in ("audit", "gate") and args.format == "text":
+                print(f"status: {result['status']}")
+                for skill in result["skills"]:
+                    print(f"{skill['status']:7} {skill['name']} ({len(skill['findings'])} findings)")
+                    for finding in skill["findings"]:
+                        print(f"  {finding['path']}:{finding['line']} {finding['severity']} "
+                              f"{finding['category']}: {finding['message']}")
+            else:
+                print(json.dumps(result, ensure_ascii=False, indent=2))
             return code
         if command == "eval-set":
             from .eval_set import run_eval_set
