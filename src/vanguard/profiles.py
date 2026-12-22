@@ -117,8 +117,6 @@ def resolve_profile(cfg, name=None):
     if (effort is not None
             and effort not in ("none", "minimal", "low", "medium", "high", "xhigh", "max")):
         raise ValueError(f"Unsupported reasoning_effort for profile {candidate!r}: {effort!r}")
-    if not name and selected["backend"] == "codex":
-        raise ValueError("Select a Codex worker profile explicitly.")
     if selected["backend"] == "claude":
         if not name:
             raise ValueError("Select a Claude profile explicitly.")

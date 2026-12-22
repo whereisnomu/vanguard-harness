@@ -399,7 +399,7 @@ def messages_for(task, directory, context, *, backend="local"):
     rules = []
     if (directory / "AGENTS.md").exists():
         rules.append(read_bounded(directory / "AGENTS.md", 16000))
-    if backend not in ("local", "codex", "hermes", "opencode"):
+    if backend not in ("local", "codex", "hermes", "opencode", "claude"):
         raise ValueError(f"Unknown worker context backend: {backend}")
     context_instructions = (
         "Your work can span fresh contexts in the SAME worktree. Save decisions and next steps with "

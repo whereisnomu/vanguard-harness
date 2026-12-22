@@ -335,6 +335,7 @@ class Orchestrator:
         return self.worker_routes.get(role) or runtime.get("routes", {}).get(role) or runtime.get("selected", {})
 
     def validated_routes(self):
+        from .claude import ClaudeWorker
         from .opencode_adapter import OpenCodeWorker
         classified = [task for task in self.plan["tasks"] if "classification" in task]
         if not classified:
@@ -343,12 +344,12 @@ class Orchestrator:
         catalog = build_catalog(self.classified_skills_root)
         direct_backend = next((name for cls, name in (
             (LocalWorker, "local"), (HermesWorker, "hermes"), (CodexWorker, "codex"),
-            (OpenCodeWorker, "opencode"),
+            (OpenCodeWorker, "opencode"), (ClaudeWorker, "claude"),
         ) if isinstance(self.worker, cls)), None)
         routes = {}
         for task in classified:
             backend = self.worker_selection(task).get("backend", direct_backend)
-            if backend not in ("local", "hermes", "codex", "opencode"):
+            if backend not in ("local", "hermes", "codex", "opencode", "claude"):
                 raise ContractError(f"{task['id']}: unsupported worker backend {backend!r}")
             if direct_backend and backend != direct_backend:
                 raise ContractError(f"{task['id']}: selected backend {backend} does not match {direct_backend}")
@@ -498,7 +499,7 @@ class Orchestrator:
         key = self.attempt_key(task["id"])
         descriptor = attempt_facts(task, selection, self.evidence_class)
         if (descriptor["evidence_class"] == "unknown" and self.runtime
-                and selection.get("backend") in {"codex", "hermes", "local"}):
+                and selection.get("backend") in {"codex", "hermes", "local", "opencode", "claude"}):
             descriptor["evidence_class"] = "live-route"
         prior = record.get("_learning_attempt") if resumed else None
         recoveries = None if resumed else 0

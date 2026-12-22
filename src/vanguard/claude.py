@@ -239,7 +239,7 @@ class ClaudeWorker:
     def __call__(self, task, directory, context):
         directory = Path(directory).resolve()
         policy = _WorkerPermissions(directory, task)
-        messages = messages_for(task, directory, context)
+        messages = messages_for(task, directory, context, backend="claude")
         prompt = "\n\n".join(message["content"] for message in messages)
         prompt += ("\nUse only the declared paths. Run only these approved argv checks:\n"
                    + json.dumps(sorted(policy.checks))
