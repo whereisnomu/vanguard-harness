@@ -279,6 +279,8 @@ def test_execute_request_runs_reviewed_plan_with_selected_codex_profile(tmp_path
             return {"role": "assistant", "content": json.dumps({"version": 1, "name": "Greeting",
                 "spec": "Create greeting.txt containing hello", "tasks": [{"id": "greeting",
                 "title": "Greeting", "prompt": "Write hello", "paths": ["greeting.txt"],
+                "classification": {"intent": "implement", "domain": "software", "rationale": "Write hello",
+                                   "confidence": 1, "tools": [], "unavailable": []},
                 "checks": [["{python}", "-c", "print('check')"]]}],
                 "integration_checks": [["{python}", "-c", "print('check')"]]})}, {}
 

@@ -88,6 +88,9 @@ def test_shadow_does_not_change_planner_input_and_records_unknown_backend(tmp_pa
             return {"content": json.dumps({
                 "version": 1, "name": "Review", "spec": "Review changes",
                 "tasks": [{"id": "review", "title": "Review", "prompt": "Review changes",
+                           "classification": {"intent": "review", "domain": "software",
+                                              "rationale": "Review changes", "confidence": 1,
+                                              "tools": [], "unavailable": []},
                            "paths": ["src/"], "skills": ["code-review"], "checks": [["verify"]]}],
                 "integration_checks": [["verify"]],
             })}, {"prompt_tokens": 42, "completion_tokens": 7, "total_tokens": 49}
