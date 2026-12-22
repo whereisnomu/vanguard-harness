@@ -54,7 +54,7 @@ def test_opaque_worker_passes_deadline_cancel_and_stdin(worker, monkeypatch, tmp
     context = {"run_dir": str(tmp_path), "timeout": 4, "deadline": time.monotonic() + 0.2,
                "cancel": threading.Event(), "cancellation_grace": 0.03}
     worker({"id": "task", "checks": []}, tmp_path, context)
-    assert observed["timeout"] <= 0.2
+    assert observed["timeout"] <= 0.2 + 1e-9
     assert observed["deadline"] == context["deadline"]
     assert observed["cancel_event"] is context["cancel"]
     assert observed["cancellation_grace"] == 0.03
