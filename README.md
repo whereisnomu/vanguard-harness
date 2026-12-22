@@ -130,6 +130,11 @@ MCP из OpenCode выбирает профиль `opencode`. Codex и Hermes д
 дополнительного обращения нет. Это проверяемая доработка по фактам, а не безусловный запрос к модели
 «подумать ещё раз».
 
+CLI, MCP, терминальное меню и Desktop используют общий планировщик. За один вызов модели он
+классифицирует задачи с учётом backend выбранного профиля и установленного каталога skills и
+инструментов. Vanguard проверяет маршруты до запуска исполнителей. Существующие планы v1 без
+классификации поддерживаются. [Контракт классификации](docs/specs/task-classification.md).
+
 При продолжении Vanguard использует сохранённую конфигурацию исполнителя. Для старого запуска без
 восстанавливаемого профиля укажите `vanguard resume <папка-запуска> --profile <имя>` или выберите
 профиль по запросу лаунчера.
@@ -149,6 +154,12 @@ Replay запускает только встроенную read-only Git-про
 Сырые промпты, стенограммы и stdout worker в этот манифест не попадают. Полный контракт и
 ограничения: [docs/specs/agent-evaluation.md](docs/specs/agent-evaluation.md) и
 [agent-evaluation-acceptance.md](docs/specs/agent-evaluation-acceptance.md).
+
+Для единого компактного handoff запустите `vanguard release-status <папка-запуска>`;
+MCP-клиентам доступен `vanguard_release_status`. Отчёт объединяет сохранённый worker profile,
+известные capabilities, deadline, проверяемые outcomes, scorecard, handoffs и отдельные статусы
+controller gates. Команда не выносит release verdict. Требования и точные команды независимой
+приёмки описаны в [Harness Outcomes](docs/HARNESS-OUTCOMES.md).
 
 ## Подключить другой клиент
 

@@ -1,0 +1,2 @@
+Устрани overflow и неверный порядок состояний ready/loading/error.
+Only edit tests/fixtures/outcome-ui/index.html. The fixture uses Python's stdlib HTTP server and a disposable JSON store. Keep the existing endpoints, UI control names, and injected save failure.

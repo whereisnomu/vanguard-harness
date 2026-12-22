@@ -13,6 +13,10 @@ class ContractError(ValueError):
     pass
 
 
+class RouteError(ContractError):
+    pass
+
+
 def safe_relative(value):
     if not isinstance(value, str) or not value or "\\" in value or ":" in value:
         raise ContractError(f"Expected a relative POSIX path: {value!r}")
@@ -63,6 +67,81 @@ def task_risk_tier(plan, task):
     overall = (plan.get("risk_review") or {}).get("risk", "unassessed")
     individual = (task.get("risk_review") or {}).get("risk", overall)
     return max((overall, individual), key=lambda risk: order.get(risk, 3))
+def validate_classification(task):
+    route = task["classification"]
+    label = f"{task['id']}.classification"
+    if not isinstance(route, dict):
+        raise ContractError(f"{label} must be an object")
+    for field, limit in (("intent", 100), ("domain", 100), ("rationale", 500)):
+        value = route.get(field)
+        if not isinstance(value, str) or not value.strip() or len(value) > limit:
+            raise ContractError(f"{label}.{field} must be bounded non-empty text")
+    confidence = route.get("confidence")
+    if type(confidence) not in (int, float) or not 0 <= confidence <= 1:
+        raise ContractError(f"{label}.confidence must be a finite number from 0 to 1")
+    for field, pattern in (("tools", r"[a-z][a-z0-9_]{0,63}"),
+                           ("unavailable", r"[a-z0-9][a-z0-9_:-]{0,99}")):
+        values = route.get(field)
+        if (not isinstance(values, list) or len(values) > 32
+                or any(not isinstance(value, str) or not re.fullmatch(pattern, value) for value in values)
+                or len(set(values)) != len(values)):
+            raise ContractError(f"{label}.{field} must be a bounded list of unique capability names")
+
+
+_CAPABILITIES = {"files", "terminal", "local_browser", "vision", "native_ui", "app_config"}
+
+
+def _validate_outcomes_task(task, task_id):
+    requires = task.get("requires")
+    if (not isinstance(requires, list) or not requires
+            or any(not isinstance(value, str) or value not in _CAPABILITIES for value in requires)
+            or len(set(requires)) != len(requires)):
+        raise ContractError(f"{task_id}.requires must list unique known capabilities")
+
+    outcomes = task.get("outcomes")
+    if not isinstance(outcomes, list) or not outcomes:
+        raise ContractError(f"{task_id}.outcomes must contain at least one outcome")
+    outcome_ids = set()
+    for outcome in outcomes:
+        if not isinstance(outcome, dict):
+            raise ContractError(f"{task_id}.outcomes entries must be objects")
+        outcome_id = outcome.get("id")
+        if (not isinstance(outcome_id, str) or not re.fullmatch(r"[a-z][a-z0-9-]{0,39}", outcome_id)
+                or outcome_id in outcome_ids):
+            raise ContractError(f"{task_id}: invalid or duplicate outcome id")
+        if (not isinstance(outcome.get("criterion"), str) or not outcome["criterion"].strip()
+                or len(outcome["criterion"]) > 1000 or type(outcome.get("required")) is not bool):
+            raise ContractError(f"{task_id}.{outcome_id}: criterion and required boolean are required")
+        outcome_ids.add(outcome_id)
+
+    verification = task.get("verification")
+    if not isinstance(verification, list):
+        raise ContractError(f"{task_id}.verification must be a list")
+    verified = set()
+    for binding in verification:
+        if not isinstance(binding, dict):
+            raise ContractError(f"{task_id}.verification entries must be objects")
+        outcome_id, check_index = binding.get("outcome_id"), binding.get("check_index")
+        if (not isinstance(outcome_id, str) or outcome_id not in outcome_ids
+                or type(check_index) is not int or not 0 <= check_index < len(task["checks"])):
+            raise ContractError(f"{task_id}.verification must reference an outcome and existing check")
+        verified.add(outcome_id)
+    missing = {o["id"] for o in outcomes if o["required"]} - verified
+    if missing:
+        raise ContractError(f"{task_id}: required outcomes lack verification: {sorted(missing)}")
+
+    budget = task.get("execution_budget")
+    if not isinstance(budget, dict):
+        raise ContractError(f"{task_id}.execution_budget is required")
+    worker_seconds, attempts = budget.get("worker_seconds"), budget.get("max_new_attempts")
+    if type(worker_seconds) is not int or not 1 <= worker_seconds <= 3600:
+        raise ContractError(f"{task_id}.execution_budget.worker_seconds must be 1..3600")
+    if type(attempts) is not int or not 1 <= attempts <= 5:
+        raise ContractError(f"{task_id}.execution_budget.max_new_attempts must be 1..5")
+
+    paths = task["paths"]
+    if len(paths) > 6 or any(path.endswith("/") for path in paths):
+        raise ContractError(f"{task_id}.paths must contain at most six literal files; directory prefixes need rationale")
 
 
 def validate(plan):
@@ -72,6 +151,10 @@ def validate(plan):
         raise ContractError("Plan name is required")
     if not isinstance(plan.get("spec"), str) or not plan["spec"].strip():
         raise ContractError("Write a spec with observable acceptance criteria first")
+    plan_contract = plan.get("plan_contract")
+    if plan_contract not in (None, "outcomes-v1"):
+        raise ContractError(f"Unknown plan_contract: {plan_contract!r}")
+    strict_outcomes = plan_contract == "outcomes-v1"
     goal = plan.get("goal")
     if goal is not None:
         if not isinstance(goal, dict):
@@ -144,7 +227,17 @@ def validate(plan):
             not isinstance(s, str) or not re.fullmatch(r"[a-z0-9-]+", s) for s in t.get("skills", [])
         ):
             raise ContractError(f"{tid}: invalid skill names")
+        if "classification" in t:
+            validate_classification(t)
         commands(t.get("checks"), f"{tid}.checks")
+        deduplicable_checks = t.get("deduplicable_checks", [])
+        if (not isinstance(deduplicable_checks, list)
+                or any(type(index) is not int or not 0 <= index < len(t["checks"])
+                       for index in deduplicable_checks)
+                or len(set(deduplicable_checks)) != len(deduplicable_checks)):
+            raise ContractError(f"{tid}.deduplicable_checks must contain unique valid check indices")
+        if strict_outcomes:
+            _validate_outcomes_task(t, tid)
         if "red" in t:
             r = t["red"]
             if (not isinstance(r, dict) or type(r.get("check")) is not int
@@ -161,6 +254,13 @@ def validate(plan):
             raise ContractError("Dependency cycle")
         done.update(ready)
     commands(plan.get("integration_checks"), "integration_checks")
+    if any(task.get("deduplicable_checks") for task in tasks):
+        value = plan.get("check_oracle_version")
+        if not isinstance(value, str) or not value.strip() or len(value) > 256:
+            raise ContractError("check_oracle_version is required and must be a non-empty value <= 256 chars")
+        pin = plan.get("check_toolchain_fingerprint")
+        if pin is not None and (not isinstance(pin, str) or not pin.strip() or len(pin) > 256):
+            raise ContractError("check_toolchain_fingerprint must be a non-empty expected pin <= 256 chars")
     if "goal" not in plan:
         plan["goal"] = {"objective": plan["name"], "success_criteria": [plan["spec"][:1000]],
                          "status": "active", "next_action": tasks[0]["id"], "source": "planner"}

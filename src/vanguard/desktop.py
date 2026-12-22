@@ -745,7 +745,7 @@ class VanguardDesktop:
                                              interactive=False, log=self.emit)
             self.ui_state["model"] = selected["model"]
             save_json(self.ui_file, self.ui_state)
-        return name, selected.get("model"), planner_for(selected, self.cfg, self.root, repo)
+        return name, selected, planner_for(selected, self.cfg, self.root, repo)
 
     def _clarify(self, repo, request, route, options):
         from tkinter import simpledialog
@@ -797,10 +797,11 @@ class VanguardDesktop:
         self.status.set("Читаю структуру проекта и подготавливаю план…")
 
         def action():
-            worker_profile, model, planner = self._select_backend(repo, backend_name)
+            worker_profile, selected, planner = self._select_backend(repo, backend_name)
             self.emit("Изучаю проект, уточняю критерии и делю работу на небольшие проверяемые задачи…")
             return prepare_request(repo, request, self.root / ".vanguard" / "jobs", planner,
-                                  backend=worker_profile, model=model, job_dir=job, requirements=decision)
+                                  backend=worker_profile, model=selected.get("model"), job_dir=job, requirements=decision,
+                                  worker_backend=selected["backend"], skills_root=self.root / ".agents/skills")
 
         self._background(action, self._show_plan)
 

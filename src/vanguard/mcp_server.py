@@ -15,13 +15,15 @@ from mcp.server.fastmcp import Context, FastMCP
 from mcp.types import ToolAnnotations
 
 from . import __version__, approvals, gate, paths, requirements_intake as intake
-from .cli import planner_for, usage_report as build_usage_report
+from .cli import outcome_summary, planner_for, release_status, scorecard_summary, usage_report as build_usage_report
 from .client_identity import mcp_client_identity
 from .contracts import PLAN_SCHEMA
 from .coordination import ProjectCoordinator
+from .capabilities import capability_report
 from .launcher import codex_account_status, prepare_request
 from .process import git, process_identity
 from .profiles import authorize_codex, require_resume_profile, resolve_profile, saved_runtime
+from .reconciliation import budget_diagnostic, handoff_summary, resume_blocker
 from .research import init_workspace, status as research_status, validate_workspace
 from .runner import save_json
 from .storage import read_text
@@ -77,6 +79,19 @@ class VanguardMCPService:
                 "clean": not changes, "uncommitted_entries": len(changes),
                 "coordination": self.coordination_status(str(repo))["claims"],
                 "server_version": __version__, "plan_schema": PLAN_SCHEMA}
+
+    def app_config_status(self, run_root):
+        from .app_adapters import VSCodeSettingsAdapter
+        from .app_transactions import AppTransactionJournal
+
+        adapter = VSCodeSettingsAdapter(Path(run_root).expanduser())
+        root = adapter.run_root
+        record = AppTransactionJournal(root / ".vanguard" / "app-transactions.json")._read()
+        rows = [item for item in record["transactions"] if item["adapter"] == adapter.name]
+        return {"run_root": str(root), "adapter": adapter.name,
+                "transactions": [{"operation_id": item["operation_id"], "target": item["target"],
+                                  "status": item["status"], "result": item.get("result")}
+                                 for item in rows]}
 
     def coordination_status(self, repo_path):
         repo = _git_root(repo_path)
@@ -154,8 +169,15 @@ class VanguardMCPService:
         return handoff_preview(client, session_id, repo, target_task, harness_root=self.root)
 
     def prepare_task(self, repo_path, request, profile=None, client_identity=None, intake_id=None, answers=None,
-                     client_model=None):
+                     client_model=None, mode="write"):
         repo = _git_root(repo_path)
+        if mode == "audit":
+            from .audit_snapshot import create_snapshot
+            selected_name, selected = resolve_profile(self.cfg, profile)
+            return {"status": "audit", "repo": str(repo), "profile": selected_name,
+                    **create_snapshot(repo), "capabilities": capability_report(selected)}
+        if mode != "write":
+            raise ValueError("Preparation mode must be write or audit")
         if not isinstance(request, str) or not request.strip() or len(request) > 12_000:
             raise ValueError("request must contain 1..12000 characters")
         jobs = self.root / ".vanguard/jobs"
@@ -192,7 +214,8 @@ class VanguardMCPService:
         planner = planner_for(selected, self.cfg, self.root, repo)
         extra = {"job_dir": job, "requirements": decision} if job or decision["spec_block"] else {}
         prepared = prepare_request(repo, request, self.root / ".vanguard" / "jobs", planner,
-                                   backend=profile, model=selected.get("model"), **extra)
+                                   backend=profile, model=selected.get("model"), worker_backend=selected["backend"],
+                                   skills_root=self.root / ".agents/skills", **extra)
         if client_identity is not None:
             save_json(prepared["job_dir"] / "client-identity.json", client_identity)
         from .data_policy import configured_routes, explain_routes
@@ -266,6 +289,10 @@ class VanguardMCPService:
         self.check_client_route(task_id, identity, profile, resume=True)
         return self.resume_task(task_id, retry_failed, approved, profile)
 
+    def capabilities(self, profile):
+        _, selected = resolve_profile(self.cfg, profile)
+        return capability_report(selected)
+
     def run_task(self, task_id, approved=False):
         job = job_directory(self.root, task_id)
         plan_path = job / "plan.json"
@@ -275,6 +302,8 @@ class VanguardMCPService:
         if hashlib.sha256(plan_bytes).hexdigest() != lifecycle.get("plan_sha256"):
             raise ValueError("Saved plan changed after review. Prepare a fresh task.")
         plan = json.loads(plan_bytes.decode("utf-8-sig"))
+        if plan.get("execution_allowed") is False:
+            raise ValueError("Audit snapshots are read-only and cannot be executed")
         if self.cfg.get("data_policy") is not None:
             from .data_policy import configured_routes, enforce_policy
 
@@ -324,7 +353,33 @@ class VanguardMCPService:
                 "tasks": {key: value.get("status", "unknown")
                           for key, value in state.get("tasks", {}).items()},
                 "integration_path": state.get("integration_path"), "coordination": coordination,
+                "run_budget_status": budget_diagnostic(run_dir) if state else None,
+                "handoffs": handoff_summary(run_dir, state) if state else [],
+                "outcomes": {"run_id": task_id, "tool": "vanguard_outcomes"},
+                "scorecard": {"run_id": task_id, "tool": "vanguard_scorecard"},
                 "plan_path": str((job / "plan.json").resolve())}
+
+    def outcome_report(self, repo_path, run_id):
+        return self._run_summary(repo_path, run_id, outcome_summary)
+
+    def scorecard_report(self, repo_path, run_id):
+        return self._run_summary(repo_path, run_id, scorecard_summary)
+
+    def release_status_report(self, repo_path, run_id):
+        return self._run_summary(repo_path, run_id, release_status)
+
+    def _run_summary(self, repo_path, run_id, summarize):
+        repo = _git_root(repo_path)
+        if not isinstance(run_id, str) or not JOB_ID_RE.fullmatch(run_id):
+            raise ValueError("Invalid run ID")
+        run_dir = (self.root / ".vanguard" / "runs" / run_id).resolve()
+        runs_root = (self.root / ".vanguard" / "runs").resolve()
+        if not run_dir.is_relative_to(runs_root) or not (run_dir / "state.json").is_file():
+            raise FileNotFoundError(f"Vanguard run not found: {run_id}")
+        state = _read_json(run_dir / "state.json")
+        if Path(state.get("repo", "")).resolve() != repo:
+            raise ValueError("Vanguard run belongs to another Git project")
+        return summarize(run_dir)
 
     def usage_report(self, repo_path, task_id):
         repo, run_dir = self.project_run(repo_path, task_id)
@@ -455,6 +510,10 @@ class VanguardMCPService:
                 return current
         if status not in ("paused", "failed", "interrupted", "blocked"):
             raise ValueError(f"Run cannot resume from status {status!r}")
+        blocker = resume_blocker(run_dir)
+        if blocker is not None:
+            return {"task_id": task_id, "status": "blocked", "run_dir": str(run_dir),
+                    **blocker, "next": blocker["next_action"]}
         require_resume_profile(saved_runtime(run_dir), profile)
         args = ["resume", str(run_dir)]
         if profile:
@@ -639,10 +698,10 @@ def create_server(service=None):
     @server.tool(annotations=WRITES)
     async def vanguard_prepare_task(ctx: Context, repo_path: str, request: str, profile: str | None = None,
                                     intake_id: str | None = None, answers: dict[str, str] | None = None,
-                                    client_model: str | None = None) -> str:
+                                    client_model: str | None = None, mode: str = "write") -> str:
         """Ask open requirements before planning. Repeat original arguments with intake_id and answers by gap ID."""
         return await _async_json_result(service.prepare_task, repo_path, request, profile, mcp_client_identity(ctx),
-                                        intake_id, answers, client_model)
+                                        intake_id, answers, client_model, mode)
 
     @server.tool(annotations=READ_ONLY)
     async def vanguard_verify_citations(repo_path: str, revision: str, citations: list[dict],
@@ -701,6 +760,21 @@ def create_server(service=None):
         """Read saved usage counters for one project run; Codex counters are not a subscription meter."""
         return await _async_json_result(service.usage_report, repo_path, task_id)
 
+    @server.tool(annotations=READ_ONLY)
+    async def vanguard_outcomes(repo_path: str, run_id: str) -> str:
+        """Show controller-verified outcomes for one run in the selected Git project."""
+        return await _async_json_result(service.outcome_report, repo_path, run_id)
+
+    @server.tool(annotations=READ_ONLY)
+    async def vanguard_scorecard(repo_path: str, run_id: str) -> str:
+        """Show outcome, attempt, latency and nullable usage summary for one project run."""
+        return await _async_json_result(service.scorecard_report, repo_path, run_id)
+
+    @server.tool(annotations=READ_ONLY)
+    async def vanguard_release_status(repo_path: str, run_id: str) -> str:
+        """Show compact run evidence and controller gates without issuing a release verdict."""
+        return await _async_json_result(service.release_status_report, repo_path, run_id)
+
     @server.tool(annotations=WRITES)
     async def vanguard_resume_task(ctx: Context, task_id: str, retry_failed: bool = False, approved: bool = False,
                                    profile: str | None = None) -> str:
@@ -723,6 +797,16 @@ def create_server(service=None):
     async def vanguard_research_validate(repo_path: str, slug: str) -> str:
         """Validate source and claim provenance in one project-local research workspace."""
         return await _async_json_result(service.research_validate, repo_path, slug)
+
+    @server.tool(name="vanguard_capabilities", annotations=READ_ONLY)
+    async def vanguard_capabilities(profile: str) -> str:
+        """Report safe capability knowledge for an already selected worker route."""
+        return await _async_json_result(service.capabilities, profile)
+
+    @server.tool(name="vanguard_app_config_status", annotations=READ_ONLY)
+    async def vanguard_app_config_status(run_root: str) -> str:
+        """Read transaction IDs and statuses for one disposable app profile; omit setting values."""
+        return await _async_json_result(service.app_config_status, run_root)
 
     return server
 

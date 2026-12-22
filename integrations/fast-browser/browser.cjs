@@ -93,10 +93,12 @@ class BrowserSession {
   }
 
   async act(step) {
-    const { action, url, text, label, role, name, placeholder, value, timeoutMs } = step;
+    const { action, url, text, label, role, name, placeholder, value, timeoutMs, key, width, height } = step;
     const page = this.page;
     const options = { timeout: ACTION_TIMEOUT };
     if (action === "navigate") return this.navigate(url);
+    if (action === "keyboard") return page.keyboard.press(key, options);
+    if (action === "viewport") return page.setViewportSize({ width, height });
     if (action === "wait") {
       options.timeout = timeoutMs ?? ACTION_TIMEOUT;
       if (url !== undefined) {
@@ -139,14 +141,16 @@ class BrowserSession {
         if (action === "inspect") {
           Object.assign(result, await this.observe());
         } else if (action === "screenshot") {
+          const format = step.format ?? "jpeg";
           const buffer = await this.page.screenshot({
-            type: "jpeg", quality: 55, fullPage: false, timeout: ACTION_TIMEOUT,
+            type: format, ...(format === "jpeg" ? { quality: 55 } : {}),
+            fullPage: false, timeout: ACTION_TIMEOUT,
           });
           const data = buffer.toString("base64");
           if (data.length > imageBudget) throw new ActionError("Batch screenshot data limit exceeded.");
           imageBudget -= data.length;
           result.imageIndex = images.length;
-          images.push({ type: "image", data, mimeType: "image/jpeg" });
+          images.push({ type: "image", data, mimeType: format === "png" ? "image/png" : "image/jpeg" });
         } else {
           await this.act(step);
         }

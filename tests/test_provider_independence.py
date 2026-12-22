@@ -122,7 +122,8 @@ def test_compatible_request_options():
 
 def test_opencode_worker_passes_scope_and_pinned_model(tmp_path):
     worker = OpenCodeWorker("opencode", "subq/fixture")
-    task = {"id": "test", "paths": ["src/"], "role": "implementer"}
+    task = {"id": "test", "paths": ["src/"], "role": "implementer",
+            "checks": [["{python}", "-m", "pytest", "-q"]]}
     context = {"spec": "Implement the change", "goal": {"objective": "change"}}
     with (patch("vanguard.opencode_adapter._executable", side_effect=lambda value: value),
           patch("vanguard.opencode_adapter.run", return_value={

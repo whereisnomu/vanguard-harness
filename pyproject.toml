@@ -10,13 +10,14 @@ requires-python = ">=3.12"
 dependencies = []
 
 [project.optional-dependencies]
+claude = ["claude-agent-sdk>=0.1.60"]
 honcho = ["honcho-ai>=2,<3"]
+onnx = ["onnxruntime>=1.20,<2", "tokenizers>=0.21,<1", "numpy>=1.26,<3", "huggingface-hub>=0.26,<3"]
 dev = ["pytest>=8,<10", "ruff>=0.14,<1", "mcp>=1.28,<2"]
 voice = ["sounddevice>=0.5,<1", "transcribe-cpp>=0.5.1,<0.6"]
 clients = ["mcp>=1.28,<2"]
 mcp = ["mcp>=1.28,<2"]
 web-search = ["websockets==15.0.1"]
-handwriting = ["fonttools>=4.55,<5", "reportlab>=4.2,<5", "matplotlib>=3.9,<4", "Pillow>=11,<14"]
 
 [project.scripts]
 vanguard = "vanguard.cli:main"
@@ -32,7 +33,7 @@ packages = ["src/vanguard"]
 include = ["src/vanguard", "tests", "harness.toml", "README.md", "docs"]
 
 [tool.pytest.ini_options]
-pythonpath = ["src"]
+pythonpath = [".", "src"]
 testpaths = ["tests"]
 
 [tool.ruff]

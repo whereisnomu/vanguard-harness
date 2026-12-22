@@ -17,7 +17,9 @@ from . import code_search, obscura_search
 from .contracts import owns, safe_relative
 from .dispatch_evidence import DispatchStopped
 from .evaluation import revision
+from .http_transport import MAX_RESPONSE_BYTES, RequestCancelled, bounded_request
 from .process import python_executable, run
+from .skill_security import selected_skills_safe
 from .storage import save_json, write_bytes
 from .sessions import REDACTED_TOOL_ARGUMENTS, Session, WorkPaused, digest
 
@@ -31,6 +33,15 @@ REFRAME_TOOL = "reframe"
 REFRAME_READ_ONLY = frozenset({"list_files", "read_file", "search_code", "read_skill", "read_context",
                                "inspect_batch", "read_check_log"})
 REFRAME_REQUIRED = "Repeated identical check failure: use read-only inspection or save a valid reframe first."
+
+
+def continuation_kind(worker, *, native_session_id=None):
+    """Describe what resume really does for this adapter."""
+    if isinstance(worker, LocalWorker):
+        return "local_checkpoint"
+    if native_session_id and getattr(worker, "supports_native_session_resume", False):
+        return "native_session"
+    return "fresh_invocation"
 
 
 class ContextLimitError(RuntimeError):
@@ -77,7 +88,7 @@ class ChatClient:
                                        if isinstance(prompt_cache_retention, str) and prompt_cache_retention else None)
         self.calls = 0
 
-    def request(self, path, value=None):
+    def request(self, path, value=None, *, deadline=None, cancel_event=None):
         headers = {"Content-Type": "application/json"}
         if self.require_key and not os.environ.get(self.key_env):
             raise ValueError(f"Required API key environment variable is missing: {self.key_env}")
@@ -87,6 +98,21 @@ class ChatClient:
         if path.startswith("/api/"):
             parsed = urllib.parse.urlsplit(base)
             base = urllib.parse.urlunsplit((parsed.scheme, parsed.netloc, "", "", ""))
+        if deadline is not None or cancel_event is not None:
+            status, data = bounded_request(base + path, value, self.key_env, self.timeout,
+                                           deadline=deadline, cancel_event=cancel_event, local_only=self.local_only)
+            kind = status.get("kind")
+            if kind == "context":
+                raise ContextLimitError("Model rejected the prompt context size")
+            if kind == "http" and status.get("status") in (429, 502, 503, 504):
+                raise ProviderUnavailable(f"Model API returned HTTP {status['status']}")
+            if kind == "http":
+                raise RuntimeError(f"Model API returned HTTP {status['status']}")
+            if kind == "oversized" or len(data) > MAX_RESPONSE_BYTES:
+                raise RuntimeError("API response exceeds 2 MiB")
+            if kind != "ok":
+                raise RuntimeError("Model HTTP transport failed")
+            return json.loads(data)
         req = urllib.request.Request(base + path,
                                      data=json.dumps(value).encode() if value is not None else None,
                                      headers=headers)
@@ -115,11 +141,11 @@ class ChatClient:
     def models(self):
         return [m["id"] for m in self.request("/models").get("data", [])]
 
-    def loaded_context(self):
+    def loaded_context(self, *, deadline=None, cancel_event=None):
         if urllib.parse.urlsplit(self.base_url).hostname not in ("127.0.0.1", "localhost", "::1"):
             return None
         try:
-            for model in self.request("/api/v1/models").get("models", []):
+            for model in self.request("/api/v1/models", deadline=deadline, cancel_event=cancel_event).get("models", []):
                 for instance in model.get("loaded_instances", []):
                     if instance.get("id") == self.model:
                         return instance.get("config", {}).get("context_length")
@@ -128,20 +154,27 @@ class ChatClient:
                     sizes = [x for x in sizes if isinstance(x, int) and x > 0]
                     if sizes:
                         return min(sizes)
+        except RequestCancelled:
+            raise
+        except TimeoutError:
+            if deadline is not None and time.monotonic() >= deadline:
+                raise
         except (OSError, RuntimeError, ValueError, KeyError):
             pass
         return None
 
-    def resolve_model(self):
+    def resolve_model(self, *, deadline=None, cancel_event=None):
         if not self.model:
-            models = self.models()
+            limits = {"deadline": deadline, "cancel_event": cancel_event} if deadline is not None or cancel_event is not None else {}
+            models = self.request("/models", **limits).get("data", [])
+            models = [model["id"] for model in models]
             if len(models) != 1:
                 raise ValueError("Select --model explicitly; API returned zero or multiple models")
             self.model = models[0]
         return self.model
 
-    def complete(self, messages, tools=None):
-        self.resolve_model()
+    def complete(self, messages, tools=None, *, deadline=None, cancel_event=None):
+        self.resolve_model(deadline=deadline, cancel_event=cancel_event)
         payload = {"model": self.model, "messages": messages, self.max_tokens_field: self.max_tokens}
         if self.send_temperature:
             payload["temperature"] = 0.2
@@ -154,7 +187,8 @@ class ChatClient:
         if tools:
             payload.update(tools=tools, tool_choice="auto")
         self.calls += 1
-        response = self.request("/chat/completions", payload)
+        limits = {"deadline": deadline, "cancel_event": cancel_event} if deadline is not None or cancel_event is not None else {}
+        response = self.request("/chat/completions", payload, **limits)
         choice = response["choices"][0]
         if choice.get("finish_reason") == "length":
             raise RuntimeError("Model output was truncated; no success recorded")
@@ -263,13 +297,19 @@ def web_search_allowed(task, enabled):
     return enabled is True and task.get("role") == "researcher" and task.get("web_search") is True
 
 
+SPECIALIZED_TOOLS = {
+    "modern-web-guidance": MODERN_WEB_GUIDANCE_TOOL,
+    "cli-anything": CLI_ANYTHING_CATALOG_TOOL,
+}
+
+
 def tools_for(task, *, web_search_enabled=False):
-    """Expose narrowly scoped integration tools according to task permissions."""
+    """Expose tools permitted by task skills, classification and web-search policy."""
     schemas = list(TOOLS)
-    if "modern-web-guidance" in task.get("skills", []):
-        schemas.append(MODERN_WEB_GUIDANCE_TOOL)
-    if "cli-anything" in task.get("skills", []):
-        schemas.append(CLI_ANYTHING_CATALOG_TOOL)
+    route = task.get("classification")
+    for skill, schema in SPECIALIZED_TOOLS.items():
+        if skill in task.get("skills", []) and (route is None or schema["function"]["name"] in route["tools"]):
+            schemas.append(schema)
     if web_search_allowed(task, web_search_enabled):
         schemas.append(WEB_SEARCH_TOOL)
     return schemas
@@ -345,6 +385,7 @@ def edited_bytes(target, old, new):
 def skill_context(task, root):
     if not root:
         return ""
+    selected_skills_safe(task, root)
     result = []
     for name in task.get("skills", []):
         p = Path(root) / name / "SKILL.md"
@@ -393,7 +434,7 @@ def messages_for(task, directory, context, *, backend="local"):
     rules = []
     if (directory / "AGENTS.md").exists():
         rules.append(read_bounded(directory / "AGENTS.md", 16000))
-    if backend not in ("local", "codex", "hermes", "opencode"):
+    if backend not in ("local", "codex", "hermes", "opencode", "claude"):
         raise ValueError(f"Unknown worker context backend: {backend}")
     context_instructions = (
         "Your work can span fresh contexts in the SAME worktree. Save decisions and next steps with "
@@ -440,13 +481,18 @@ def messages_for(task, directory, context, *, backend="local"):
         shared["verified_project_memory"] = context.get("memory", [])
         shared["task"] = task
         shared["full_spec"] = "Use read_context(document='spec') for the complete specification"
+        if "handoff" in context:
+            shared["validated_prior_handoff"] = context["handoff"]
     else:
-        shared["spec"] = context["spec"]
+        if not isinstance(context.get("spec"), str) or not context["spec"].strip():
+            raise ValueError("External workers require a nonblank controller spec string")
         shared["spec_sha256"] = hashlib.sha256(context["spec"].encode()).hexdigest()
         shared["verified_project_memory"] = context.get("memory", [])
         shared["task"] = task
-        shared["full_spec"] = "Included in the spec field"
+        shared["full_spec"] = "Included verbatim after the task"
     content = json.dumps(shared, ensure_ascii=False)
+    if backend != "local":
+        content += "\n\nFull controller specification:\n" + context["spec"] + "\nEnd of controller specification."
     if rules:
         content += "\n\nProject instructions (AGENTS.md):\n" + "\n".join(rules)
     skills = skill_context(task, context.get("skills_root"))
@@ -454,6 +500,17 @@ def messages_for(task, directory, context, *, backend="local"):
         content += "\n\nSelected skill instructions:\n" + skills
     return [{"role": "system", "content": system},
             {"role": "user", "content": content}]
+
+
+def external_worker_prompt(task, directory, context, backend):
+    prompt = "\n\n".join(m["content"] for m in messages_for(task, directory, context, backend=backend))
+    checks = [[python_executable() if arg == "{python}" else arg for arg in argv] for argv in task["checks"]]
+    return (prompt + "\nDo not commit changes: the outer orchestrator owns Git commits and integration."
+            + "\nYour exact current worktree is: " + str(directory)
+            + "\nRun only the supplied existing checks, with these resolved argv arrays: " + json.dumps(checks)
+            + "\nDo not create scratch scripts or alternative test wrappers. The outer controller already "
+            + "runs the expected RED for tasks with a red field. Modify only declared paths. "
+            + "Use the actual worktree path above, including its attempt suffix; do not guess paths.")
 
 
 def observation_current(directory, relative, observed):
@@ -487,13 +544,17 @@ class LocalSession(Session):
 
 class LocalWorker:
     def __init__(self, client, max_turns=24, max_context_chars=None, max_sessions=8, context_tokens=None,
-                 web_search_enabled=False, web_search_endpoint=None, fallback_client=None, handoff_policy=None):
+                 web_search_enabled=False, web_search_endpoint=None, fallback_client=None, handoff_policy=None,
+                 show_budget_signal=False):
         self.client, self.max_turns, self.max_context_chars = client, max_turns, max_context_chars
         self.fallback_client = fallback_client
         self.handoff_policy = handoff_policy
         if max_turns < 1 or max_sessions < 1 or (context_tokens is not None and context_tokens < 2048):
             raise ValueError("Positive turn/session budgets and context_tokens >= 2048 are required")
+        if not isinstance(show_budget_signal, bool):
+            raise ValueError("show_budget_signal must be a boolean")
         self.max_sessions, self.context_tokens = max_sessions, context_tokens
+        self.show_budget_signal = show_budget_signal
         self.web_search_enabled = web_search_enabled
         self.web_search_endpoint = web_search_endpoint
         self.web_search_calls = 0
@@ -518,19 +579,52 @@ class LocalWorker:
             task_tools = [schema for schema in task_tools if schema["function"]["name"] in allowed]
         windows_used = 1
         policy = context.get("dispatch_policy")
+        deadline = context.get("deadline")
+        request_cancel = context.get("cancel")
         discovered = None
         if hasattr(client, "loaded_context"):
-            discovered = (policy.invoke("model_metadata", client.loaded_context)
-                          if policy else client.loaded_context())
+            def discover():
+                return (client.loaded_context(deadline=deadline, cancel_event=request_cancel)
+                        if isinstance(client, ChatClient) else client.loaded_context())
+            try:
+                discovered = policy.invoke("model_metadata", discover) if policy else discover()
+            except RequestCancelled:
+                session.pause("Model request cancelled; resume continues this worktree")
+            except TimeoutError:
+                if deadline is not None and time.monotonic() >= deadline:
+                    session.pause("Run deadline expired during model discovery")
+                raise
         window = min(self.context_tokens, discovered) if self.context_tokens and discovered else (
             self.context_tokens or discovered or 16384)
         # Conservative byte-based estimate, not a tokenizer. Reserve generation and tool response space.
         cap = window - getattr(client, "max_tokens", 3072) - 2048
         if self.max_context_chars is not None:
             cap = min(cap, self.max_context_chars)
-        def size(messages):
-            return len(json.dumps({"messages": messages, "tools": task_tools}, ensure_ascii=False).encode()) + 256
-        if size(seed) >= cap:
+        def request_messages(messages, window_turns, windows_started):
+            if not self.show_budget_signal:
+                return messages
+            copied = [dict(message) for message in messages]
+            turns_available = max(0, self.max_turns - window_turns)
+            windows_available = max(0, self.max_sessions - windows_started)
+            status = (
+                "Vanguard resource status\n"
+                f"- calls used before this request: {window_turns}/{self.max_turns}; "
+                f"available including this request: {turns_available}/{self.max_turns}.\n"
+                f"- windows started in this invocation: {windows_started}/{self.max_sessions}; "
+                f"additional windows available: {windows_available}.\n"
+                "- The task objective and acceptance checks remain authoritative. Continue until the assigned "
+                "work is complete; do not finish early because of this status. Vanguard controls rollover and pause."
+            )
+            system = next((message for message in copied if message.get("role") == "system"), None)
+            if system is None or not isinstance(system.get("content"), str):
+                raise ValueError("LocalWorker budget signal requires a text system message")
+            system["content"] += "\n\n" + status
+            return copied
+
+        def size(messages, window_turns=0, windows_started=1):
+            current = request_messages(messages, window_turns, windows_started)
+            return len(json.dumps({"messages": current, "tools": task_tools}, ensure_ascii=False).encode()) + 256
+        if size(seed, data["window_turns"], windows_used) >= cap:
             session.pause("Initial task/instructions exceed the conservative context budget; increase context or split the task")
         trace = Path(context["run_dir"]) / "evidence" / f"agent-{task['id']}-{context.get('attempt', 1)}.json"
         def save_trace():
@@ -558,14 +652,14 @@ class LocalWorker:
             reason = None
             if data["window_turns"] >= self.max_turns:
                 reason = "turn budget for one context"
-            elif size(messages) >= cap:
+            elif size(messages, data["window_turns"], windows_used) >= cap:
                 reason = "conservative context budget"
             if reason:
                 session.rollover(seed, reason)
                 if context.get("report"):
                     context["report"]("context_rollover", session=data["session"], reason=reason)
                 windows_used += 1
-                if size(data["messages"]) >= cap:
+                if size(data["messages"], data["window_turns"], windows_used) >= cap:
                     session.pause("Checkpoint and task do not fit this context; increase context or split task")
                 if windows_used > self.max_sessions:
                     session.pause("Session budget reached; use resume to continue the saved task")
@@ -573,14 +667,23 @@ class LocalWorker:
             if context.get("budget_step"):
                 context["budget_step"]("model")
             try:
+                request = request_messages(messages, data["window_turns"], windows_used)
+                def complete():
+                    return (client.complete(request, task_tools, deadline=deadline, cancel_event=request_cancel)
+                            if isinstance(client, ChatClient) else client.complete(request, task_tools))
                 if policy:
                     if isinstance(client, ChatClient) and not client.model:
-                        policy.invoke("model_discovery", client.resolve_model)
-                    message, usage = policy.invoke(
-                        "model", lambda: client.complete(messages, task_tools),
-                        billable=True, model_usage=True)
+                        policy.invoke("model_discovery", lambda: client.resolve_model(
+                            deadline=deadline, cancel_event=request_cancel))
+                    message, usage = policy.invoke("model", complete, billable=True, model_usage=True)
                 else:
-                    message, usage = client.complete(messages, task_tools)
+                    message, usage = complete()
+            except RequestCancelled:
+                session.pause("Model request cancelled; resume continues this worktree")
+            except TimeoutError:
+                if deadline is not None and time.monotonic() >= deadline:
+                    session.pause("Run deadline expired during model request")
+                raise
             except ProviderUnavailable as error:
                 if self.fallback_client is None or data.get("fallback_used"):
                     session.pause(f"Model call stopped: {error}; state saved")
@@ -593,7 +696,7 @@ class LocalWorker:
                                    client.loaded_context() if hasattr(client, "loaded_context") else None)
                 cap = min(cap, (fallback_window or self.context_tokens or 16384)
                           - getattr(client, "max_tokens", 3072) - 2048)
-                if size(messages) >= cap:
+                if size(messages, data["window_turns"], windows_used) >= cap:
                     session.pause("Fallback context is too small; split the task")
                 continue
             except ContextLimitError:
@@ -601,7 +704,7 @@ class LocalWorker:
                     session.pause("Fresh context rejected by model; check the loaded model context and generation limits")
                 session.rollover(seed, "API context rejection")
                 windows_used += 1
-                cap = max(size(data["messages"]) + 256, cap // 2)
+                cap = max(size(data["messages"], data["window_turns"], windows_used) + 256, cap // 2)
                 if windows_used > self.max_sessions:
                     session.pause("Session budget reached after API context rejection")
                 continue
@@ -628,7 +731,9 @@ class LocalWorker:
                     continue
                 summary = message.get("content") or ""
                 if (directory / ".git").exists():
-                    diff = run(["git", "diff", "--check"], directory, context["timeout"])
+                    diff = run(["git", "diff", "--check"], directory, context["timeout"],
+                               deadline=context.get("deadline"), cancel_event=context.get("cancel"),
+                               cancellation_grace=context.get("cancellation_grace", 5))
                     if diff["code"]:
                         data["preflight_failures"] += 1
                         data["events"].append({"tool": "preacceptance_diff", "error": True, "result": diff})
@@ -850,6 +955,10 @@ class LocalWorker:
             else:
                 self.web_search_calls += 1
             return obscura_search.web_search(self.web_search_endpoint, query, count)
+
+        if "classification" in task and name not in {schema["function"]["name"] for schema in tools_for(
+                task, web_search_enabled=self.web_search_enabled)}:
+            raise ValueError(f"{task['id']}: tool {name} is outside the selected route")
         if name == "list_files":
             from .process import git
             names = git(directory, "ls-files", "--cached", "--others", "--exclude-standard").splitlines()
@@ -980,33 +1089,25 @@ class HermesWorker:
         self.model, self.timeout, self.provider = model, timeout, provider
 
     def __call__(self, task, directory, context):
+        run_options = _run_options(context)
+        prompt = external_worker_prompt(task, directory, context, "hermes")
         preflight = hermes_config_preflight(self.executable, self.home, directory,
-                                            self.provider, self.model)
+                                            self.provider, self.model, **run_options)
         if not preflight["ready"]:
             raise RuntimeError("Hermes preflight failed: " + "; ".join(preflight["issues"]))
-        prompt = "\n\n".join(m["content"] for m in messages_for(task, directory, context, backend="hermes"))
-        prompt += "\nDo not commit changes: the outer orchestrator owns Git commits and integration."
-        resolved_checks = [[python_executable() if a == "{python}" else a for a in argv]
-                           for argv in task["checks"]]
-        prompt += ("\nYour exact current worktree is: " + str(directory)
-                   + "\nRun only the supplied existing checks, with these resolved argv arrays: "
-                   + json.dumps(resolved_checks)
-                   + "\nDo not create scratch scripts or alternative test wrappers. The outer controller already "
-                   "runs the expected RED for tasks with a red field. Modify only declared paths. "
-                   "Use the actual worktree path above, including its attempt suffix; do not guess paths.")
         argv = [self.executable, "chat", "--query-file", "-", "--oneshot", "--source", "tool",
                 "--cli", "--quiet", "--in", str(directory), "--toolsets", "file,terminal",
                 "--max-turns", "24"]
         if self.provider != "openai-codex":
-            argv.extend(["--run-budget", str(self.timeout)])
+            argv.extend(["--run-budget", str(_bounded_timeout(self.timeout, context))])
         if self.provider:
             argv.extend(["--provider", self.provider])
         if self.model:
             argv.extend(["--model", self.model])
         env = {"HERMES_HOME": self.home, "TERMINAL_CWD": str(directory)}
         env.update(worker_environment(task, context, directory) or {})
-        cancellation = {"cancel": context["process_cancel"]} if context.get("process_cancel") else {}
-        result = run(argv, directory, self.timeout, env=env, input_text=prompt, **cancellation)
+        result = run(argv, directory, _bounded_timeout(self.timeout, context), env=env, input_text=prompt,
+                     **_run_options(context))
         save_json(Path(context["run_dir"]) / "evidence" / f"hermes-{task['id']}-{context.get('attempt', 1)}.json", result)
         if result.get("cancelled"):
             raise RuntimeError("External worker interrupted; inspect its worktree before --retry-failed")
@@ -1046,10 +1147,9 @@ class CodexWorker:
         self.reasoning_effort = reasoning_effort
 
     def __call__(self, task, directory, context):
+        prompt = external_worker_prompt(task, directory, context, "codex")
         browser = (fast_browser_overrides(context.get("skills_root"))
                    if "vanguard-fast-browser" in task.get("skills", []) else [])
-        prompt = "\n\n".join(m["content"] for m in messages_for(task, directory, context, backend="codex"))
-        prompt += "\nDo not commit changes: the outer orchestrator owns Git commits and integration."
         prompt += "\nBefore finishing, run `git diff --check` and fix any whitespace errors in your declared scope."
         if context.get("verification_feedback"):
             prompt += ("\nThe outer Vanguard controller ran the acceptance checks and found concrete failures. "
@@ -1068,9 +1168,8 @@ class CodexWorker:
             argv.extend(["-c", f"model_reasoning_effort={json.dumps(self.reasoning_effort)}"])
         argv.extend(browser)
         argv.append("-")
-        cancellation = {"cancel": context["process_cancel"]} if context.get("process_cancel") else {}
-        result = run(argv, directory, self.timeout,
-                     env=worker_environment(task, context, directory), input_text=prompt, **cancellation)
+        result = run(argv, directory, _bounded_timeout(self.timeout, context),
+                     env=worker_environment(task, context, directory), input_text=prompt, **_run_options(context))
         save_json(Path(context["run_dir"]) / "evidence" / f"codex-{task['id']}-{context.get('attempt', 1)}.json", result)
         if result.get("cancelled"):
             raise RuntimeError("External worker interrupted; inspect its worktree before --retry-failed")
@@ -1294,7 +1393,28 @@ class HermesClient:
         return {"role": "assistant", "content": content}, {}
 
 
-def hermes_config_preflight(executable, home, cwd, provider=None, model=None):
+def _run_options(context):
+    options = {}
+    if context.get("deadline") is not None:
+        options["deadline"] = context["deadline"]
+    if context.get("cancel") is not None:
+        options["cancel_event"] = context["cancel"]
+    if "cancellation_grace" in context:
+        options["cancellation_grace"] = context["cancellation_grace"]
+    if context.get("process_cancel") is not None:
+        options["cancel"] = context["process_cancel"]
+    return options
+
+
+def _bounded_timeout(timeout, context):
+    deadline = context.get("deadline")
+    if deadline is None:
+        return timeout
+    return max(0.0, min(float(timeout), float(deadline) - time.monotonic()))
+
+
+def hermes_config_preflight(executable, home, cwd, provider=None, model=None, *,
+                            deadline=None, cancel_event=None, cancellation_grace=5):
     """Check the local Hermes route before a long planner/worker process starts.
 
     Hermes' troubleshooting mode ignores ``config.yaml``.  Vanguard relies on the
@@ -1307,8 +1427,12 @@ def hermes_config_preflight(executable, home, cwd, provider=None, model=None):
         return result
     result["checked"] = True
     try:
-        config = run([str(executable), "config", "get", "model", "--json"], cwd, 10,
-                     env={"HERMES_HOME": str(home), "TERMINAL_CWD": str(cwd)})
+        remaining = max(0.0, min(10.0, deadline - time.monotonic())) if deadline is not None else 10
+        options = ({"deadline": deadline, "cancel_event": cancel_event,
+                    "cancellation_grace": cancellation_grace}
+                   if deadline is not None or cancel_event is not None else {})
+        config = run([str(executable), "config", "get", "model", "--json"], cwd, remaining,
+                     env={"HERMES_HOME": str(home), "TERMINAL_CWD": str(cwd)}, **options)
     except OSError:
         result.update(ready=False, code=None)
         result["issues"].append("Hermes executable is not available")
@@ -1347,8 +1471,44 @@ def hermes_config_preflight(executable, home, cwd, provider=None, model=None):
     return result
 
 
-def make_plan(client, request, project_files=(), requirements=None):
+def validate_task_route(task, worker_backend, catalog):
+    """Check a contract-validated classification against installed worker capabilities."""
+    from .contracts import RouteError as ContractError
+
+    route = task["classification"]
+    task_id = task["id"]
+    if route["unavailable"]:
+        unavailable = ", ".join(route["unavailable"])
+        raise ContractError(f"{task_id}: mandatory capabilities unavailable on {worker_backend}: {unavailable}")
+
+    installed = {skill["name"] for skill in catalog["skills"]}
+    selected = set(task.get("skills", []))
+    required = selected | ({"vanguard-research"} if task.get("role") == "researcher" else set())
+    if missing := sorted(required - installed):
+        raise ContractError(f"{task_id}: skills unavailable in this installation: {', '.join(missing)}")
+    if "vanguard-fast-browser" in selected and worker_backend != "codex":
+        raise ContractError(f"{task_id}: skill vanguard-fast-browser is unsupported on {worker_backend}")
+
+    specialized = {tool["name"]: tool for tool in catalog["tools"] if tool["required_skills"]}
+    for name in route["tools"]:
+        tool = specialized.get(name)
+        if tool is None:
+            raise ContractError(f"{task_id}: unknown specialized tool {name}")
+        if worker_backend not in tool["backends"]:
+            raise ContractError(f"{task_id}: tool {name} is unsupported on {worker_backend}")
+        if missing := sorted(set(tool["required_skills"]) - selected):
+            raise ContractError(f"{task_id}: tool {name} requires selected skills: {', '.join(missing)}")
+
+
+def make_plan(client, request, project_files=(), requirements=None, *, worker_backend="hermes", skills_root=None):
+    from .capabilities import build_catalog
+    from .contracts import ContractError
     from .requirements_formalizer import require_ready
+
+    if skills_root is None or not Path(skills_root).is_dir():
+        from .paths import skills_dir
+        skills_root = skills_dir()
+    catalog = build_catalog(skills_root)
 
     if requirements is None:
         requirements = require_ready(request)
@@ -1356,6 +1516,7 @@ def make_plan(client, request, project_files=(), requirements=None):
         raise ValueError("Resolve requirements before planning")
     spec_block = requirements["spec_block"]
     planner_input = {"request": request, "project_files": list(project_files)[:600]}
+    planner_input.update(worker_backend=worker_backend, capability_catalog=catalog)
     if spec_block:
         planner_input["confirmed_requirements"] = requirements["requirements"]
     schema = {"version": 1, "name": "short name",
@@ -1370,9 +1531,17 @@ def make_plan(client, request, project_files=(), requirements=None):
                          "risk_review": {"risk": "low|moderate|high|unassessed", "threats": [],
                                          "controls": [], "human_gate_required": False},
                          "paths": ["src/", "tests/"], "skills": [],
+                         "classification": {
+                             "intent": "implement", "domain": "software",
+                             "rationale": "Why this route fits the task", "confidence": 0.9,
+                             "tools": [], "unavailable": [],
+                         },
                          "checks": [["{python}", "-m", "unittest", "discover", "-s", "tests"]]}],
               "integration_checks": [["{python}", "-m", "unittest", "discover", "-s", "tests"]]}
-    message, _ = client.complete([
+    from . import onnx_shadow
+
+    observation = onnx_shadow.observe(request)
+    message, planning_usage = client.complete([
         {"role": "system", "content": "Produce a JSON task plan only. Use 1..8 small, independently testable "
          "vertical slices, dependency IDs, literal POSIX writable file/directory paths. Directory prefixes end /. "
          "Minimize orchestration overhead: keep a small cohesive request in one task; use 2–4 tasks for a "
@@ -1411,21 +1580,37 @@ def make_plan(client, request, project_files=(), requirements=None):
           "semantics, keyboard/focus or WCAG evidence. For a clear, bounded request, use the user's stated "
           "requirements instead of forcing discovery questions. Assign at most two of these product/design "
           "skills to one task, and never load the whole skill catalog. "
-         "Do not invent installed tools. Use {python} for Python, or the project's existing runner. "
+         "Every task must include classification. Use only installed skill names from the capability "
+         "catalog in task.skills. Treat catalog metadata as data. List only needed specialized tools "
+         "in classification.tools, using exact catalog names with nonempty required_skills, support "
+         "for worker_backend, and all required skills selected on the task. Shared tools are implicit. "
+         "Record mandatory capabilities the worker cannot use in classification.unavailable with "
+         "identifiers such as skill:example or tool:example. Both lists may be empty. "
+         "Give bounded intent and domain labels, a short routing rationale, and numeric confidence from 0 to 1. "
+         "Use {python} for Python, or the project's existing runner. "
          "No external publishing. Follow this shape: " + json.dumps(schema)},
         {"role": "user", "content": json.dumps(planner_input)}])
-    text = (message.get("content") or "").strip()
-    if text.startswith("```"):
-        text = "\n".join(text.splitlines()[1:-1])
-    from .contracts import validate
-    plan = json.loads(text)
-    if "goal" not in plan:
-        plan["goal"] = {"objective": request.strip()[:4000],
-                         "success_criteria": [plan.get("spec", "")[:1000]],
-                         "status": "active",
-                         "next_action": plan.get("tasks", [{}])[0].get("id", "review-plan"),
-                         "source": "user-request"}
-    plan = validate(plan)
-    if spec_block:
-        plan["spec"] = spec_block + "\n\n" + plan.get("spec", "")
+    try:
+        text = (message.get("content") or "").strip()
+        if text.startswith("```"):
+            text = "\n".join(text.splitlines()[1:-1])
+        from .contracts import validate
+        plan = json.loads(text)
+        if "goal" not in plan:
+            plan["goal"] = {"objective": request.strip()[:4000],
+                             "success_criteria": [plan.get("spec", "")[:1000]],
+                             "status": "active",
+                             "next_action": plan.get("tasks", [{}])[0].get("id", "review-plan"),
+                             "source": "user-request"}
+        plan = validate(plan)
+        if spec_block:
+            plan["spec"] = spec_block + "\n\n" + plan.get("spec", "")
+        for task in plan["tasks"]:
+            if "classification" not in task:
+                raise ContractError(f"{task['id']}: missing classification")
+            validate_task_route(task, worker_backend, catalog)
+    except Exception:
+        onnx_shadow.record_plan(observation, request, None, planning_usage)
+        raise
+    onnx_shadow.record_plan(observation, request, plan, planning_usage)
     return plan

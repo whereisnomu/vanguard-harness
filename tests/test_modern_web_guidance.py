@@ -140,11 +140,14 @@ def test_planner_routes_browser_tasks_to_the_guidance_skill():
             return {"content": json.dumps({"version": 1, "name": "Dialog", "spec": "Build a dialog",
                 "tasks": [{"id": "dialog", "title": "Accessible dialog", "prompt": "Build dialog",
                            "paths": ["src/dialog.js"], "skills": ["modern-web-guidance"],
+                           "classification": {"intent": "implement", "domain": "web",
+                                              "rationale": "Build an accessible dialog", "confidence": 0.9,
+                                              "tools": ["modern_web_guidance"], "unavailable": []},
                            "checks": [["python", "-m", "pytest"]]}],
                 "integration_checks": [["python", "-m", "pytest"]]})}, {}
 
     planner = Planner()
-    plan = make_plan(planner, "Build an accessible dialog UI")
+    plan = make_plan(planner, "Build an accessible dialog UI", worker_backend="local")
 
     assert plan["tasks"][0]["skills"] == ["modern-web-guidance"]
     assert "Assign modern-web-guidance to tasks that modify HTML, CSS, DOM, or browser-side JavaScript" \

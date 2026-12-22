@@ -95,14 +95,19 @@ class Memory:
                 self._queue(db, entry)
 
     def search(self, project, query="", limit=5):
-        return self.recall(project, query, limit)["facts"]
+        facts = self.recall(project, query, limit)["facts"]
+        # Explicit searches may find partial matches when no complete cue matches.
+        # Automatic recall keeps its stricter matching rules.
+        if not facts and self.backend == "sqlite" and limit > 0 and len(_cue_tokens(query)) >= 3:
+            return self._local_search(project, query, limit, partial=True)
+        return facts
 
-    def _local_search(self, project, query="", limit=5):
+    def _local_search(self, project, query="", limit=5, *, partial=False):
         # BM25 over this project's corpus keeps document frequencies project-local.
         with closing(self.connect()) as db, db:
             db.row_factory = sqlite3.Row
             rows = [dict(row) for row in db.execute(
-                "SELECT * FROM facts WHERE project=? ORDER BY created DESC, id", (project,))]
+                "SELECT * FROM facts WHERE project=? AND evidence <> '' ORDER BY created DESC, id", (project,))]
         if not query.strip():
             return rows[:limit]
         terms = _cue_tokens(query)
@@ -115,6 +120,8 @@ class Memory:
         frequency = {term: sum(term in document for document in documents) for term in terms}
         ranked = []
         for position, (row, document, length) in enumerate(zip(rows, documents, lengths)):
+            if not terms.issubset(document) and not (partial and len(terms.intersection(document)) >= 2):
+                continue
             score = 0.0
             for term in sorted(terms):
                 count = document[term]
@@ -122,9 +129,9 @@ class Memory:
                     inverse = math.log(1 + (len(rows) - frequency[term] + 0.5) / (frequency[term] + 0.5))
                     score += inverse * count * 2.2 / (count + 1.2 * (0.25 + 0.75 * length / average))
             if score:
-                ranked.append((score, position, row))
-        ranked.sort(key=lambda item: (-item[0], item[1]))
-        return [item[2] for item in ranked[:limit]]
+                ranked.append((query.casefold() in row["content"].casefold(), score, position, row))
+        ranked.sort(key=lambda item: (not item[0], -item[1], item[2]))
+        return [item[3] for item in ranked[:limit]]
 
     def export(self, project, path):
         rows = self._local_search(project, limit=100)

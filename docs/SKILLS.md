@@ -79,3 +79,7 @@ vanguard skills list
 - Самообучение не редактирует skills и доверенные правила автоматически. Предложение
   изменения проходит review человека.
 - Секреты и ключи не хранятся в skills, планах и памяти.
+
+## Security review
+
+Use `vanguard skills audit` for a read-only review and `vanguard skills gate` for strict acceptance. See [Skill security](SKILL-SECURITY.md) and [Style skills](STYLE-SKILLS.md). Selected skills are checked before worker use.
