@@ -45,7 +45,7 @@ def test_research_resume_prompt_uses_saved_checkpoint_not_chat_history(tmp_path)
     assert "chat history" not in prompt.lower()
 
 
-def test_desktop_opens_with_hermes_even_with_a_legacy_codex_preference(tmp_path, monkeypatch):
+def test_desktop_uses_configured_default_over_legacy_codex_preference(tmp_path, monkeypatch):
     from vanguard.desktop import VanguardDesktop
 
     class StringVar:
@@ -64,7 +64,9 @@ def test_desktop_opens_with_hermes_even_with_a_legacy_codex_preference(tmp_path,
     local_state = tmp_path / ".vanguard" / "ui.json"
     local_state.parent.mkdir()
     local_state.write_text('{"backend": "codex"}', encoding="utf-8")
-    cfg = {"profiles": {"hermes": {"backend": "hermes"}, "codex": {"backend": "codex"}}}
+    cfg = {"default_profile": "api", "profiles": {
+        "api": {"backend": "openai-compatible", "base_url": "http://127.0.0.1:1234/v1"},
+        "hermes": {"backend": "hermes"}, "codex": {"backend": "codex"}}}
     ui = VanguardDesktop(SimpleNamespace(Tk=Window, StringVar=StringVar), None, None, None, cfg, tmp_path)
 
-    assert ui.backend.get() == "hermes"
+    assert ui.backend.get() == "api"

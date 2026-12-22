@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "id": "multi-llm-project-coordination",
+  "repo": ".",
+  "question": "Тема: Как спроектировать для Vanguard Harness безопасную и непрерывную совместную работу нескольких независимых LLM-клиентов и их агентных команд над одним Git-проектом, сохранив удобный одиночный режим? Исследовать общую видимость задач и прогресса, координацию изменений, возобновление после пауз, объединение проверенных результатов, границы доверия между клиентами и модельными провайдерами. Сравнить текущие возможности Vanguard с подходами из исследований по сценариям независимых задач, пересекающихся изменений и паузы клиента. Для владельца проекта оценивать долю задач, завершённых без конфликта, число повторных интеграций и время до проверенного объединения, вместе с видимостью статусов, непрерывностью, безопасностью и происхождением решений. Подготовить план будущего количественного теста, без его проведения и без заявления численного прироста. Область поиска: рецензируемые исследования и первичные публикации 2020–2026 по multi-agent systems, coding agents, human-agent teams, shared state and distributed coordination, включая релевантные proceedings, OpenReview, arXiv и официальную документацию систем и протоколов; включить более ранние фундаментальные работы, если они объясняют используемый подход. Критерии доверия к источникам: отдавать приоритет первичным исследованиям и официальным или авторским техническим материалам; отмечать отдельно рецензируемые статьи и preprints, отличать результаты экспериментов от инженерных заявлений, требовать конкретный раздел или страницу и учитывать независимое воспроизведение, если оно доступно. Реализация поведения и кода вне текущего исследования.",
+  "phase": "review",
+  "created_at": "2026-12-20T23:41:06.265613+00:00",
+  "updated_at": "2026-12-21T00:03:03.792596+00:00",
+  "next_action": "Owner reviews the research synthesis. If the proposed improvements are selected, create a separate implementation specification for session-status reconciliation, event visibility and the benchmark.",
+  "done": [
+    "Mapped current Vanguard task, coordination and session visibility against source code, docs and tests. Reviewed 22 sources and recorded 16 evidence-linked claims, scenario matrix, architecture recommendation and an unrun benchmark plan. Verified 29 session/coordination tests. Recorded a session-list status mismatch and MCP bridge timeout."
+  ],
+  "open_questions": [],
+  "budget": {
+    "max_sessions": null,
+    "max_minutes": null,
+    "max_model_calls": null
+  }
+}

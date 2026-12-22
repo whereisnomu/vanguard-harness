@@ -1,0 +1,3 @@
+Верни 0 для пустого списка, 1100 для [(300,2),(500,1)]; negative reject.
+Keep the public Python function shop.subtotal(items).
+Only edit shop.py.

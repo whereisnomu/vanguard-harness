@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "cases": [
+    {"id": "controller-contract", "kind": "task", "argv": ["{python}", "-m", "pytest", "-q", "tests/test_contracts.py"]},
+    {"id": "prompt-context", "kind": "prompt", "argv": ["{python}", "-m", "pytest", "-q", "tests/test_prompt_context.py"]},
+    {"id": "research-skill-routing", "kind": "skill", "argv": ["{python}", "-m", "pytest", "-q", "tests/test_research_skill_routing.py"]},
+    {"id": "product-skill-routing", "kind": "skill", "argv": ["{python}", "-m", "pytest", "-q", "tests/test_product_skill_routing.py"]}
+  ]
+}
