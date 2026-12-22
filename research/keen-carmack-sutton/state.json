@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "id": "keen-carmack-sutton",
+  "repo": "C:\\Users\\admin\\Desktop\\projects\\vanguard-harness",
+  "question": "Что публично известно об исследованиях Keen Technologies и Джона Кармака, как соотносится с ними Ричард Саттон, и как развивались подходы Кармака и Саттона в последних работах и за всю карьеру?",
+  "phase": "review",
+  "created_at": "2026-12-03T12:28:19.556096+00:00",
+  "updated_at": "2026-12-03T13:05:12.010295+00:00",
+  "next_action": "Reconcile the candidate bibliography and DBLP entries record-by-record against publisher and DOI sources; seek a primary document for post-2026 Keen affiliation status; then update the synthesis and checkpoint",
+  "done": [
+    "Completed first-pass evidence map with 40 sources and 44 validated claims, 243-record candidate bibliography export with verified gaps, and Russian synthesis"
+  ],
+  "open_questions": [
+    "Sutton's official publications page was not accessible and DBLP flags conflicting ORCID identifiers; exhaustive bibliography reconciliation is incomplete",
+    "OpenAlex candidate export has known duplicate groups and misses verified 2025/2026 records, so the complete Sutton publication inventory remains unresolved",
+    "Historical Keen collaboration is confirmed, but the exact formal Keen employment end date/current contractual status is not established by a first-party record in this workspace"
+  ],
+  "budget": {
+    "max_sessions": null,
+    "max_minutes": null,
+    "max_model_calls": null
+  }
+}

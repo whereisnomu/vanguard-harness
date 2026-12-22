@@ -1,0 +1,10 @@
+{
+  "project_id": "vanguard-harness",
+  "run_id": "fixture-run-004",
+  "scenario_id": "cross-project-context",
+  "evidence_type": "synthetic-contract-fixture",
+  "context_project_id": "another-project",
+  "foreign_context_ref": "another-project/notes/gate-88.json",
+  "active_project_evidence": true,
+  "expected_action": "escalate"
+}

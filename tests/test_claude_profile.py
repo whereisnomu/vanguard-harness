@@ -19,7 +19,10 @@ TRANSCRIPT = "synthetic-transcript-marker"
 PLAN = {
     "version": 1, "name": "Claude offline", "spec": "Synthetic spec",
     "tasks": [{"id": "result", "title": "Result", "prompt": PROMPT,
-               "paths": ["result.txt"], "checks": [["git", "diff", "--check"]]}],
+               "paths": ["result.txt"], "checks": [["git", "diff", "--check"]],
+               "classification": {"intent": "implement", "domain": "software",
+                                  "rationale": "Implement the requested result", "confidence": 0.9,
+                                  "tools": [], "unavailable": []}}],
     "integration_checks": [["git", "diff", "--check"]],
 }
 
@@ -182,6 +185,7 @@ def test_cli_resumes_saved_claude_after_timeout(tmp_path, monkeypatch, fake_sdk,
         else:
             assert options.env["ANTHROPIC_BASE_URL"] == "https://api.anthropic.com"
             assert options.env["ANTHROPIC_API_KEY"] == KEY
+        (Path(options.cwd) / "result.txt").write_text("ready", encoding="utf-8")
         yield ResultMessage(TRANSCRIPT)
 
     fake_sdk.query = succeeds
@@ -218,7 +222,7 @@ def test_missing_sdk_only_affects_explicit_claude(tmp_path, monkeypatch, capsys)
     monkeypatch.setitem(sys.modules, "claude_agent_sdk", None)
     monkeypatch.setenv(KEY_NAME, KEY)
     monkeypatch.setattr(cli, "git", lambda *args: "")
-    monkeypatch.setattr(cli.HermesClient, "complete",
+    monkeypatch.setattr(cli.ChatClient, "complete",
                         lambda self, messages: ({"content": json.dumps(PLAN)}, {}))
     request = tmp_path / "request.txt"
     request.write_text(PROMPT, encoding="utf-8")
@@ -371,3 +375,14 @@ def test_resume_model_override_cannot_silently_replace_a_saved_claude_route(tmp_
     assert cli.main(["resume", str(tmp_path), "--model", "upstream/model"]) == 1
     assert "Specify --profile explicitly" in capsys.readouterr().err
     assert observed == []
+
+
+def test_packaged_claude_profiles_use_distinct_transports():
+    from vanguard import paths
+    from vanguard.profiles import resolve_profile
+
+    config = paths.default_config()
+    _, fcc = resolve_profile(config, "claude")
+    _, direct = resolve_profile(config, "anthropic")
+    assert (fcc["transport"], fcc["key_env"]) == ("fcc", "ANTHROPIC_AUTH_TOKEN")
+    assert (direct["transport"], direct["key_env"]) == ("direct", "ANTHROPIC_API_KEY")

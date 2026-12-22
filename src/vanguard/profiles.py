@@ -7,8 +7,35 @@ from ipaddress import ip_address
 from pathlib import Path
 from urllib.parse import urlsplit
 
-DEFAULT_PROFILE = "hermes"
-_BACKENDS = ("local", "codex", "hermes", "claude")
+DEFAULT_PROFILE = "openai_compatible"
+HTTP_BACKENDS = frozenset({"local", "openai-compatible"})
+SUPPORTED_BACKENDS = HTTP_BACKENDS | {"codex", "hermes", "opencode", "claude"}
+
+
+def local_fallback(selected):
+    """Validate an explicit loopback-only fallback before any provider call."""
+    fallback = selected.get("fallback")
+    if fallback is None:
+        return None
+    if (selected.get("backend") != "local" or not isinstance(fallback, dict)
+            or set(fallback) - {"base_url", "model", "key_env"}):
+        raise ValueError("fallback requires a local backend and base_url, model, optional key_env")
+    try:
+        url = urlsplit(fallback.get("base_url", ""))
+        valid = (url.scheme in ("http", "https") and url.hostname in ("localhost", "127.0.0.1", "::1")
+                 and not (url.username or url.password or url.query or url.fragment))
+        _ = url.port
+    except (TypeError, ValueError):
+        valid = False
+    if not valid:
+        raise ValueError("fallback must use a loopback HTTP(S) endpoint without credentials")
+    model, key = fallback.get("model"), fallback.get("key_env")
+    if not isinstance(model, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}", model):
+        raise ValueError("fallback requires a bounded model identifier")
+    if key is not None and (not isinstance(key, str) or not re.fullmatch(r"[A-Z_][A-Z0-9_]{0,127}", key)):
+        raise ValueError("fallback key_env must name an environment variable")
+    return {"backend": "local", "base_url": fallback["base_url"], "model": model, "key_env": key}
+
 FCC_BASE_URL = "http://127.0.0.1:8082"
 ANTHROPIC_BASE_URL = "https://api.anthropic.com"
 FCC_TOKEN_ENV = "ANTHROPIC_AUTH_TOKEN"
@@ -82,8 +109,14 @@ def resolve_profile(cfg, name=None):
         selected = dict(cfg.get("profiles", {})[candidate])
     except KeyError:
         raise ValueError(f"Unknown agent profile: {candidate}") from None
-    if not name and selected["backend"] == "codex":
-        raise ValueError("Select a Codex worker profile explicitly.")
+    if selected.get("backend") not in SUPPORTED_BACKENDS:
+        raise ValueError(f"Unsupported backend for profile {candidate!r}")
+    if selected["backend"] == "openai-compatible" and not selected.get("base_url"):
+        raise ValueError(f"Profile {candidate!r} requires base_url")
+    effort = selected.get("reasoning_effort")
+    if (effort is not None
+            and effort not in ("none", "minimal", "low", "medium", "high", "xhigh", "max")):
+        raise ValueError(f"Unsupported reasoning_effort for profile {candidate!r}: {effort!r}")
     if selected["backend"] == "claude":
         if not name:
             raise ValueError("Select a Claude profile explicitly.")
@@ -125,15 +158,19 @@ def _restorable_claude(selected):
 
 def saved_selection(runtime):
     selected = runtime.get("selected")
-    if not isinstance(selected, dict) or selected.get("backend") not in _BACKENDS:
+    if not isinstance(selected, dict) or selected.get("backend") not in SUPPORTED_BACKENDS:
         return None
     if selected["backend"] == "hermes" and not all(selected.get(key) for key in ("executable", "home")):
+        return None
+    if selected["backend"] == "opencode" and not selected.get("model"):
+        return None
+    if selected["backend"] == "openai-compatible" and not selected.get("base_url"):
         return None
     if selected["backend"] == "claude" and not _restorable_claude(selected):
         return None
     routes = runtime.get("routes", {})
     if not isinstance(routes, dict) or any(
-        not isinstance(route, dict) or route.get("backend") not in _BACKENDS
+        not isinstance(route, dict) or route.get("backend") not in SUPPORTED_BACKENDS
         or (route["backend"] == "claude" and not _restorable_claude(route))
         for route in routes.values()
     ):

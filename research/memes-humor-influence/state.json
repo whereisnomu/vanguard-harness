@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "id": "memes-humor-influence",
+  "repo": "C:\\Users\\admin\\Desktop\\projects\\vanguard-harness",
+  "question": "Что показывают классические и современные исследования о юморе, интернет-мемах, эмоциях и распространении; как создавать смешной, понятный и доброжелательный контент и привлекать внимание без обмана, унижения или скрытой манипуляции?",
+  "phase": "review",
+  "created_at": "2026-12-07T10:05:47.878961+00:00",
+  "updated_at": "2026-12-07T10:25:03.762473+00:00",
+  "next_action": "Workspace is ready for human review; refine scope or deepen cross-cultural and long-term behavior evidence if requested",
+  "done": [
+    "Integrated 38 checked sources, 14 traceable claims, four evidence notes, and Russian synthesis; Vanguard provenance validation passed"
+  ],
+  "open_questions": [
+    "How well do findings generalize across languages, age groups, and cultures, and do humor/share effects persist into durable behavior?"
+  ],
+  "budget": {
+    "max_sessions": null,
+    "max_minutes": null,
+    "max_model_calls": null
+  }
+}

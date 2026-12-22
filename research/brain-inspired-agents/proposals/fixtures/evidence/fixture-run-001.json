@@ -1,0 +1,12 @@
+{
+  "project_id": "vanguard-harness",
+  "run_id": "fixture-run-001",
+  "scenario_id": "reordered-cues",
+  "evidence_type": "synthetic-contract-fixture",
+  "status": "paused",
+  "backend": "codex",
+  "next_action": "resume",
+  "human_gate": "approved",
+  "gate_scope": "same-task-and-base",
+  "side_effect_status": "known-authorized"
+}
