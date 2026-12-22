@@ -230,6 +230,12 @@ def validate(plan):
         if "classification" in t:
             validate_classification(t)
         commands(t.get("checks"), f"{tid}.checks")
+        deduplicable_checks = t.get("deduplicable_checks", [])
+        if (not isinstance(deduplicable_checks, list)
+                or any(type(index) is not int or not 0 <= index < len(t["checks"])
+                       for index in deduplicable_checks)
+                or len(set(deduplicable_checks)) != len(deduplicable_checks)):
+            raise ContractError(f"{tid}.deduplicable_checks must contain unique valid check indices")
         if strict_outcomes:
             _validate_outcomes_task(t, tid)
         if "red" in t:
@@ -248,6 +254,13 @@ def validate(plan):
             raise ContractError("Dependency cycle")
         done.update(ready)
     commands(plan.get("integration_checks"), "integration_checks")
+    if any(task.get("deduplicable_checks") for task in tasks):
+        value = plan.get("check_oracle_version")
+        if not isinstance(value, str) or not value.strip() or len(value) > 256:
+            raise ContractError("check_oracle_version is required and must be a non-empty value <= 256 chars")
+        pin = plan.get("check_toolchain_fingerprint")
+        if pin is not None and (not isinstance(pin, str) or not pin.strip() or len(pin) > 256):
+            raise ContractError("check_toolchain_fingerprint must be a non-empty expected pin <= 256 chars")
     if "goal" not in plan:
         plan["goal"] = {"objective": plan["name"], "success_criteria": [plan["spec"][:1000]],
                          "status": "active", "next_action": tasks[0]["id"], "source": "planner"}

@@ -20,6 +20,7 @@ from .agents import (SPECIALIZED_TOOLS, CodexWorker, HermesWorker, LocalWorker,
 from .budget import RunBudget, validate_budget
 from .run_budget import RunBudget as DeadlineBudget
 from .capabilities import build_catalog
+from .check_execution import CheckExecutionCache, check_key, verified_toolchain
 from .check_runtime import check_policy, run_container_check
 from .contracts import ContractError, overlap, owns, validate
 from .coordination import CoordinationConflict, CoordinationError, FileLock, ProjectCoordinator
@@ -121,7 +122,8 @@ class Orchestrator:
                  coordination_lease_seconds=300, worker_routes=None, memory_settings=None, memory_path=None,
                  web_search_enabled=False, checks_inherit_env=False, checks_redact_output=True,
                  check_settings=None, budget_settings=None, quality_settings=None,
-                 evidence_class="unknown"):
+                 evidence_class="unknown", deduplicable_integration_checks=(),
+                 check_oracle_version=None, check_toolchain_fingerprint=None):
         self.repo = Path(repo).resolve()
         self.plan = validate(plan)
         self.root = Path(run_dir).resolve()
@@ -147,6 +149,16 @@ class Orchestrator:
         self.episodes = EpisodeStore(self.root.parent.parent / "learning", self.repo)
         self.attempt_observations = {}
         self.worker_routes = worker_routes or {}
+        self.deduplicable_integration_checks = frozenset(deduplicable_integration_checks)
+        self.plan_deduplicable_checks = {
+            task["id"]: frozenset(task.get("deduplicable_checks", [])) for task in self.plan["tasks"]
+        }
+        self.cache_scope_paths = tuple(sorted({path for task in self.plan["tasks"] for path in task["paths"]}))
+        self.check_oracle_version = (check_oracle_version if check_oracle_version is not None
+                                     else self.plan.get("check_oracle_version"))
+        self.check_toolchain_fingerprint = (check_toolchain_fingerprint if check_toolchain_fingerprint is not None
+                                            else self.plan.get("check_toolchain_fingerprint"))
+        self.check_cache = CheckExecutionCache()
         self.memory_settings = memory_settings
         self.memory_path = memory_path if memory_path is not None else self.root.parent.parent / "memory.sqlite3"
         # Preserve the public envelope's historical default when the check default changes.
@@ -833,6 +845,42 @@ class Orchestrator:
 
     def observe_check(self, key, phase, index, argv, directory, *, links=None, expected=None):
         self._check_deadline()
+        cache_key = None
+        candidate = None
+        task_opt_in = (isinstance(key, tuple) and len(key) == 2 and key[0] is not None
+                       and index in self.plan_deduplicable_checks.get(key[0], ()))
+        if (phase == "integration"
+                and (index in self.deduplicable_integration_checks or task_opt_in)):
+            environment = hashlib.sha256(json.dumps(sorted(os.environ.items())).encode()).hexdigest()
+            scoped_candidate = revision(directory, ignored_paths=self.cache_scope_paths)
+            candidate = expected or {field: scoped_candidate[field]
+                                     for field in ("head", "index_sha256", "files_sha256")}
+            if {field: scoped_candidate[field] for field in ("head", "index_sha256", "files_sha256")} != candidate:
+                raise RevisionChanged("Candidate changed before reusable integration check", {"code": None})
+            toolchain = verified_toolchain(argv)
+            if (toolchain is None
+                    or (self.check_toolchain_fingerprint is not None
+                        and self.check_toolchain_fingerprint != toolchain["fingerprint"])):
+                toolchain_fingerprint = None
+            else:
+                toolchain_fingerprint = toolchain["fingerprint"]
+            cache_key = check_key(phase=phase, revision=scoped_candidate, cwd=Path(directory).resolve(),
+                                  argv=argv, environment=environment, oracle=self.check_oracle_version,
+                                  toolchain=toolchain_fingerprint)
+            reused = self.check_cache.get(cache_key)
+            if reused is not None:
+                if revision(directory, ignored_paths=self.cache_scope_paths) != scoped_candidate:
+                    raise RevisionChanged("Candidate changed before reused integration check", reused.result)
+                self.evaluation.append(key, kind="check", source="controller", phase=phase,
+                                       operation=index, revision=candidate, base=None,
+                                       location="integration", argv=["[redacted]"] * len(argv),
+                                       attempts=links, status="reused", code=reused.result["code"],
+                                       seconds=0.0, timeout=bool(reused.result.get("timeout")),
+                                       revision_after=candidate, original_check_id=reused.original_event_id,
+                                       original_check_ref=reused.original_check_ref,
+                                       ignored_scope_sha256=scoped_candidate["ignored_scope_sha256"])
+                self._check_deadline()
+                return dict(reused.result)
         self.budget.take("check")
         def execute():
             remaining = self.budget.remaining()
@@ -848,10 +896,18 @@ class Orchestrator:
             result = self.evaluation.observe(
                 key, phase, index, directory, execute,
                 argv=argv, stable=phase != "red", links=links, expected=expected,
+                stable_paths=self.cache_scope_paths if phase == "integration" else (),
+                expected_scope_hash=(scoped_candidate["ignored_scope_sha256"] if cache_key is not None else None),
             )
         except RevisionChanged:
             self.count_episode_check(key, "failed")
             raise
+        if cache_key is not None:
+            _, manifest = self.evaluation.read(*key)
+            latest = manifest["events"][-1]
+            if (latest.get("status") == "completed" and latest.get("revision_after") == candidate
+                    and latest.get("ignored_scope_sha256_after") == scoped_candidate["ignored_scope_sha256"]):
+                self.check_cache.record(cache_key, result, latest.get("id"), key)
         self._check_deadline()
         self.count_episode_check(key, "passed" if result["code"] == 0 and not result.get("timeout") else "failed")
         self.event("check_completed", task=key[0], phase=phase, index=index,

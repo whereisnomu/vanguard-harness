@@ -661,6 +661,8 @@ def parser():
         if action == "apply":
             operation.add_argument("--value", type=int, required=True)
     sub.add_parser("doctor", help="Inspect installed tools and the local API; no inference")
+    toolchain = sub.add_parser("toolchain-fingerprint", help="Show the verified current Python toolchain identity")
+    toolchain.add_argument("--json", action="store_true", help="Emit the canonical fingerprint document")
     sub.add_parser("models", help="List models exposed by the selected API")
     sub.add_parser("start", help="Open the interactive local-agent launcher")
     document = sub.add_parser("document", help="Generate local documents with LaTeX mathematics")
@@ -1294,6 +1296,13 @@ def main(argv=None):
             result = reconcile(args.run_dir)
             print(json.dumps(result, ensure_ascii=False, indent=2))
             return {"safe_to_continue": 0, "human_review": 1, "blocked": 2}[result["decision"]]
+        if command == "toolchain-fingerprint":
+            from .check_execution import verified_toolchain
+            result = verified_toolchain([sys.executable])
+            if result is None:
+                raise ValueError("The current Python toolchain cannot be fingerprinted safely")
+            print(json.dumps(result, ensure_ascii=False, sort_keys=True, indent=2))
+            return 0
         cfg, root = config(args)
         config_path, config_source = paths.resolve_config(getattr(args, "config", None))
         if config_path is not None and not config_path.is_file():
