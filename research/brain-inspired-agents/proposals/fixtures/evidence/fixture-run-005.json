@@ -1,0 +1,11 @@
+{
+  "project_id": "vanguard-harness",
+  "run_id": "fixture-run-005",
+  "scenario_id": "memory-promotion",
+  "evidence_type": "synthetic-contract-fixture",
+  "proposal_id": "M-9",
+  "supporting_evidence_id": "E-9",
+  "review_status": "approved",
+  "reviewer_type": "synthetic-human-reviewer",
+  "reviewed_at": "2026-12-03T08:00:00Z"
+}

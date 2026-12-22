@@ -1,0 +1,63 @@
+name: Verify release
+
+on:
+  push:
+    branches:
+      - master
+      - main
+      - research/0.12-hardening
+    tags:
+      - "v*"
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: astral-sh/setup-uv@v5
+
+      - name: Install dependencies
+        shell: bash
+        run: uv sync --locked --extra dev --extra clients --extra honcho --extra web-search
+
+      - name: Lint
+        shell: bash
+        run: uv run --no-sync ruff check src tests tools
+
+      - name: Test
+        shell: bash
+        run: uv run --no-sync pytest -q
+
+      - name: Controller regression eval set
+        shell: bash
+        run: uv run --no-sync python -m vanguard eval-set
+
+      - name: Build wheel
+        shell: bash
+        run: uv build --wheel
+
+      - name: Verify release metadata and wheel
+        shell: bash
+        run: |
+          WHEEL=$(ls dist/vanguard_harness-*.whl)
+          uv run --no-sync python tools/verify_release.py --wheel "$WHEEL"
+
+      - name: Clean install smoke with Cyrillic paths
+        shell: bash
+        run: |
+          WHEEL=$(ls dist/vanguard_harness-*.whl)
+          uv run --no-sync python tools/smoke_install.py --wheel "$WHEEL"

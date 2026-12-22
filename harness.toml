@@ -1,9 +1,9 @@
 # Defaults for this checkout. All model identifiers remain configurable.
-default_profile = "hermes"
+default_profile = "openai_compatible"
 max_workers = 1
 max_turns = 24
 max_tokens = 3072
-check_timeout = 120
+check_timeout = 900
 api_timeout = 120
 # Overlapping runs wait safely for up to one day; independent path sets still run in parallel.
 coordination_wait_seconds = 86400
@@ -14,14 +14,36 @@ coordination_lease_seconds = 300
 # Context is discovered from the loaded LM Studio instance; fallback: 16384.
 # Set context_tokens to impose a smaller cap. Generation/tool reserves are separate.
 max_sessions = 8
+# Exact per-request turn/window status for LocalWorker; stays off until matched local-model evaluation.
+show_budget_signal = false
+
+[web_search]
+# Trusted operator setting for a locally verified Obscura CDP deployment.
+enabled = false
+# endpoint = "ws://127.0.0.1:9222/devtools/browser/example"
 
 # Optional [roles] worker routes override the default when no profile is selected.
+
+[profiles.openai_compatible]
+backend = "openai-compatible"
+base_url = "http://127.0.0.1:1234/v1"
+# Set model when the endpoint exposes more than one model.
+# For a cloud endpoint set base_url, model and key_env (an environment variable name).
+
+[profiles.opencode]
+backend = "opencode"
+# Set model to the exact OpenCode provider/model to pin it, or use its configured default via MCP.
+# executable = "C:/path/to/opencode.exe"
+worker_timeout = 900
 
 [profiles.lmstudio]
 backend = "local"
 base_url = "http://127.0.0.1:1234/v1"
 key_env = "LM_STUDIO_API_TOKEN"
 # Set model to the exact id returned by `vanguard models --profile lmstudio`.
+# The two prompt-cache fields are optional and only sent to the endpoint when set.
+# prompt_cache_key = "my-project"
+# prompt_cache_retention = "24h"
 
 [profiles.hermes]
 backend = "hermes"
@@ -74,6 +96,32 @@ executable = ".tools/codex/node_modules/@openai/codex-win32-x64/vendor/x86_64-pc
 worker_timeout = 900
 # Use the native Windows sandbox supported on this machine; keep workspace-write/read-only policies above.
 windows_sandbox = "mxc"
+
+[profiles.codex_luna_max]
+backend = "codex"
+executable = ".tools/codex/node_modules/@openai/codex-win32-x64/vendor/x86_64-pc-windows-msvc/bin/codex.exe"
+model = "gpt-6-luna"
+reasoning_effort = "max"
+worker_timeout = 900
+windows_sandbox = "mxc"
+# One repair call is made only when controller-run acceptance checks fail.
+verified_repair_attempts = 1
+
+[profiles.claude]
+backend = "claude"
+transport = "fcc"
+base_url = "http://127.0.0.1:8082"
+key_env = "ANTHROPIC_AUTH_TOKEN"
+worker_timeout = 900
+# Set model to the original FCC model ID.
+
+[profiles.anthropic]
+backend = "claude"
+transport = "direct"
+base_url = "https://api.anthropic.com"
+key_env = "ANTHROPIC_API_KEY"
+worker_timeout = 900
+# Set model to pin the Claude model for this profile.
 
 [memory]
 # Opt in with "honcho" to send recall queries to the configured endpoint.

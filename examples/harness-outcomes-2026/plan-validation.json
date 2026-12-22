@@ -1,0 +1,79 @@
+{
+  "version": 1,
+  "checked_at": "2026-12-01T09:04:20.121457+00:00",
+  "status": "passed",
+  "plans": [
+    {
+      "milestone": "M1",
+      "plan": "plans/m1-readiness.json",
+      "tasks": 5,
+      "contract_validate_exit": 0,
+      "cli_output": "{\n  \"valid\": true,\n  \"name\": \"M1: качество плана, способности и read-only audit\",\n  \"tasks\": 5\n}",
+      "dependency_and_ownership_check": "passed"
+    },
+    {
+      "milestone": "M2",
+      "plan": "plans/m2-outcomes.json",
+      "tasks": 5,
+      "contract_validate_exit": 0,
+      "cli_output": "{\n  \"valid\": true,\n  \"name\": \"M2: evidence результата и измеримость\",\n  \"tasks\": 5\n}",
+      "dependency_and_ownership_check": "passed"
+    },
+    {
+      "milestone": "M3",
+      "plan": "plans/m3-ui-loop.json",
+      "tasks": 5,
+      "contract_validate_exit": 0,
+      "cli_output": "{\n  \"valid\": true,\n  \"name\": \"M3: запуск приложения и реальная UI-приёмка\",\n  \"tasks\": 5\n}",
+      "dependency_and_ownership_check": "passed"
+    },
+    {
+      "milestone": "M4",
+      "plan": "plans/m4-app-config.json",
+      "tasks": 4,
+      "contract_validate_exit": 0,
+      "cli_output": "{\n  \"valid\": true,\n  \"name\": \"M4: транзакции настройки и VS Code пилот\",\n  \"tasks\": 4\n}",
+      "dependency_and_ownership_check": "passed"
+    },
+    {
+      "milestone": "M5",
+      "plan": "plans/m5-continuation.json",
+      "tasks": 7,
+      "contract_validate_exit": 0,
+      "cli_output": "{\n  \"valid\": true,\n  \"name\": \"M5: handoff и whole-run deadline\",\n  \"tasks\": 7\n}",
+      "dependency_and_ownership_check": "passed"
+    },
+    {
+      "milestone": "M6",
+      "plan": "plans/m6-measure-release.json",
+      "tasks": 4,
+      "contract_validate_exit": 0,
+      "cli_output": "{\n  \"valid\": true,\n  \"name\": \"M6: benchmark, измеряемая оптимизация и приёмка\",\n  \"tasks\": 4\n}",
+      "dependency_and_ownership_check": "passed"
+    }
+  ],
+  "task_count": 30,
+  "criterion_count": 16,
+  "scenario_classes": {
+    "software": 4,
+    "ui": 4,
+    "application": 4
+  },
+  "checks": [
+    "Current Vanguard contracts.load and public CLI validate",
+    "DAG validity",
+    "Shared file writers ordered by dependency closure",
+    "Protected plan/oracle files outside worker scope",
+    "Future acceptance test ownership",
+    "Skill file availability",
+    "AC-01..AC-16 coverage",
+    "12 scenario design cases",
+    "Pre-existing source fingerprints unchanged",
+    "Scoped git diff --check and new-file whitespace scan"
+  ],
+  "source_sha256": "457f7e63423a9842a637a90108217ab938d255ce85a27d0100cf5c495834cd7c",
+  "source_changed": [],
+  "implementation_tests": "not_run_by_design; future functionality not implemented",
+  "live_model_browser_native_gates": "not_run",
+  "errors": []
+}

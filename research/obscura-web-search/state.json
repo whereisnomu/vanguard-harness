@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "id": "obscura-web-search",
+  "repo": "C:\\Users\\admin\\Desktop\\projects\\vanguard-harness\\.vanguard\\runs\\f7beef0ad523\\workers\\research-obscura-1",
+  "question": "What search and navigation contract does the pinned Obscura integration establish for LocalWorker?",
+  "phase": "review",
+  "created_at": "2026-12-11T22:49:26.066514+00:00",
+  "updated_at": "2026-12-11T22:51:29.533757+00:00",
+  "next_action": "Controller reviews the evidence and hands the fail-closed design to the LocalWorker implementation task. Keep live search disabled pending proof of the deployed service contract.",
+  "done": [
+    "Inspected the pinned tree and client/config blobs, reviewed public service documentation and recorded claims and design."
+  ],
+  "open_questions": [
+    "Which Obscura version, transport and authentication does the operator deploy?",
+    "Which before-transport enforcement covers redirects, frames, new targets and browser-originated requests in the deployed service?",
+    "Does the external MCP adapter expose a documented bounded search RPC and safe cancellation contract?"
+  ],
+  "budget": {
+    "max_sessions": null,
+    "max_minutes": null,
+    "max_model_calls": null
+  }
+}

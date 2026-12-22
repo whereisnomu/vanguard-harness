@@ -33,3 +33,5 @@
 - `.tools/`, `.venv/` and runtime state are excluded from the portable template archive.
 
 The research report summarizes linked sources. External blog posts are not redistributed wholesale.
+
+- .agents/skills/ub-mode/ is a Vanguard-specific adaptation of [unclebob/ub-mode](https://github.com/unclebob/ub-mode), pinned to commit 3da62bf3fcfd2034de41f30d920d2739e566171f under MIT. The full upstream license and copyright notice are preserved in .agents/skills/ub-mode/LICENSE. Adaptation: Vanguard-specific paraphrased skill and evidence summary; retains the upstream MIT notice; companion tools are optional and no numeric quality threshold is adopted.

@@ -1,4 +1,11 @@
 {
+  "schema_version": 1,
+  "name": "ub-mode",
+  "repository": "https://github.com/unclebob/ub-mode",
+  "commit": "3da62bf3fcfd2034de41f30d920d2739e566171f",
+  "license": "MIT",
+  "local_path": ".agents/skills/ub-mode/",
+  "adaptation": "Vanguard-specific paraphrased skill and evidence summary; retains the upstream MIT notice; companion tools are optional and no numeric quality threshold is adopted.",
   "sources": [
     {
       "project": "hermes-agent",

@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "id": "looped-transformers-gpt-vanguard",
+  "repo": "C:\\Users\\admin\\Desktop\\projects\\vanguard-harness",
+  "question": "Какие архитектуры называют looped/loop transformers или recurrent-depth Transformer, что они реально меняют по сравнению с обычным GPT, какие есть первичные доказательства улучшения качества/обобщения, и есть ли обоснованный способ интегрировать это в Vanguard с ожиданием более качественных ответов?",
+  "phase": "review",
+  "created_at": "2026-12-03T16:46:42.761486+00:00",
+  "updated_at": "2026-12-03T23:15:44.798975+00:00",
+  "next_action": "Сравнить обычный проход и bounded repair на фиксированном наборе coding-задач: доля принятых результатов, ошибки, latency и сообщённые токены; до этого не утверждать измеренный прирост качества.",
+  "done": [
+    "Подтверждён активный Codex ChatGPT-вход и доступность gpt-6-luna с reasoning max в локальном каталоге; добавлены профиль Luna Max по умолчанию и один controller-gated ремонт только после провала acceptance-check."
+  ],
+  "open_questions": [
+    "Увеличивает ли один проверяемый repair pass долю принятых задач относительно обычного Codex Luna Max на репрезентативном наборе?",
+    "Для каких research или math задач можно задать достаточно надёжный внешний verifier?"
+  ],
+  "budget": {
+    "max_sessions": null,
+    "max_minutes": null,
+    "max_model_calls": null
+  }
+}

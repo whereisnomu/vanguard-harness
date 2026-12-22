@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "id": "comfyui-character-edit",
+  "repo": "C:\\Users\\admin\\Desktop\\projects\\vanguard-harness",
+  "question": "Как рефакторить локальный ComfyUI workflow для редактирования маленького прозрачного 3D/game-render персонажа так, чтобы сохранить лицо, позу и аксессуары, заменить только одежду/торс на мускулистый открытый торс и получить воспроизводимый неэксплицитный результат?",
+  "phase": "review",
+  "created_at": "2026-11-29T22:04:35.435315+00:00",
+  "updated_at": "2026-11-29T22:12:50.129585+00:00",
+  "next_action": "Share the accepted output and workflow settings; optionally restore alpha or add a reference adapter only if the user wants further identity lock.",
+  "done": [
+    "Scoped five research branches; captured local baseline, source evidence, and validated 7 claims.",
+    "Built torso-only native inpaint graph, ran two variants, rejected the unstable seed, accepted the localized result, and verified deterministic replay by matching SHA-256."
+  ],
+  "open_questions": [
+    "Alpha restoration is not included; reference adapters remain deferred because compatible local assets are absent."
+  ],
+  "budget": {
+    "max_sessions": null,
+    "max_minutes": null,
+    "max_model_calls": null
+  }
+}

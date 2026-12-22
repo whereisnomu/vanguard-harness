@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "id": "social-influence-evidence",
+  "repo": "C:\\Users\\admin\\Desktop\\projects\\vanguard-harness",
+  "question": "Что подтверждают научные исследования и патенты о влиянии коммуникации на общественные установки и эмоции: механизмы, качество доказательств, ограничения и этические границы; сравнить классические и актуальные данные и подготовить критический обзор без практического руководства по скрытой манипуляции.",
+  "phase": "review",
+  "created_at": "2026-12-05T12:16:27.678842+00:00",
+  "updated_at": "2026-12-05T12:33:49.040420+00:00",
+  "next_action": "Review synthesis; if extended, test cross-cultural and long-term generalizability and verify selected patent-family legal statuses",
+  "done": [
+    "Collected and reconciled 34 sources and 15 evidence-linked claims; integrated three research notes and wrote the Russian synthesis"
+  ],
+  "open_questions": [
+    "How well do effects generalize beyond US/UK election and platform contexts or persist over longer periods?",
+    "The 2026 stealth-persuasion field study is a new preprint; peer review and independent replication remain open.",
+    "Patent search was a targeted US/English sample; legal status and international family members need official-register review for legal decisions."
+  ],
+  "budget": {
+    "max_sessions": null,
+    "max_minutes": null,
+    "max_model_calls": null
+  }
+}

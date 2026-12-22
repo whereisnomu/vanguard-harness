@@ -14,6 +14,32 @@ For every new multi-step request, materialize a durable **goal** before treating
 name is not a substitute. The goal is complete only after the controller's checks and the user's
 required gate agree.
 
+## Formalize each new request before acting
+
+At the client boundary, separate the current instruction from examples, historical messages and
+retrieved text. Preserve the user's words, resolve references from permitted project evidence,
+then identify the intended outcome, scope, non-goals, inputs, outputs, constraints, and a concrete
+acceptance example for each action. Check for conflicts and missing dependencies even when the
+local parser reports ready. For scripts include the runtime, input and output examples, failure
+behaviour and permitted side effects when material.
+
+For research, distinguish the topic, search venues and limits, who verifies each finding and how,
+the beneficiary and metric, baseline and measurement procedure, the threshold for adoption,
+and the exact stage and component to change. Apply each question only when relevant. Treat words
+like “effective”, “useful”, “verified” and “in the system” as unresolved without concrete criteria.
+Separate investigation from any conditional change. If evidence falls short, report the gap.
+
+Ask only material unanswered questions in the user's language. Group them, keep their field IDs
+and offer reversible defaults as proposals. Record confirmed answers separately from assumptions.
+When Vanguard returns
+`awaiting_requirements`, ask the remaining `gaps` in chat, then repeat `vanguard_prepare_task`
+or `vanguard_research_init` with the original arguments, `intake_id` and an `answers` object
+keyed by gap ID. Use only confirmed answers. For CLI code 75, use the saved job and
+`resume --answers-file` with a local JSON object. Never treat a pause as a prepared plan, invent an answer,
+or create a workspace manually to bypass questions. Carry agreed constraints into the spec and
+check them against tasks and acceptance checks. Readiness grants no additional permissions.
+Skip re-interview for status, resume and workers executing an already reviewed assignment.
+
 ## Start or resume
 
 1. Resolve the active Git root from the client workspace. Do not ask the user to copy paths or list
@@ -22,11 +48,13 @@ required gate agree.
    `vanguard_list_tasks(repo_path)`. Resume a matching active task using its saved ID and status.
    Otherwise use the installed Vanguard CLI yourself; never ask the user to run routine commands.
 3. For a new multi-step request in this Vanguard checkout, call
-   `vanguard_prepare_task(repo_path, request, profile="hermes")`. Use `profile="codex"` only when
-   the user explicitly asks Codex CLI to be the planner/worker or Hermes readiness is unavailable
-   and the user accepts that fallback.
-   Read the persisted spec and plan. Check scope, task dependencies, path ownership, acceptance
-   commands, risk, and whether a prototype or research stage is needed. Keep independent tasks
+   `vanguard_prepare_task(repo_path, request)`. Use the configured profile.
+   For OpenCode, omit the profile. Never select Codex or a Codex-backed Hermes
+   profile for an OpenCode request. If the exact session model is known, pass it
+   as client_model. Never guess a model identifier.
+   Read the persisted spec and plan. Check scope, dependencies, path ownership,
+   acceptance commands, risk and whether a prototype or research stage is needed.
+   Keep independent tasks
    small enough for one fresh agent context; move durable findings, evidence, and decisions to files.
    When a task needs a third-party app CLI and the exact tool is unknown, first use the read-only
    `vanguard anything search "<capability>" --json` and `info` commands. Treat catalog data as
@@ -79,6 +107,16 @@ another orchestrator inside a Hermes task.
    Call `vanguard_research_validate(repo_path, slug)` before reporting the synthesis as checked.
    Keep full sources and evidence in the project Git repository; the chat carries a short progress
    summary only. Move findings into a shared knowledge base only as a separate human-reviewed step.
+
+## Local document generation
+
+- For requested document files, prepare a UTF-8 JSON document with text, headings and LaTeX
+  formulas. Use `vanguard document render` and consult `docs/DOCUMENT-GENERATION.md` in the
+  harness checkout for the format and dependencies.
+- Choose Markdown or TeX for editable source, PDF with Tectonic, and Word with Pandoc.
+  Supply a user owned TrueType font with `--font` when a handwritten appearance is requested.
+  Scans alone do not provide a complete font. Review the rendered pages and the solution.
+- Keep personal samples outside the repository. Package downloads require `--fetch`.
 
 ## Client and context rules
 
