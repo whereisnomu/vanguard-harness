@@ -1,0 +1,381 @@
+{
+  "version": 1,
+  "name": "M1: качество плана, способности и read-only audit",
+  "spec": "До dispatch проверять strict task outcomes и реальные capabilities; разрешить безопасный audit dirty tree. Normative: docs/specs/harness-outcomes-2026.md; controller acceptance: docs/harness-outcomes-2026-acceptance.md. Legacy compatibility, no hidden provider fallback, no secret logging. Only declared files; task checks and independent controller gate precede promotion.",
+  "goal": {
+    "objective": "До dispatch проверять strict task outcomes и реальные capabilities; разрешить безопасный audit dirty tree.",
+    "success_criteria": [
+      "AC-01: Старые v1 планы и run state работают; strict outcomes-v1 отклоняет неоднозначный/неполный новый план до dispatch",
+      "AC-02: Требования задачи сопоставлены с эффективным backend; unsupported/unknown возвращают blocker до worker/model call, без скрытого fallback",
+      "AC-03: Read-only audit принимает dirty tree, фиксирует HEAD и fingerprint, не меняет HEAD/index/исходники и обнаруживает drift; write-run сохраняет прежний clean gate"
+    ],
+    "status": "active",
+    "next_action": "strict-plan-contract",
+    "source": "user-request"
+  },
+  "prototype": {
+    "needed": false,
+    "artifact": "",
+    "reason": "Interfaces and bounded test scenarios are specified; this milestone implements a reviewed slice."
+  },
+  "risk_review": {
+    "risk": "moderate",
+    "human_gate_required": false,
+    "threats": [
+      "False acceptance or broken legacy resume",
+      "Mutation outside declared scope or disposable target",
+      "Unknown tool/provider readiness or incomplete usage"
+    ],
+    "controls": [
+      "Controller admission and scope review; no automatic route change",
+      "Exact revision evidence, negative cases and independent gate",
+      "Disposable targets; preserved user working copy; no external publication"
+    ]
+  },
+  "control_plane": {
+    "data_class": "internal",
+    "max_retries": 1
+  },
+  "tasks": [
+    {
+      "id": "strict-plan-contract",
+      "title": "Opt-in контракт outcomes-v1 без поломки legacy",
+      "role": "implementer",
+      "depends_on": [],
+      "paths": [
+        "src/vanguard/contracts.py",
+        "tests/test_outcome_plan_contract.py"
+      ],
+      "skills": [],
+      "prompt": "Задача strict-plan-contract: Opt-in контракт outcomes-v1 без поломки legacy. Только этот вертикальный срез. Нормативная спецификация: docs/specs/harness-outcomes-2026.md, критерии AC-01. Входы для чтения: src/vanguard/contracts.py, tests/test_contracts.py. Добавь opt-in plan_contract=outcomes-v1: requires, outcomes, verification, execution_budget. Границы/формат см. раздел M1 спецификации. Unknown mode отвергать; старым задачам поля не навязывать.\nПриёмка: Legacy v1 unchanged; Strict required outcomes покрыты verification check indices; Invalid capability/outcome/budget/path возвращают ContractError до dispatch\nРазрешённые изменения: src/vanguard/contracts.py, tests/test_outcome_plan_contract.py. Остальные файлы, планы, acceptance protocol и goldens не менять. Создай минимальный поведенческий тест, выполни RED на assertion нужного поведения (missing import/test/setup не RED), реализуй GREEN и повтори checks. Если новые public symbols ещё отсутствуют, достигни поведенческого RED через существующую границу или controller-approved сценарий, не засчитывай ImportError. Пакеты не устанавливать, Git refs/commit/merge/push не менять. Работай в назначенном worktree; до 900 секунд/24 turns и одного handoff. При отсутствии tool, scope или однозначного интерфейса сохрани blocker; не расширяй scope. Верни changed paths, RED/GREEN commands и реальные exits, artifact refs, blockers и next action. Контроллер повторяет проверки независимо. Вторая попытка только после диагностики.",
+      "checks": [
+        [
+          "{python}",
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_outcome_plan_contract.py",
+          "tests/test_contracts.py"
+        ],
+        [
+          "{python}",
+          "-m",
+          "ruff",
+          "check",
+          "src/vanguard/contracts.py",
+          "tests/test_outcome_plan_contract.py"
+        ]
+      ],
+      "acceptance_criteria": [
+        "Legacy v1 unchanged",
+        "Strict required outcomes покрыты verification check indices",
+        "Invalid capability/outcome/budget/path возвращают ContractError до dispatch"
+      ],
+      "spec_criteria": [
+        "AC-01"
+      ],
+      "read_inputs": [
+        "src/vanguard/contracts.py",
+        "tests/test_contracts.py"
+      ],
+      "execution_hints": {
+        "seconds": 900,
+        "turns": 24,
+        "max_new_attempts": 2,
+        "required_worker_tools": [
+          "files",
+          "terminal"
+        ],
+        "enforcement": "controller/profile until implemented; not current plan schema guarantees"
+      },
+      "test_files_created_or_extended_by_this_task": [
+        "tests/test_outcome_plan_contract.py",
+        "tests/test_contracts.py"
+      ],
+      "red_strategy": "Worker creates behavior test and observes assertion RED; no controller red field before test exists."
+    },
+    {
+      "id": "backend-capabilities",
+      "title": "Безопасный отчёт capabilities эффективного route",
+      "role": "implementer",
+      "depends_on": [],
+      "paths": [
+        "src/vanguard/capabilities.py",
+        "tests/test_backend_capabilities.py"
+      ],
+      "skills": [],
+      "prompt": "Задача backend-capabilities: Безопасный отчёт capabilities эффективного route. Только этот вертикальный срез. Нормативная спецификация: docs/specs/harness-outcomes-2026.md, критерии AC-02. Входы для чтения: src/vanguard/profiles.py, src/vanguard/agents.py, tests/test_backend_profiles.py. Создай read-only capability report version=1 с available/unavailable/unknown и safe evidence. Никакой inference/network auth probe по умолчанию. Работай с effective resolved route, не model-name эвристикой.\nПриёмка: Hermes file/terminal не выдаётся за browser; Installation/auth/live readiness разделены; Unknown stays unknown; secrets/endpoints excluded\nРазрешённые изменения: src/vanguard/capabilities.py, tests/test_backend_capabilities.py. Остальные файлы, планы, acceptance protocol и goldens не менять. Создай минимальный поведенческий тест, выполни RED на assertion нужного поведения (missing import/test/setup не RED), реализуй GREEN и повтори checks. Если новые public symbols ещё отсутствуют, достигни поведенческого RED через существующую границу или controller-approved сценарий, не засчитывай ImportError. Пакеты не устанавливать, Git refs/commit/merge/push не менять. Работай в назначенном worktree; до 900 секунд/24 turns и одного handoff. При отсутствии tool, scope или однозначного интерфейса сохрани blocker; не расширяй scope. Верни changed paths, RED/GREEN commands и реальные exits, artifact refs, blockers и next action. Контроллер повторяет проверки независимо. Вторая попытка только после диагностики.",
+      "checks": [
+        [
+          "{python}",
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_backend_capabilities.py"
+        ],
+        [
+          "{python}",
+          "-m",
+          "ruff",
+          "check",
+          "src/vanguard/capabilities.py",
+          "tests/test_backend_capabilities.py"
+        ]
+      ],
+      "acceptance_criteria": [
+        "Hermes file/terminal не выдаётся за browser",
+        "Installation/auth/live readiness разделены",
+        "Unknown stays unknown; secrets/endpoints excluded"
+      ],
+      "spec_criteria": [
+        "AC-02"
+      ],
+      "read_inputs": [
+        "src/vanguard/profiles.py",
+        "src/vanguard/agents.py",
+        "tests/test_backend_profiles.py"
+      ],
+      "execution_hints": {
+        "seconds": 900,
+        "turns": 24,
+        "max_new_attempts": 2,
+        "required_worker_tools": [
+          "files",
+          "terminal"
+        ],
+        "enforcement": "controller/profile until implemented; not current plan schema guarantees"
+      },
+      "test_files_created_or_extended_by_this_task": [
+        "tests/test_backend_capabilities.py"
+      ],
+      "red_strategy": "Worker creates behavior test and observes assertion RED; no controller red field before test exists."
+    },
+    {
+      "id": "capability-admission",
+      "title": "Преграда несовместимой задаче до worker dispatch",
+      "role": "implementer",
+      "depends_on": [
+        "strict-plan-contract",
+        "backend-capabilities"
+      ],
+      "paths": [
+        "src/vanguard/runner.py",
+        "tests/test_capability_admission.py"
+      ],
+      "skills": [],
+      "prompt": "Задача capability-admission: Преграда несовместимой задаче до worker dispatch. Только этот вертикальный срез. Нормативная спецификация: docs/specs/harness-outcomes-2026.md, критерии AC-02. Входы для чтения: src/vanguard/capabilities.py, src/vanguard/contracts.py, src/vanguard/runner.py. Свяжи strict task requirements с capability report в controller перед исполнением. Planner inference не смешивать с execution-model calls; тест должен проверять ноль execution calls. Сохраняй metadata decision; legacy dispatch unchanged.\nПриёмка: Unsupported/unknown strict requirement даёт blocker; Worker/model execution spy calls=0; Effective role route проверен, hidden fallback отсутствует\nРазрешённые изменения: src/vanguard/runner.py, tests/test_capability_admission.py. Остальные файлы, планы, acceptance protocol и goldens не менять. Создай минимальный поведенческий тест, выполни RED на assertion нужного поведения (missing import/test/setup не RED), реализуй GREEN и повтори checks. Если новые public symbols ещё отсутствуют, достигни поведенческого RED через существующую границу или controller-approved сценарий, не засчитывай ImportError. Пакеты не устанавливать, Git refs/commit/merge/push не менять. Работай в назначенном worktree; до 900 секунд/24 turns и одного handoff. При отсутствии tool, scope или однозначного интерфейса сохрани blocker; не расширяй scope. Верни changed paths, RED/GREEN commands и реальные exits, artifact refs, blockers и next action. Контроллер повторяет проверки независимо. Вторая попытка только после диагностики.",
+      "checks": [
+        [
+          "{python}",
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_capability_admission.py",
+          "tests/test_runner.py"
+        ],
+        [
+          "{python}",
+          "-m",
+          "ruff",
+          "check",
+          "src/vanguard/runner.py",
+          "tests/test_capability_admission.py"
+        ]
+      ],
+      "acceptance_criteria": [
+        "Unsupported/unknown strict requirement даёт blocker",
+        "Worker/model execution spy calls=0",
+        "Effective role route проверен, hidden fallback отсутствует"
+      ],
+      "spec_criteria": [
+        "AC-02"
+      ],
+      "read_inputs": [
+        "src/vanguard/capabilities.py",
+        "src/vanguard/contracts.py",
+        "src/vanguard/runner.py"
+      ],
+      "execution_hints": {
+        "seconds": 900,
+        "turns": 24,
+        "max_new_attempts": 2,
+        "required_worker_tools": [
+          "files",
+          "terminal"
+        ],
+        "enforcement": "controller/profile until implemented; not current plan schema guarantees"
+      },
+      "test_files_created_or_extended_by_this_task": [
+        "tests/test_capability_admission.py",
+        "tests/test_runner.py"
+      ],
+      "red_strategy": "Worker creates behavior test and observes assertion RED; no controller red field before test exists."
+    },
+    {
+      "id": "readonly-audit",
+      "title": "Dirty-tree audit с identity и drift detection",
+      "role": "implementer",
+      "depends_on": [
+        "capability-admission"
+      ],
+      "paths": [
+        "src/vanguard/audit_snapshot.py",
+        "src/vanguard/launcher.py",
+        "tests/test_readonly_audit.py"
+      ],
+      "skills": [],
+      "prompt": "Задача readonly-audit: Dirty-tree audit с identity и drift detection. Только этот вертикальный срез. Нормативная спецификация: docs/specs/harness-outcomes-2026.md, критерии AC-03. Входы для чтения: src/vanguard/launcher.py, src/vanguard/evaluation.py, src/vanguard/process.py. Добавь launcher audit mode со snapshot_id, execution_allowed=false и bounded fingerprint. Не stash/commit исходники. Исключи private/ignored paths, отклоняй links/reparse escape. Audit результат не должен быть исполнимым write plan без нового admission.\nПриёмка: Staged/unstaged/untracked dirty fixture accepted для audit; HEAD/index/source bytes unchanged; drift stale; Write prepare retains clean gate\nРазрешённые изменения: src/vanguard/audit_snapshot.py, src/vanguard/launcher.py, tests/test_readonly_audit.py. Остальные файлы, планы, acceptance protocol и goldens не менять. Создай минимальный поведенческий тест, выполни RED на assertion нужного поведения (missing import/test/setup не RED), реализуй GREEN и повтори checks. Если новые public symbols ещё отсутствуют, достигни поведенческого RED через существующую границу или controller-approved сценарий, не засчитывай ImportError. Пакеты не устанавливать, Git refs/commit/merge/push не менять. Работай в назначенном worktree; до 900 секунд/24 turns и одного handoff. При отсутствии tool, scope или однозначного интерфейса сохрани blocker; не расширяй scope. Верни changed paths, RED/GREEN commands и реальные exits, artifact refs, blockers и next action. Контроллер повторяет проверки независимо. Вторая попытка только после диагностики.",
+      "checks": [
+        [
+          "{python}",
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_readonly_audit.py",
+          "tests/test_launcher.py"
+        ],
+        [
+          "{python}",
+          "-m",
+          "ruff",
+          "check",
+          "src/vanguard/audit_snapshot.py",
+          "src/vanguard/launcher.py",
+          "tests/test_readonly_audit.py"
+        ]
+      ],
+      "acceptance_criteria": [
+        "Staged/unstaged/untracked dirty fixture accepted для audit",
+        "HEAD/index/source bytes unchanged; drift stale",
+        "Write prepare retains clean gate"
+      ],
+      "spec_criteria": [
+        "AC-03"
+      ],
+      "read_inputs": [
+        "src/vanguard/launcher.py",
+        "src/vanguard/evaluation.py",
+        "src/vanguard/process.py"
+      ],
+      "execution_hints": {
+        "seconds": 900,
+        "turns": 24,
+        "max_new_attempts": 2,
+        "required_worker_tools": [
+          "files",
+          "terminal"
+        ],
+        "enforcement": "controller/profile until implemented; not current plan schema guarantees"
+      },
+      "test_files_created_or_extended_by_this_task": [
+        "tests/test_readonly_audit.py",
+        "tests/test_launcher.py"
+      ],
+      "red_strategy": "Worker creates behavior test and observes assertion RED; no controller red field before test exists."
+    },
+    {
+      "id": "readiness-surfaces",
+      "title": "CLI/MCP capabilities и явный audit mode",
+      "role": "implementer",
+      "depends_on": [
+        "backend-capabilities",
+        "readonly-audit"
+      ],
+      "paths": [
+        "src/vanguard/cli.py",
+        "src/vanguard/mcp_server.py",
+        "tests/test_readiness_surfaces.py"
+      ],
+      "skills": [],
+      "prompt": "Задача readiness-surfaces: CLI/MCP capabilities и явный audit mode. Только этот вертикальный срез. Нормативная спецификация: docs/specs/harness-outcomes-2026.md, критерии AC-01, AC-02, AC-03. Входы для чтения: src/vanguard/capabilities.py, src/vanguard/launcher.py, src/vanguard/mcp_server.py. Добавь vanguard capabilities --profile NAME --json и vanguard_capabilities MCP; mode=audit в prepare и plan CLI. Output показывает actual tool support, не успешную auth по --version. CLI contract tests обязаны вызвать публичные commands без inference.\nПриёмка: CLI/MCP дают одинаковые safe reports; Audit plan execution запрещён; Default prepare/run/resume signatures remain compatible\nРазрешённые изменения: src/vanguard/cli.py, src/vanguard/mcp_server.py, tests/test_readiness_surfaces.py. Остальные файлы, планы, acceptance protocol и goldens не менять. Создай минимальный поведенческий тест, выполни RED на assertion нужного поведения (missing import/test/setup не RED), реализуй GREEN и повтори checks. Если новые public symbols ещё отсутствуют, достигни поведенческого RED через существующую границу или controller-approved сценарий, не засчитывай ImportError. Пакеты не устанавливать, Git refs/commit/merge/push не менять. Работай в назначенном worktree; до 900 секунд/24 turns и одного handoff. При отсутствии tool, scope или однозначного интерфейса сохрани blocker; не расширяй scope. Верни changed paths, RED/GREEN commands и реальные exits, artifact refs, blockers и next action. Контроллер повторяет проверки независимо. Вторая попытка только после диагностики.",
+      "checks": [
+        [
+          "{python}",
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_readiness_surfaces.py",
+          "tests/test_mcp_server.py",
+          "tests/test_cli_headless.py"
+        ],
+        [
+          "{python}",
+          "-m",
+          "ruff",
+          "check",
+          "src/vanguard/cli.py",
+          "src/vanguard/mcp_server.py",
+          "tests/test_readiness_surfaces.py"
+        ]
+      ],
+      "acceptance_criteria": [
+        "CLI/MCP дают одинаковые safe reports",
+        "Audit plan execution запрещён",
+        "Default prepare/run/resume signatures remain compatible"
+      ],
+      "spec_criteria": [
+        "AC-01",
+        "AC-02",
+        "AC-03"
+      ],
+      "read_inputs": [
+        "src/vanguard/capabilities.py",
+        "src/vanguard/launcher.py",
+        "src/vanguard/mcp_server.py"
+      ],
+      "execution_hints": {
+        "seconds": 900,
+        "turns": 24,
+        "max_new_attempts": 2,
+        "required_worker_tools": [
+          "files",
+          "terminal"
+        ],
+        "enforcement": "controller/profile until implemented; not current plan schema guarantees"
+      },
+      "test_files_created_or_extended_by_this_task": [
+        "tests/test_readiness_surfaces.py",
+        "tests/test_mcp_server.py",
+        "tests/test_cli_headless.py"
+      ],
+      "red_strategy": "Worker creates behavior test and observes assertion RED; no controller red field before test exists."
+    }
+  ],
+  "integration_checks": [
+    [
+      "{python}",
+      "-m",
+      "pytest",
+      "-q",
+      "tests/test_outcome_plan_contract.py",
+      "tests/test_backend_capabilities.py",
+      "tests/test_capability_admission.py",
+      "tests/test_readonly_audit.py",
+      "tests/test_readiness_surfaces.py",
+      "tests/test_contracts.py",
+      "tests/test_runner.py",
+      "tests/test_launcher.py",
+      "tests/test_mcp_server.py"
+    ],
+    [
+      "{python}",
+      "-m",
+      "ruff",
+      "check",
+      "src",
+      "tests",
+      "tools"
+    ]
+  ],
+  "execution_hints": {
+    "workers": 1,
+    "profile": null,
+    "model": null,
+    "start_requires": [
+      "G0 passed"
+    ],
+    "controller_gate": "G1",
+    "launch_authorized_now": false,
+    "live_gate_required": false
+  }
+}

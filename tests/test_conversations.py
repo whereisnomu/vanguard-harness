@@ -1,5 +1,8 @@
 import json
 
+import pytest
+
+from vanguard.conversations import MAX_REQUEST_BYTES
 from vanguard.conversations import append_progress, list_conversations, read_conversation
 
 
@@ -74,3 +77,17 @@ def test_conversation_progress_view_is_bounded_and_append_only(tmp_path):
     assert (job / "progress.log").read_text(encoding="utf-8") == (
         "event 0\nevent 1\nevent 2\nevent 3\n"
     )
+
+
+def test_metadata_list_skips_request_body_and_selected_read_is_bounded(tmp_path):
+    repo = tmp_path / "app"
+    repo.mkdir()
+    job = create_job(tmp_path / ".vanguard" / "jobs", repo, "0123456789ab", "Feature", "paused",
+                     "2026-01-01T00:00:00Z")
+    (job / "request.md").write_text("x" * (MAX_REQUEST_BYTES + 1), encoding="utf-8")
+
+    rows = list_conversations(job.parent, repo, metadata_only=True)
+    assert len(rows) == 1
+    assert rows[0]["title"] == "Feature"
+    with pytest.raises(ValueError, match="byte limit"):
+        read_conversation(job, include_progress=False)
