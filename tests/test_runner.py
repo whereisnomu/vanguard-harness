@@ -1,5 +1,6 @@
 """Public runner behavior using real disposable Git repositories and fixture workers."""
 import json
+import os
 import threading
 import time
 from pathlib import Path
@@ -431,9 +432,14 @@ def test_integration_works_without_global_git_identity(tmp_path, monkeypatch):
     empty.touch()
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(empty))
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
-    monkeypatch.setenv("GIT_CONFIG_COUNT", "1")
-    monkeypatch.setenv("GIT_CONFIG_KEY_0", "user.useConfigOnly")
-    monkeypatch.setenv("GIT_CONFIG_VALUE_0", "true")
+    # Append a config entry so restoring the fixture never overwrites an
+    # inherited empty Git value, which Windows may remove from the environment.
+    index = int(os.environ.get("GIT_CONFIG_COUNT", "0"))
+    while f"GIT_CONFIG_KEY_{index}" in os.environ or f"GIT_CONFIG_VALUE_{index}" in os.environ:
+        index += 1
+    monkeypatch.setenv(f"GIT_CONFIG_KEY_{index}", "user.useConfigOnly")
+    monkeypatch.setenv(f"GIT_CONFIG_VALUE_{index}", "true")
+    monkeypatch.setenv("GIT_CONFIG_COUNT", str(index + 1))
     for name in ("GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_NAME",
                  "GIT_COMMITTER_EMAIL", "EMAIL"):
         monkeypatch.delenv(name, raising=False)

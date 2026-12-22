@@ -33,14 +33,12 @@ def _file_lock(path: Path):
     if lock_path.is_symlink():
         raise ValueError("transaction lock cannot be a symlink")
     with lock_path.open("a+b") as stream:
-        stream.seek(0, os.SEEK_END)
-        if stream.tell() == 0:
-            stream.write(b"\0")
-            stream.flush()
         stream.seek(0)
         if os.name == "nt":
             import msvcrt
 
+            # Windows permits locking beyond EOF. Writing an initial byte races
+            # with another process that may already hold this byte-range lock.
             msvcrt.locking(stream.fileno(), msvcrt.LK_LOCK, 1)
         else:
             import fcntl
