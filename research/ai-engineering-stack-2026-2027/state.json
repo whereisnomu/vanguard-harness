@@ -5,16 +5,15 @@
   "question": "Что в конце 2026 года и с горизонтом 2027 должен иметь уважающий себя AI-инженер сверх обычного agent harness, чтобы проектная разработка была стандартизированной, безопасной, практичной и экономичной? Как сопоставить capability map с текущим Vanguard, что внедрять сначала, а что не строить пока?",
   "phase": "review",
   "created_at": "2026-11-29T06:14:11.326833+00:00",
-  "updated_at": "2026-11-29T06:23:29.219491+00:00",
-  "next_action": "Human-review synthesis.md and choose one bounded P0 pilot; do not promote findings to shared knowledge or change runtime until approval and a frozen benchmark.",
+  "updated_at": "2026-12-01T08:44:17.904168+00:00",
+  "next_action": "For a separate implementation request, start with a frozen outcome baseline and backend capability preflight, then implement one criterion-to-evidence UI scenario; retain the December 1 audit as the current gap map.",
   "done": [
-    "Completed three independent evidence notes, reconciled the capability map, mapped current Vanguard gaps, and wrote a 2026-to-2027 roadmap with pilot metrics, rollback triggers, limitations and open questions. Research validation passes with 28 sources and 15 claims."
+    "Completed December 1 current-checkout runtime and application audit with two independent notes, primary-source refresh, 7 prioritized gaps and a bounded paired pilot; superseded historical evaluation/replay absence claim. Vanguard provenance validation passed with 51 sources and 29 claims; research diff whitespace check passed. No runtime, config, Git refs or shared KB changes."
   ],
   "open_questions": [
-    "Which Windows OS/container boundary is acceptable for a restricted Hermes worker?",
-    "Which redacted telemetry exporter and retention policy are approved?",
-    "Which real external effects and 50-100 task baseline should anchor the first pilot?",
-    "Does manual pause/resume remain sufficient after P0/P1, or is a durable service justified by measured queue/reconciliation cost?"
+    "Which representative UI and installed-application scenarios should anchor the implementation pilot?",
+    "Which measured stage dominates time to accepted result: worker/model, checks, Git/fingerprints, queue wait or human correction?",
+    "Which permitted Windows isolation boundary and app connectors are appropriate for the first native-app adapter?"
   ],
   "budget": {
     "max_sessions": null,

@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "id": "claude-code-vanguard",
+  "repo": "C:\\Users\\admin\\Desktop\\projects\\vanguard-harness",
+  "question": "Как корректно встроить официальный Claude Code в Vanguard Harness как дополнительный backend для планировщика и исполнителя, сохранив текущие границы Vanguard по задачам, Git и приёмке?",
+  "goal": {
+    "objective": "Дать проверяемое решение по интеграции и реализовать opt-in профиль Claude Code в Vanguard.",
+    "success_criteria": [
+      "Официальные CLI, Agent SDK, permission и auth факты связаны с первичными источниками.",
+      "Профиль запускает planner и worker без передачи credential values в конфиг, план или логи.",
+      "Поведение adapter/profile покрыто offline mock tests.",
+      "Изменения интегрированы и проверены на чистой изолированной версии текущего HEAD.",
+      "Research provenance validation проходит; ограничения live run указаны явно."
+    ],
+    "status": "active",
+    "source": "user-request",
+    "next_action": "Добавить записи об официальном CLI/auth/permission контракте и локальных точках интеграции."
+  },
+  "phase": "review",
+  "created_at": "2026-12-02T22:29:03.756791+00:00",
+  "updated_at": "2026-12-02T23:13:07.222378+00:00",
+  "next_action": "Сверить точный backend task scope/base/worktree с параллельной работой, затем подготовить запуск.",
+  "done": [
+    "Собраны и связаны официальные источники Anthropic; завершён аудит профильных seams Vanguard."
+  ],
+  "open_questions": [
+    "SDK callback schemas and Windows shell behavior remain unverified without SDK installation.",
+    "Implementation must not claim runner.py while run 2701988902a2 owns that literal path."
+  ],
+  "budget": {
+    "max_sessions": null,
+    "max_minutes": null,
+    "max_model_calls": null
+  }
+}

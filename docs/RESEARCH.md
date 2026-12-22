@@ -14,6 +14,13 @@ Honcho и декомпозицию с последующей сборкой ре
 Это наше архитектурное решение для данного шаблона, а не опубликованное доказательство
 превосходства такого сочетания.
 
+Ревизия 29.11.2026 по исследованию `research/ai-engineering-stack-2026-2027/` добавила
+первый bounded control-plane срез: run envelope, typed policy/operation records и локальный
+append-only evidence log. Он не вводит второй orchestrator, внешний telemetry service или
+автоматическую смену trusted rules; следующие security/eval/identity шаги требуют отдельной
+спецификации и human review. Подробное решение — в
+[`docs/specs/control-plane-p0.md`](specs/control-plane-p0.md).
+
 ## Что взято из первичных источников
 
 ### Matt Pocock: небольшие составные навыки

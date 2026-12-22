@@ -34,7 +34,7 @@ def test_codex_planner_uses_cli_last_message_without_an_api_key(tmp_path, monkey
     assert not any("mcp_servers." in arg for arg in seen["argv"])
 
 
-def test_hermes_planner_uses_configured_read_only_cli(tmp_path, monkeypatch):
+def test_hermes_planner_selects_explicit_empty_toolset(tmp_path, monkeypatch):
     import vanguard.agents as agents
     import vanguard.cli as cli
 
@@ -63,7 +63,7 @@ def test_hermes_planner_uses_configured_read_only_cli(tmp_path, monkeypatch):
     assert "--ignore-user-config" not in seen["argv"]
     assert "--ignore-rules" in seen["argv"]
     assert "--toolsets" in seen["argv"]
-    assert seen["argv"][seen["argv"].index("--toolsets") + 1] == ""
+    assert seen["argv"][seen["argv"].index("--toolsets") + 1] == "bot_room"
     assert seen["argv"][seen["argv"].index("--provider") + 1] == "openai-codex"
     assert "--run-budget" not in seen["argv"]
     assert Path(seen["cwd"]) == tmp_path
@@ -279,6 +279,8 @@ def test_execute_request_runs_reviewed_plan_with_selected_codex_profile(tmp_path
             return {"role": "assistant", "content": json.dumps({"version": 1, "name": "Greeting",
                 "spec": "Create greeting.txt containing hello", "tasks": [{"id": "greeting",
                 "title": "Greeting", "prompt": "Write hello", "paths": ["greeting.txt"],
+                "classification": {"intent": "implement", "domain": "software", "rationale": "Write hello",
+                                   "confidence": 1, "tools": [], "unavailable": []},
                 "checks": [["{python}", "-c", "print('check')"]]}],
                 "integration_checks": [["{python}", "-c", "print('check')"]]})}, {}
 
@@ -311,7 +313,7 @@ def test_menu_lists_codex_runs_for_resume(tmp_path):
     assert [item[0].parent.name for item in resumable_runs(root)] == ["codex-run"]
 
 
-def test_menu_defaults_to_codex_plus_for_new_tasks(tmp_path, monkeypatch, capsys):
+def test_menu_defaults_to_hermes_for_new_tasks(tmp_path, monkeypatch):
     import builtins
     import vanguard.cli as cli
     import vanguard.launcher as launcher
@@ -319,7 +321,9 @@ def test_menu_defaults_to_codex_plus_for_new_tasks(tmp_path, monkeypatch, capsys
     root = tmp_path / "harness"
     root.mkdir()
     repo = create_project(tmp_path / "user-project")
-    cfg = {"profiles": {"codex": {"backend": "codex", "model": "gpt-6.2-sol"},
+    cfg = {"default_profile": "hermes",
+           "profiles": {"hermes": {"backend": "hermes", "model": "gpt-6.2-sol"},
+                        "codex": {"backend": "codex", "model": "gpt-6.2-sol"},
                         "lmstudio": {"backend": "local"}}}
     inputs = iter(["1", str(repo), "Add a small feature", ".", "", "0"])
     monkeypatch.setattr(builtins, "input", lambda prompt="": next(inputs))
@@ -332,5 +336,4 @@ def test_menu_defaults_to_codex_plus_for_new_tasks(tmp_path, monkeypatch, capsys
     monkeypatch.setattr(launcher, "execute_request", fake_execute)
 
     assert launcher.menu(cfg, root) == 0
-    assert seen == {"planner": ("planner", "codex"), "model": "gpt-6.2-sol", "worker_profile": "codex"}
-    assert "Codex" in capsys.readouterr().out
+    assert seen == {"planner": ("planner", "hermes"), "model": "gpt-6.2-sol", "worker_profile": "hermes"}

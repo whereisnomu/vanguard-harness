@@ -11,9 +11,11 @@ from datetime import datetime
 from pathlib import Path
 
 from .conversations import append_progress, list_conversations, read_conversation
+from .gate import evaluate as evaluate_gate
 from .launcher import (codex_account_status, codex_executable, ensure_model, execute_prepared_plan,
                        create_project, prepare_request, resumable_runs)
-from .process import git, python_executable
+from .process import background_process_kwargs, git, python_executable
+from .profiles import authorize_codex, resolve_profile, saved_selection
 from .research import init_workspace, validate_workspace
 from .storage import save_json
 from .voice_input import (MAX_RECORDING_SECONDS, MicrophoneRecorder, VoiceInputError,
@@ -94,7 +96,8 @@ def run_cli_stream(arguments, cwd, on_output=None):
     command = [python_executable(), "-m", "vanguard.cli", *arguments]
     env = dict(os.environ, PYTHONUTF8="1", PYTHONIOENCODING="utf-8")
     with subprocess.Popen(command, cwd=cwd, env=env, stdout=subprocess.PIPE,
-                          stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace") as process:
+                          stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace",
+                          **background_process_kwargs()) as process:
         for line in process.stdout:
             if on_output:
                 on_output(line.rstrip("\r\n"))
@@ -102,10 +105,11 @@ def run_cli_stream(arguments, cwd, on_output=None):
 
 
 class VanguardDesktop:
-    def __init__(self, tk, ttk, filedialog, messagebox, cfg, root):
+    def __init__(self, tk, ttk, filedialog, messagebox, cfg, root, config_file=None):
         self.tk, self.ttk = tk, ttk
         self.filedialog, self.messagebox = filedialog, messagebox
         self.cfg, self.root = cfg, Path(root).resolve()
+        self.config_file = Path(config_file).resolve() if config_file else self.root / "harness.toml"
         self.events = queue.Queue()
         self.busy = False
         self.voice_recording = False
@@ -127,8 +131,7 @@ class VanguardDesktop:
         self.window.minsize(960, 680)
         self.window.protocol("WM_DELETE_WINDOW", self.close)
         self.project = tk.StringVar(value=self.ui_state.get("project", ""))
-        self.backend = tk.StringVar(value=self.ui_state.get("backend", "codex"))
-        self.backend_display = tk.StringVar(value="Codex" if self.backend.get() == "codex" else "LM Studio")
+        self.backend = tk.StringVar(value=resolve_profile(cfg)[0])
         self.status = tk.StringVar(value="Выберите проект и опишите нужный результат.")
         self._configure_styles()
         self._build()
@@ -187,15 +190,10 @@ class VanguardDesktop:
         self.project_box.bind("<Return>", self._project_changed)
         ttk.Button(project_row, text="Выбрать папку…", command=self.browse_project).pack(side="left", padx=(7, 0))
         ttk.Button(project_row, text="Новый проект…", command=self.new_project).pack(side="left", padx=(5, 10))
-        ttk.Label(project_row, text="Модель", style="Meta.TLabel").pack(side="left", padx=(0, 6))
-        self.backend_box = ttk.Combobox(project_row, textvariable=self.backend_display, state="readonly", width=12,
-                                        values=("Codex", "LM Studio"))
+        ttk.Label(project_row, text="Исполнитель", style="Meta.TLabel").pack(side="left", padx=(0, 6))
+        self.backend_box = ttk.Combobox(project_row, textvariable=self.backend, state="readonly", width=16,
+                                        values=tuple(self.cfg["profiles"]))
         self.backend_box.pack(side="left")
-        self.backend_box.bind("<<ComboboxSelected>>", self._backend_changed)
-        self.backend_label = ttk.Label(project_row,
-                                       text="ChatGPT Plus" if self.backend.get() == "codex" else "Локально",
-                                       style="Meta.TLabel")
-        self.backend_label.pack(side="left", padx=(6, 0))
         self.connect_button = ttk.Button(project_row, text="Войти…", command=self.connect_codex)
         self.connect_button.pack(side="right", padx=(9, 0))
         tabs = ttk.Notebook(outer)
@@ -523,7 +521,7 @@ class VanguardDesktop:
             selected = str(Path(selected).expanduser().resolve())
             recent = [path for path in recent if path != selected]
             recent.insert(0, selected)
-        self.ui_state.update(project=selected, recent_projects=recent[:8], backend=self.backend.get())
+        self.ui_state.update(project=selected, recent_projects=recent[:8])
         if self.active_job:
             self.ui_state["last_job"] = self.active_job.name
         save_json(self.ui_file, self.ui_state)
@@ -583,18 +581,6 @@ class VanguardDesktop:
             self.status.set("Создан чистый Git-проект. Теперь опишите результат для агента.")
         except Exception as error:
             self.messagebox.showerror("Новый проект", str(error), parent=self.window)
-
-    def _backend_changed(self, _event=None):
-        if self.backend_display.get().startswith("Codex"):
-            self.backend.set("codex")
-            self.backend_label.configure(text="ChatGPT Plus")
-        else:
-            self.backend.set("lmstudio")
-            self.backend_label.configure(text="Локально")
-        try:
-            self._save_state()
-        except (OSError, ValueError):
-            pass
 
     @staticmethod
     def _phase_label(phase):
@@ -679,10 +665,10 @@ class VanguardDesktop:
         plan = conversation["plan"]
         phase = lifecycle.get("phase", "unknown")
         self.prepared = {"job_dir": self.active_job, "plan": plan,
-                         "backend": lifecycle.get("backend", "codex"), "model": lifecycle.get("model"),
+                         "backend": lifecycle.get("backend"), "model": lifecycle.get("model"),
                          "phase": phase}
         self.chat_title.configure(text=conversation["title"])
-        backend_label = "Codex · ChatGPT Plus" if lifecycle.get("backend") == "codex" else "LM Studio"
+        backend_label = lifecycle.get("backend") or "Профиль не сохранён"
         created = lifecycle.get("created_at", "")
         if "T" in created:
             created = created.split("T", 1)[0]
@@ -750,18 +736,40 @@ class VanguardDesktop:
             self.messagebox.showerror("Папка проекта", str(error), parent=self.window)
 
     def _select_backend(self, repo, backend_name):
-        if backend_name == "codex":
-            codex_account_status(self.cfg, self.root, require_chatgpt=True)
-            selected = dict(self.cfg["profiles"]["codex"])
-            from .cli import planner_for
-            return "codex", selected.get("model"), planner_for(selected, self.cfg, self.root, repo)
-        model = ensure_model(self.cfg, self.root, self.ui_state.get("model"), interactive=False,
-                             log=self.emit)
-        self.ui_state["model"] = model
-        save_json(self.ui_file, self.ui_state)
-        selected = {**self.cfg["profiles"]["lmstudio"], "model": model}
-        from .cli import client_for
-        return "lmstudio", model, client_for(selected, self.cfg)
+        from .cli import planner_for
+
+        name, selected = resolve_profile(self.cfg, backend_name)
+        authorize_codex(selected, self.root, codex_account_status)
+        if name == "lmstudio" and selected["backend"] == "local":
+            selected["model"] = ensure_model(self.cfg, self.root, selected.get("model") or self.ui_state.get("model"),
+                                             interactive=False, log=self.emit)
+            self.ui_state["model"] = selected["model"]
+            save_json(self.ui_file, self.ui_state)
+        return name, selected, planner_for(selected, self.cfg, self.root, repo)
+
+    def _clarify(self, repo, request, route, options):
+        from tkinter import simpledialog
+        from . import requirements_intake as intake
+
+        jobs = self.root / ".vanguard/jobs"
+        key = self.ui_state.get(route + "_intake")
+        old = intake.load_pending(jobs, jobs / key) if key else None
+        if (not old or old.get("completed") or old["request"] != request
+                or old["repo"] != str(repo) or old["options"] != options):
+            key = None
+
+        def ask(gap):
+            return simpledialog.askstring("Уточнение требований", f"[{gap['id']}] {gap['question']}",
+                                          parent=self.window)
+
+        job, state, decision = intake.receive(jobs, route, request, repo, options, intake_id=key, ask=ask)
+        if job:
+            self.ui_state[route + "_intake"] = job.name
+            save_json(self.ui_file, self.ui_state)
+        if decision["gaps"]:
+            self.status.set("Запрос отложен. Повторите подготовку, чтобы ответить на оставшиеся вопросы.")
+            return None
+        return job, state, decision
 
     def prepare(self):
         if self.voice_recording:
@@ -776,6 +784,10 @@ class VanguardDesktop:
         try:
             repo = self._repo()
             backend_name = self.backend.get()
+            intake = self._clarify(repo, request, "desktop", {"profile": backend_name})
+            if intake is None:
+                return
+            job, _, decision = intake
             self._save_state()
         except Exception as error:
             self.status.set(str(error))
@@ -785,10 +797,11 @@ class VanguardDesktop:
         self.status.set("Читаю структуру проекта и подготавливаю план…")
 
         def action():
-            worker_profile, model, planner = self._select_backend(repo, backend_name)
+            worker_profile, selected, planner = self._select_backend(repo, backend_name)
             self.emit("Изучаю проект, уточняю критерии и делю работу на небольшие проверяемые задачи…")
             return prepare_request(repo, request, self.root / ".vanguard" / "jobs", planner,
-                                  backend=worker_profile, model=model)
+                                  backend=worker_profile, model=selected.get("model"), job_dir=job, requirements=decision,
+                                  worker_backend=selected["backend"], skills_root=self.root / ".agents/skills")
 
         self._background(action, self._show_plan)
 
@@ -817,17 +830,20 @@ class VanguardDesktop:
         self._insert_chat("Ход работы", "", "activity_heading")
         self._background(lambda: execute_prepared_plan(
             prepared["job_dir"], worker_profile, model,
-            config_file=self.root / "harness.toml", on_output=self.emit), self._show_run_result)
+            config_file=self.config_file, on_output=self.emit), self._show_run_result)
 
     @staticmethod
     def _approval_text(plan):
         risk = plan.get("risk_review") or {"risk": "unassessed", "human_gate_required": True}
         threats = "; ".join(risk.get("threats", [])) or "не перечислены"
         controls = "; ".join(risk.get("controls", [])) or "не перечислены"
-        gate = risk.get("human_gate_required", True)
+        decision = evaluate_gate(plan)
+        reasons = decision["summary"]
+        detail = ("\nПричины обязательного подтверждения:\n- " + "\n- ".join(reasons)) if reasons else ""
         return (f"Риск по плану: {risk.get('risk', 'unassessed')}.\n"
                 f"Угрозы: {threats}.\nМеры: {controls}.\n"
-                f"Агент просит отдельный human gate: {'да' if gate else 'нет'}.\n\n"
+                f"Требуется подтверждение человека: {'да' if decision['required'] else 'нет'}."
+                f"{detail}\n\n"
                 "Проверьте инструкцию каждой задачи, разрешённые файлы и команды проверок в плане. "
                 "Запуск создаст изменения только в отдельных Git worktree; перенос в основную ветку остаётся отдельным review.")
 
@@ -862,6 +878,16 @@ class VanguardDesktop:
                 f"Продолжить задачу {state.get('run_id', state_path.parent.name)} для проекта:\n{state['repo']}?",
                 parent=self.window):
             return
+        profile = None
+        if saved_selection(routing) is None:
+            from tkinter import simpledialog
+
+            choices = ", ".join(self.cfg["profiles"])
+            profile = simpledialog.askstring("Профиль исполнителя", f"Укажите имя профиля ({choices}).",
+                                             parent=self.window)
+            if not profile or not profile.strip():
+                return
+            profile = profile.strip()
         self.active_job = self.jobs_dir / state_path.parent.name
         self.refresh_chats(select_job=self.active_job)
         self.progress_job = self.active_job
@@ -870,20 +896,9 @@ class VanguardDesktop:
         self._insert_chat("Продолжение работы", "Использую сохранённое состояние задачи.", "activity")
 
         def action():
-            backend = routing["selected"].get("backend")
-            if backend == "codex":
-                codex_account_status(self.cfg, self.root, require_chatgpt=True)
-                profile, model = "codex", routing["selected"].get("model")
-            elif backend == "hermes":
-                profile, model = "hermes", routing["selected"].get("model")
-            else:
-                profile = "lmstudio"
-                model = ensure_model(self.cfg, self.root, routing["selected"].get("model"),
-                                     interactive=False, log=self.emit)
-            argv = (["--config", str(self.root / "harness.toml")] if (self.root / "harness.toml").exists() else [])
-            argv += ["resume", str(state_path.parent), "--profile", profile, "--progress"]
-            if model:
-                argv.extend(["--model", model])
+            argv = ["--config", str(self.config_file), "resume", str(state_path.parent), "--progress"]
+            if profile:
+                argv.extend(["--profile", profile])
             self.emit("Возобновляю последнюю контрольную точку…")
             code = run_cli_stream(argv, self.root, self.emit)
             updated = json.loads(state_path.read_text(encoding="utf-8"))
@@ -925,6 +940,10 @@ class VanguardDesktop:
             return
         try:
             repo = self._repo()
+            intake = self._clarify(repo, question, "desktop-research", {})
+            if intake is None:
+                return
+            job, state, decision = intake
             if git(repo, "status", "--porcelain"):
                 raise ValueError("Перед созданием research-базы сохраните текущие изменения проекта в Git.")
         except Exception as error:
@@ -933,19 +952,21 @@ class VanguardDesktop:
         slug = "research-" + datetime.now().strftime("%Y%m%d-%H%M") + "-" + uuid.uuid4().hex[:4]
 
         def action():
-            result = init_workspace(repo, slug, question)
+            from .requirements_intake import complete
+            result = init_workspace(repo, slug, question, requirements_spec=decision["spec_block"])
+            complete(job, state)
             relative = result["workspace"].relative_to(repo).as_posix()
             git(repo, "add", relative)
             git(repo, "-c", "user.name=Vanguard", "-c", "user.email=vanguard@localhost",
                 "commit", "-m", f"docs: initialize research workspace {slug}")
             return result
 
-        self._background(action, lambda result: self._research_created(result, question, slug))
+        self._background(action, lambda result: self._research_created(result, question, slug, decision["spec_block"]))
 
-    def _research_created(self, result, question, slug):
+    def _research_created(self, result, question, slug, requirements=""):
         workspace = Path(result["workspace"])
         self._append_log(f"Создана и сохранена в Git база исследования: {workspace}")
-        prompt = (f"Проведи исследование: {question}\n\n"
+        prompt = (f"Продолжи работу по charter.md. Исходный вопрос — {question}\n{requirements}\n\n"
                   f"Используй проектное research-пространство `{workspace}`. Сначала прочитай charter и protocol; "
                   "дели вопрос на подзадачи, сохраняй проверяемые источники, atomic claims и evidence links, "
                   "в конце обнови synthesis и checkpoint. Разделяй подтверждённые выводы, гипотезы и пробелы. "
@@ -1017,7 +1038,7 @@ def main(argv=None):
         raise RuntimeError("Python installation does not include Tk; reinstall Python with Tcl/Tk support") from error
     try:
         cfg, root = config(args)
-        VanguardDesktop(tk, ttk, filedialog, messagebox, cfg, root).run()
+        VanguardDesktop(tk, ttk, filedialog, messagebox, cfg, root, config_file=args.config).run()
         return 0
     except Exception as error:
         try:

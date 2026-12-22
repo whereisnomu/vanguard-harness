@@ -1,0 +1,517 @@
+{
+  "version": 1,
+  "name": "M5: handoff и whole-run deadline",
+  "spec": "Сохранять semantic handoff и ограничивать полный run с безопасной отменой и неизменным бюджетом resume. Normative: docs/specs/harness-outcomes-2026.md; controller acceptance: docs/harness-outcomes-2026-acceptance.md. Legacy compatibility, no hidden provider fallback, no secret logging. Only declared files; task checks and independent controller gate precede promotion.",
+  "goal": {
+    "objective": "Сохранять semantic handoff и ограничивать полный run с безопасной отменой и неизменным бюджетом resume.",
+    "success_criteria": [
+      "AC-12: Handoff содержит статусы критериев, проверенную revision, changed artifacts, blockers и next action; fresh CLI call не называется native session resume",
+      "AC-13: Whole-run deadline действует на очередь, workers и checks; после истечения нет нового dispatch, owned subprocess завершён в cancellation grace, checkpoint сохранён",
+      "AC-14: Resume не обнуляет истраченный time budget и не повторяет unknown app effect; state мигрирует совместимо либо выдаёт явный blocker"
+    ],
+    "status": "active",
+    "next_action": "semantic-handoff",
+    "source": "user-request"
+  },
+  "prototype": {
+    "needed": false,
+    "artifact": "",
+    "reason": "Interfaces and bounded test scenarios are specified; this milestone implements a reviewed slice."
+  },
+  "risk_review": {
+    "risk": "moderate",
+    "human_gate_required": false,
+    "threats": [
+      "False acceptance or broken legacy resume",
+      "Mutation outside declared scope or disposable target",
+      "Unknown tool/provider readiness or incomplete usage"
+    ],
+    "controls": [
+      "Controller admission and scope review; no automatic route change",
+      "Exact revision evidence, negative cases and independent gate",
+      "Disposable targets; preserved user working copy; no external publication"
+    ]
+  },
+  "control_plane": {
+    "data_class": "internal",
+    "max_retries": 1
+  },
+  "tasks": [
+    {
+      "id": "semantic-handoff",
+      "title": "Bounded handoff с честным видом продолжения",
+      "role": "implementer",
+      "depends_on": [],
+      "paths": [
+        "src/vanguard/handoffs.py",
+        "src/vanguard/agents.py",
+        "tests/test_semantic_handoff.py"
+      ],
+      "skills": [],
+      "prompt": "Задача semantic-handoff: Bounded handoff с честным видом продолжения. Только этот вертикальный срез. Нормативная спецификация: docs/specs/harness-outcomes-2026.md, критерии AC-12. Входы для чтения: src/vanguard/sessions.py, src/vanguard/agents.py, src/vanguard/outcomes.py. Добавь safe semantic handoff для локального и opaque adapters с spec/revision binding. Не запускай второй planner/scheduler, не называй ephemeral/oneshot native session resume. При stale handoff не теряй текущую спецификацию и repository truth.\nПриёмка: 16KiB cap; no transcript/secret; Criteria/revision/artifacts/blockers/next action сохранены; Opaque CLI fresh_invocation distinct from native/local resume\nРазрешённые изменения: src/vanguard/handoffs.py, src/vanguard/agents.py, tests/test_semantic_handoff.py. Остальные файлы, планы, acceptance protocol и goldens не менять. Создай минимальный поведенческий тест, выполни RED на assertion нужного поведения (missing import/test/setup не RED), реализуй GREEN и повтори checks. Если новые public symbols ещё отсутствуют, достигни поведенческого RED через существующую границу или controller-approved сценарий, не засчитывай ImportError. Пакеты не устанавливать, Git refs/commit/merge/push не менять. Работай в назначенном worktree; до 900 секунд/24 turns и одного handoff. При отсутствии tool, scope или однозначного интерфейса сохрани blocker; не расширяй scope. Верни changed paths, RED/GREEN commands и реальные exits, artifact refs, blockers и next action. Контроллер повторяет проверки независимо. Вторая попытка только после диагностики.",
+      "checks": [
+        [
+          "{python}",
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_semantic_handoff.py",
+          "tests/test_continuation.py",
+          "tests/test_hermes_planning.py"
+        ],
+        [
+          "{python}",
+          "-m",
+          "ruff",
+          "check",
+          "src/vanguard/handoffs.py",
+          "src/vanguard/agents.py",
+          "tests/test_semantic_handoff.py"
+        ]
+      ],
+      "acceptance_criteria": [
+        "16KiB cap; no transcript/secret",
+        "Criteria/revision/artifacts/blockers/next action сохранены",
+        "Opaque CLI fresh_invocation distinct from native/local resume"
+      ],
+      "spec_criteria": [
+        "AC-12"
+      ],
+      "read_inputs": [
+        "src/vanguard/sessions.py",
+        "src/vanguard/agents.py",
+        "src/vanguard/outcomes.py"
+      ],
+      "execution_hints": {
+        "seconds": 900,
+        "turns": 24,
+        "max_new_attempts": 2,
+        "required_worker_tools": [
+          "files",
+          "terminal"
+        ],
+        "enforcement": "controller/profile until implemented; not current plan schema guarantees"
+      },
+      "test_files_created_or_extended_by_this_task": [
+        "tests/test_semantic_handoff.py",
+        "tests/test_continuation.py",
+        "tests/test_hermes_planning.py"
+      ],
+      "red_strategy": "Worker creates behavior test and observes assertion RED; no controller red field before test exists."
+    },
+    {
+      "id": "cancellable-process-budget",
+      "title": "Deadline-aware subprocess и check execution",
+      "role": "implementer",
+      "depends_on": [],
+      "paths": [
+        "src/vanguard/run_budget.py",
+        "src/vanguard/process.py",
+        "tests/test_cancellable_budget.py"
+      ],
+      "skills": [],
+      "prompt": "Задача cancellable-process-budget: Deadline-aware subprocess и check execution. Только этот вертикальный срез. Нормативная спецификация: docs/specs/harness-outcomes-2026.md, критерии AC-13, AC-14. Входы для чтения: src/vanguard/process.py, src/vanguard/coordination.py. Реализуй deadline ledger и optional cancel-aware process run. Не ограничивай только один HTTP timeout; cancellation tests используют реальный owned child tree. Сохраняй bounded stdout и безопасный stop reason. Grace5s, tolerance1s in tests.\nПриёмка: Optional deadline/cancel preserves legacy process API; Owned descendant termination bounded; Budget cannot increase on clock anomaly/restart\nРазрешённые изменения: src/vanguard/run_budget.py, src/vanguard/process.py, tests/test_cancellable_budget.py. Остальные файлы, планы, acceptance protocol и goldens не менять. Создай минимальный поведенческий тест, выполни RED на assertion нужного поведения (missing import/test/setup не RED), реализуй GREEN и повтори checks. Если новые public symbols ещё отсутствуют, достигни поведенческого RED через существующую границу или controller-approved сценарий, не засчитывай ImportError. Пакеты не устанавливать, Git refs/commit/merge/push не менять. Работай в назначенном worktree; до 900 секунд/24 turns и одного handoff. При отсутствии tool, scope или однозначного интерфейса сохрани blocker; не расширяй scope. Верни changed paths, RED/GREEN commands и реальные exits, artifact refs, blockers и next action. Контроллер повторяет проверки независимо. Вторая попытка только после диагностики.",
+      "checks": [
+        [
+          "{python}",
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_cancellable_budget.py",
+          "tests/test_process.py"
+        ],
+        [
+          "{python}",
+          "-m",
+          "ruff",
+          "check",
+          "src/vanguard/run_budget.py",
+          "src/vanguard/process.py",
+          "tests/test_cancellable_budget.py"
+        ]
+      ],
+      "acceptance_criteria": [
+        "Optional deadline/cancel preserves legacy process API",
+        "Owned descendant termination bounded",
+        "Budget cannot increase on clock anomaly/restart"
+      ],
+      "spec_criteria": [
+        "AC-13",
+        "AC-14"
+      ],
+      "read_inputs": [
+        "src/vanguard/process.py",
+        "src/vanguard/coordination.py"
+      ],
+      "execution_hints": {
+        "seconds": 900,
+        "turns": 24,
+        "max_new_attempts": 2,
+        "required_worker_tools": [
+          "files",
+          "terminal"
+        ],
+        "enforcement": "controller/profile until implemented; not current plan schema guarantees"
+      },
+      "test_files_created_or_extended_by_this_task": [
+        "tests/test_cancellable_budget.py",
+        "tests/test_process.py"
+      ],
+      "red_strategy": "Worker creates behavior test and observes assertion RED; no controller red field before test exists."
+    },
+    {
+      "id": "budget-envelope-contract",
+      "title": "Opt-in budget fields и совместимость envelope",
+      "role": "implementer",
+      "depends_on": [
+        "cancellable-process-budget"
+      ],
+      "paths": [
+        "src/vanguard/control_plane.py",
+        "tests/test_run_budget_contract.py"
+      ],
+      "skills": [],
+      "prompt": "Задача budget-envelope-contract: Opt-in budget fields и совместимость envelope. Только этот вертикальный срез. Нормативная спецификация: docs/specs/harness-outcomes-2026.md, критерии AC-13, AC-14. Входы для чтения: src/vanguard/run_budget.py, src/vanguard/control_plane.py. Добавь run_budget_seconds/cancellation_grace_seconds в optional control-plane contract. Не пересоздавай сохранённый envelope на resume; compatibility с old runs явно проверить.\nПриёмка: Optional run/grace fields bounded and versioned; Absent budget preserves old envelope hash semantics; Invalid/changed expiry rejected before execution\nРазрешённые изменения: src/vanguard/control_plane.py, tests/test_run_budget_contract.py. Остальные файлы, планы, acceptance protocol и goldens не менять. Создай минимальный поведенческий тест, выполни RED на assertion нужного поведения (missing import/test/setup не RED), реализуй GREEN и повтори checks. Если новые public symbols ещё отсутствуют, достигни поведенческого RED через существующую границу или controller-approved сценарий, не засчитывай ImportError. Пакеты не устанавливать, Git refs/commit/merge/push не менять. Работай в назначенном worktree; до 900 секунд/24 turns и одного handoff. При отсутствии tool, scope или однозначного интерфейса сохрани blocker; не расширяй scope. Верни changed paths, RED/GREEN commands и реальные exits, artifact refs, blockers и next action. Контроллер повторяет проверки независимо. Вторая попытка только после диагностики.",
+      "checks": [
+        [
+          "{python}",
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_run_budget_contract.py",
+          "tests/test_control_plane_envelope.py"
+        ],
+        [
+          "{python}",
+          "-m",
+          "ruff",
+          "check",
+          "src/vanguard/control_plane.py",
+          "tests/test_run_budget_contract.py"
+        ]
+      ],
+      "acceptance_criteria": [
+        "Optional run/grace fields bounded and versioned",
+        "Absent budget preserves old envelope hash semantics",
+        "Invalid/changed expiry rejected before execution"
+      ],
+      "spec_criteria": [
+        "AC-13",
+        "AC-14"
+      ],
+      "read_inputs": [
+        "src/vanguard/run_budget.py",
+        "src/vanguard/control_plane.py"
+      ],
+      "execution_hints": {
+        "seconds": 900,
+        "turns": 24,
+        "max_new_attempts": 2,
+        "required_worker_tools": [
+          "files",
+          "terminal"
+        ],
+        "enforcement": "controller/profile until implemented; not current plan schema guarantees"
+      },
+      "test_files_created_or_extended_by_this_task": [
+        "tests/test_run_budget_contract.py",
+        "tests/test_control_plane_envelope.py"
+      ],
+      "red_strategy": "Worker creates behavior test and observes assertion RED; no controller red field before test exists."
+    },
+    {
+      "id": "adapter-cancellation",
+      "title": "Отмена local HTTP и opaque CLI adapters",
+      "role": "implementer",
+      "depends_on": [
+        "semantic-handoff",
+        "cancellable-process-budget"
+      ],
+      "paths": [
+        "src/vanguard/agents.py",
+        "tests/test_adapter_cancellation.py"
+      ],
+      "skills": [],
+      "prompt": "Задача adapter-cancellation: Отмена local HTTP и opaque CLI adapters. Только этот вертикальный срез. Нормативная спецификация: docs/specs/harness-outcomes-2026.md, критерии AC-12, AC-13. Входы для чтения: src/vanguard/process.py, src/vanguard/run_budget.py, src/vanguard/handoffs.py. Проведи remaining deadline/cancel token через все worker adapters; HTTP call не может жить дольше оставшегося бюджета и grace. Preflight/model discovery также bounded. Используй synthetic HTTP server и owned subprocess, не живую модель в unit suite.\nПриёмка: Remaining deadline bounds local HTTP and owned CLI process; Cancellation preserves handoff and does not fabricate native resume; Legacy timeout behavior unchanged\nРазрешённые изменения: src/vanguard/agents.py, tests/test_adapter_cancellation.py. Остальные файлы, планы, acceptance protocol и goldens не менять. Создай минимальный поведенческий тест, выполни RED на assertion нужного поведения (missing import/test/setup не RED), реализуй GREEN и повтори checks. Если новые public symbols ещё отсутствуют, достигни поведенческого RED через существующую границу или controller-approved сценарий, не засчитывай ImportError. Пакеты не устанавливать, Git refs/commit/merge/push не менять. Работай в назначенном worktree; до 900 секунд/24 turns и одного handoff. При отсутствии tool, scope или однозначного интерфейса сохрани blocker; не расширяй scope. Верни changed paths, RED/GREEN commands и реальные exits, artifact refs, blockers и next action. Контроллер повторяет проверки независимо. Вторая попытка только после диагностики.",
+      "checks": [
+        [
+          "{python}",
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_adapter_cancellation.py",
+          "tests/test_agents.py"
+        ],
+        [
+          "{python}",
+          "-m",
+          "ruff",
+          "check",
+          "src/vanguard/agents.py",
+          "tests/test_adapter_cancellation.py"
+        ]
+      ],
+      "acceptance_criteria": [
+        "Remaining deadline bounds local HTTP and owned CLI process",
+        "Cancellation preserves handoff and does not fabricate native resume",
+        "Legacy timeout behavior unchanged"
+      ],
+      "spec_criteria": [
+        "AC-12",
+        "AC-13"
+      ],
+      "read_inputs": [
+        "src/vanguard/process.py",
+        "src/vanguard/run_budget.py",
+        "src/vanguard/handoffs.py"
+      ],
+      "execution_hints": {
+        "seconds": 900,
+        "turns": 24,
+        "max_new_attempts": 2,
+        "required_worker_tools": [
+          "files",
+          "terminal"
+        ],
+        "enforcement": "controller/profile until implemented; not current plan schema guarantees"
+      },
+      "test_files_created_or_extended_by_this_task": [
+        "tests/test_adapter_cancellation.py",
+        "tests/test_agents.py"
+      ],
+      "red_strategy": "Worker creates behavior test and observes assertion RED; no controller red field before test exists."
+    },
+    {
+      "id": "lease-wait-budget",
+      "title": "Deadline прерывает ожидание project lease",
+      "role": "implementer",
+      "depends_on": [
+        "cancellable-process-budget"
+      ],
+      "paths": [
+        "src/vanguard/coordination.py",
+        "tests/test_coordination_budget.py"
+      ],
+      "skills": [],
+      "prompt": "Задача lease-wait-budget: Deadline прерывает ожидание project lease. Только этот вертикальный срез. Нормативная спецификация: docs/specs/harness-outcomes-2026.md, критерии AC-13. Входы для чтения: src/vanguard/coordination.py, src/vanguard/run_budget.py. Добавь optional remaining deadline/cancel к lease wait, не меняй policy expiry других owners. Проверь реальный OS-lock/delayed owner сценарий и отсутствие нового dispatch после timeout.\nПриёмка: Lease wait consumes same run allowance; Expired wait exits without acquiring or releasing foreign lease; Existing heartbeat/lease expiry behavior unchanged\nРазрешённые изменения: src/vanguard/coordination.py, tests/test_coordination_budget.py. Остальные файлы, планы, acceptance protocol и goldens не менять. Создай минимальный поведенческий тест, выполни RED на assertion нужного поведения (missing import/test/setup не RED), реализуй GREEN и повтори checks. Если новые public symbols ещё отсутствуют, достигни поведенческого RED через существующую границу или controller-approved сценарий, не засчитывай ImportError. Пакеты не устанавливать, Git refs/commit/merge/push не менять. Работай в назначенном worktree; до 900 секунд/24 turns и одного handoff. При отсутствии tool, scope или однозначного интерфейса сохрани blocker; не расширяй scope. Верни changed paths, RED/GREEN commands и реальные exits, artifact refs, blockers и next action. Контроллер повторяет проверки независимо. Вторая попытка только после диагностики.",
+      "checks": [
+        [
+          "{python}",
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_coordination_budget.py",
+          "tests/test_coordination.py"
+        ],
+        [
+          "{python}",
+          "-m",
+          "ruff",
+          "check",
+          "src/vanguard/coordination.py",
+          "tests/test_coordination_budget.py"
+        ]
+      ],
+      "acceptance_criteria": [
+        "Lease wait consumes same run allowance",
+        "Expired wait exits without acquiring or releasing foreign lease",
+        "Existing heartbeat/lease expiry behavior unchanged"
+      ],
+      "spec_criteria": [
+        "AC-13"
+      ],
+      "read_inputs": [
+        "src/vanguard/coordination.py",
+        "src/vanguard/run_budget.py"
+      ],
+      "execution_hints": {
+        "seconds": 900,
+        "turns": 24,
+        "max_new_attempts": 2,
+        "required_worker_tools": [
+          "files",
+          "terminal"
+        ],
+        "enforcement": "controller/profile until implemented; not current plan schema guarantees"
+      },
+      "test_files_created_or_extended_by_this_task": [
+        "tests/test_coordination_budget.py",
+        "tests/test_coordination.py"
+      ],
+      "red_strategy": "Worker creates behavior test and observes assertion RED; no controller red field before test exists."
+    },
+    {
+      "id": "run-deadline-controller",
+      "title": "Run budget на lease, dispatch, workers и checks",
+      "role": "implementer",
+      "depends_on": [
+        "budget-envelope-contract",
+        "adapter-cancellation",
+        "lease-wait-budget"
+      ],
+      "paths": [
+        "src/vanguard/runner.py",
+        "tests/test_run_deadline.py"
+      ],
+      "skills": [],
+      "prompt": "Задача run-deadline-controller: Run budget на lease, dispatch, workers и checks. Только этот вертикальный срез. Нормативная спецификация: docs/specs/harness-outcomes-2026.md, критерии AC-13, AC-14. Входы для чтения: src/vanguard/run_budget.py, src/vanguard/process.py, src/vanguard/handoffs.py. Проведи optional run_budget_seconds/cancellation_grace через controller/coordination и all adapters. ThreadPool shutdown не должен бесконечно ждать uncancelled worker. В critical Git section сохраняй safe reconciliation state; app unknown не повторяй. Поддерживай opt-in schema и legacy absence.\nПриёмка: No new dispatch after deadline; owned worker/check stops; Lease wait counts; checkpoint preserved; No false complete during critical integration/unknown effect\nРазрешённые изменения: src/vanguard/runner.py, tests/test_run_deadline.py. Остальные файлы, планы, acceptance protocol и goldens не менять. Создай минимальный поведенческий тест, выполни RED на assertion нужного поведения (missing import/test/setup не RED), реализуй GREEN и повтори checks. Если новые public symbols ещё отсутствуют, достигни поведенческого RED через существующую границу или controller-approved сценарий, не засчитывай ImportError. Пакеты не устанавливать, Git refs/commit/merge/push не менять. Работай в назначенном worktree; до 900 секунд/24 turns и одного handoff. При отсутствии tool, scope или однозначного интерфейса сохрани blocker; не расширяй scope. Верни changed paths, RED/GREEN commands и реальные exits, artifact refs, blockers и next action. Контроллер повторяет проверки независимо. Вторая попытка только после диагностики.",
+      "checks": [
+        [
+          "{python}",
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_run_deadline.py",
+          "tests/test_control_plane_envelope.py",
+          "tests/test_coordination.py"
+        ],
+        [
+          "{python}",
+          "-m",
+          "ruff",
+          "check",
+          "src/vanguard/runner.py",
+          "tests/test_run_deadline.py"
+        ]
+      ],
+      "acceptance_criteria": [
+        "No new dispatch after deadline; owned worker/check stops",
+        "Lease wait counts; checkpoint preserved",
+        "No false complete during critical integration/unknown effect"
+      ],
+      "spec_criteria": [
+        "AC-13",
+        "AC-14"
+      ],
+      "read_inputs": [
+        "src/vanguard/run_budget.py",
+        "src/vanguard/process.py",
+        "src/vanguard/handoffs.py"
+      ],
+      "execution_hints": {
+        "seconds": 900,
+        "turns": 24,
+        "max_new_attempts": 2,
+        "required_worker_tools": [
+          "files",
+          "terminal"
+        ],
+        "enforcement": "controller/profile until implemented; not current plan schema guarantees"
+      },
+      "test_files_created_or_extended_by_this_task": [
+        "tests/test_run_deadline.py",
+        "tests/test_control_plane_envelope.py",
+        "tests/test_coordination.py"
+      ],
+      "red_strategy": "Worker creates behavior test and observes assertion RED; no controller red field before test exists."
+    },
+    {
+      "id": "deadline-resume-surfaces",
+      "title": "Resume бюджета и понятная диагностика остановки",
+      "role": "implementer",
+      "depends_on": [
+        "run-deadline-controller"
+      ],
+      "paths": [
+        "src/vanguard/cli.py",
+        "src/vanguard/mcp_server.py",
+        "src/vanguard/reconciliation.py",
+        "tests/test_deadline_resume.py"
+      ],
+      "skills": [],
+      "prompt": "Задача deadline-resume-surfaces: Resume бюджета и понятная диагностика остановки. Только этот вертикальный срез. Нормативная спецификация: docs/specs/harness-outcomes-2026.md, критерии AC-12, AC-13, AC-14. Входы для чтения: src/vanguard/runner.py, src/vanguard/run_budget.py, src/vanguard/reconciliation.py. Добавь доступные CLI/MCP status fields и совместимый admission optional deadline config. Resume не выдаёт новый бюджет без нового reviewed run; envelope hash semantics сохраняй. Восстановление unknown operation ведёт в reconcile, не generic retry.\nПриёмка: Restart does not reset expiry; Expired/clock-anomaly state blocked with actionable reason; Legacy run/resume and old envelope migration explicit\nРазрешённые изменения: src/vanguard/cli.py, src/vanguard/mcp_server.py, src/vanguard/reconciliation.py, tests/test_deadline_resume.py. Остальные файлы, планы, acceptance protocol и goldens не менять. Создай минимальный поведенческий тест, выполни RED на assertion нужного поведения (missing import/test/setup не RED), реализуй GREEN и повтори checks. Если новые public symbols ещё отсутствуют, достигни поведенческого RED через существующую границу или controller-approved сценарий, не засчитывай ImportError. Пакеты не устанавливать, Git refs/commit/merge/push не менять. Работай в назначенном worktree; до 900 секунд/24 turns и одного handoff. При отсутствии tool, scope или однозначного интерфейса сохрани blocker; не расширяй scope. Верни changed paths, RED/GREEN commands и реальные exits, artifact refs, blockers и next action. Контроллер повторяет проверки независимо. Вторая попытка только после диагностики.",
+      "checks": [
+        [
+          "{python}",
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_deadline_resume.py",
+          "tests/test_cli_continuation.py",
+          "tests/test_control_plane_reconciliation.py"
+        ],
+        [
+          "{python}",
+          "-m",
+          "ruff",
+          "check",
+          "src/vanguard/cli.py",
+          "src/vanguard/mcp_server.py",
+          "src/vanguard/reconciliation.py",
+          "tests/test_deadline_resume.py"
+        ]
+      ],
+      "acceptance_criteria": [
+        "Restart does not reset expiry",
+        "Expired/clock-anomaly state blocked with actionable reason",
+        "Legacy run/resume and old envelope migration explicit"
+      ],
+      "spec_criteria": [
+        "AC-12",
+        "AC-13",
+        "AC-14"
+      ],
+      "read_inputs": [
+        "src/vanguard/runner.py",
+        "src/vanguard/run_budget.py",
+        "src/vanguard/reconciliation.py"
+      ],
+      "execution_hints": {
+        "seconds": 900,
+        "turns": 24,
+        "max_new_attempts": 2,
+        "required_worker_tools": [
+          "files",
+          "terminal"
+        ],
+        "enforcement": "controller/profile until implemented; not current plan schema guarantees"
+      },
+      "test_files_created_or_extended_by_this_task": [
+        "tests/test_deadline_resume.py",
+        "tests/test_cli_continuation.py",
+        "tests/test_control_plane_reconciliation.py"
+      ],
+      "red_strategy": "Worker creates behavior test and observes assertion RED; no controller red field before test exists."
+    }
+  ],
+  "integration_checks": [
+    [
+      "{python}",
+      "-m",
+      "pytest",
+      "-q",
+      "tests/test_semantic_handoff.py",
+      "tests/test_cancellable_budget.py",
+      "tests/test_run_budget_contract.py",
+      "tests/test_adapter_cancellation.py",
+      "tests/test_coordination_budget.py",
+      "tests/test_run_deadline.py",
+      "tests/test_deadline_resume.py",
+      "tests/test_continuation.py",
+      "tests/test_process.py",
+      "tests/test_control_plane_envelope.py",
+      "tests/test_control_plane_reconciliation.py"
+    ],
+    [
+      "{python}",
+      "-m",
+      "ruff",
+      "check",
+      "src",
+      "tests",
+      "tools"
+    ]
+  ],
+  "execution_hints": {
+    "workers": 1,
+    "profile": null,
+    "model": null,
+    "start_requires": [
+      "G4 passed",
+      "M4 checked integration base"
+    ],
+    "controller_gate": "G5",
+    "launch_authorized_now": false,
+    "live_gate_required": false
+  }
+}

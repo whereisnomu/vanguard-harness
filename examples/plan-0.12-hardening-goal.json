@@ -1,0 +1,76 @@
+{
+  "version": 1,
+  "name": "Vanguard 0.12 hardening completion",
+  "spec": "Close the remaining P0/P1 risks from the 0.11.0 review inside the 0.12 hardening branch: out-of-band approval tokens, MCP version contract, dry-run plan inspection, release/version verification in a clean wheel, safe polling reads on Windows and PID-reuse protection. Keep the public CLI/MCP tests green.",
+  "goal": {
+    "objective": "Make the hardened Vanguard 0.12 install safe to approve and verify end-to-end before release.",
+    "success_criteria": [
+      "vanguard run_task requires a short-lived approval token written by `vanguard approve <task_id>` outside the model channel",
+      "MCP responses expose server_version and plan_schema, and a stale server version is visible in connect check",
+      "vanguard run --dry-run prints resolved argv, environment mode and writable paths without starting a worker",
+      "Full pytest suite and ruff pass on the branch",
+      "Wheel builds, contains bundled assets and passes a clean-environment smoke check",
+      "Polling readers on Windows do not block os.replace, and PID liveness checks compare process creation time"
+    ],
+    "status": "active",
+    "next_action": "Read the MCP server, CLI run path, process and storage modules, then implement the approval token first.",
+    "source": "user-request"
+  },
+  "risk_review": {
+    "risk": "moderate",
+    "human_gate_required": false,
+    "threats": [
+      "A model can self-approve a gated run through the approved=true tool argument",
+      "A stale MCP server can advertise an old tool set without warning",
+      "Evidence or state reads can fail on Windows during concurrent replace"
+    ],
+    "controls": [
+      "Approval token is created only by the CLI and expires quickly",
+      "Version and schema are returned in MCP status responses",
+      "Regression tests cover each change"
+    ]
+  },
+  "integration_checks": [["{python}", "-m", "pytest", "-q"]],
+  "tasks": [
+    {
+      "id": "approval-token",
+      "title": "Out-of-band approval token",
+      "prompt": "Add `vanguard approve <task_id>` and validate the token in MCP run/resume.",
+      "depends_on": [],
+      "paths": ["src/vanguard/mcp_server.py", "src/vanguard/cli.py", "src/vanguard/storage.py", "tests/"],
+      "checks": [["{python}", "-m", "pytest", "tests/test_paths_and_hardening.py", "-q"]]
+    },
+    {
+      "id": "version-contract",
+      "title": "MCP version and plan schema contract",
+      "prompt": "Expose server_version and plan_schema in MCP status and make connect check report mismatches.",
+      "depends_on": [],
+      "paths": ["src/vanguard/mcp_server.py", "src/vanguard/client_setup.py", "tests/"],
+      "checks": [["{python}", "-m", "pytest", "tests/test_paths_and_hardening.py", "-q"]]
+    },
+    {
+      "id": "dry-run",
+      "title": "Dry-run for prepared plans",
+      "prompt": "Add `vanguard run --dry-run` that prints argv, environment mode and writable paths without dispatching.",
+      "depends_on": [],
+      "paths": ["src/vanguard/cli.py", "tests/"],
+      "checks": [["{python}", "-m", "pytest", "tests/test_paths_and_hardening.py", "-q"]]
+    },
+    {
+      "id": "windows-safety",
+      "title": "Shared reads and PID creation time",
+      "prompt": "Use FILE_SHARE_DELETE readers for polled state and compare process creation time for PID liveness.",
+      "depends_on": [],
+      "paths": ["src/vanguard/storage.py", "src/vanguard/process.py", "src/vanguard/mcp_server.py", "tests/"],
+      "checks": [["{python}", "-m", "pytest", "tests/test_paths_and_hardening.py", "-q"]]
+    },
+    {
+      "id": "release-check",
+      "title": "Release verification",
+      "prompt": "Build the wheel, verify version single source and bundled assets, run a clean-environment smoke check.",
+      "depends_on": ["approval-token", "version-contract", "dry-run", "windows-safety"],
+      "paths": ["pyproject.toml", "src/vanguard/", "tests/", "tools/", "docs/HARDENING.md"],
+      "checks": [["{python}", "-m", "pytest", "-q"]]
+    }
+  ]
+}

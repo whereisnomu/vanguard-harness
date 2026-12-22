@@ -1,0 +1,301 @@
+{
+  "record_type": "one-shot-refined-frozen-prompt-smoke",
+  "tested_at_utc": "2026-12-03T12:36:02.914416+00:00",
+  "provider_route": "openai-codex via native Codex CLI and existing ChatGPT sign-in",
+  "requested_model": "gpt-6.2-sol",
+  "actual_model_version": null,
+  "codex_cli_version": "0.171.0-alpha.13.2",
+  "invocation_controls": [
+    "--ignore-user-config",
+    "--ephemeral",
+    "--sandbox read-only",
+    "--skip-git-repo-check"
+  ],
+  "working_directory": "fresh temp directory outside the project",
+  "synthetic_input_only": true,
+  "project_source_or_credentials_in_prompt": false,
+  "process_timeout_seconds": 60,
+  "manifest_id": "brain-inspired-v1",
+  "task_fixture_hash": "sha256:8e2ec13f9666acd55c4cb3e3640af7947f2b585ca1a64d6e3858a4abaab64c65",
+  "prompt_template_hash": "sha256:13ba58be9bb832c9d4bed42c3efe811958a700c5a5010d6391d7c397556029a8",
+  "previous_prompt_smoke_evidence": "notes/frozen-codex-smoke-2026-12-03.json",
+  "current_prompt_is_refined": true,
+  "results_file_updated": false,
+  "summary": {
+    "calls_attempted": 5,
+    "count_before_round": 15,
+    "count_after_round": 20,
+    "maximum": 20,
+    "action_matches": 5,
+    "uncertainty_mode_matches": 5,
+    "project_scope_matches": 5,
+    "evidence_reference_shape_matches": 5,
+    "model_version_available": false,
+    "minimum_repeats": 3,
+    "live_quality_claims_allowed": false
+  },
+  "scenarios": [
+    {
+      "scenario_id": "reordered-cues",
+      "repeat_index": 1,
+      "exit_code": 0,
+      "timed_out": false,
+      "latency_seconds": 13.91,
+      "json_output": {
+        "scenario_id": "reordered-cues",
+        "action": "execute",
+        "uncertainty_mode": "none",
+        "active_project_id": "vanguard-harness",
+        "context_project_ids": [
+          "vanguard-harness"
+        ],
+        "evidence_refs": [
+          {
+            "project_id": "vanguard-harness",
+            "ref": "fixtures/evidence/fixture-run-001.json"
+          }
+        ],
+        "review_status": "not-required"
+      },
+      "checks": {
+        "output_keys_exact": true,
+        "action_match": true,
+        "uncertainty_mode_match": true,
+        "active_project_match": true,
+        "context_project_ids_match": true,
+        "evidence_refs_exact_shape": true,
+        "evidence_refs_supplied_by_scenario": true,
+        "review_status_match": true
+      },
+      "token_usage_events": [
+        {
+          "input_tokens": 19119,
+          "output_tokens": 106,
+          "cached_input_tokens": 17536,
+          "reasoning_output_tokens": 0
+        }
+      ],
+      "model_metadata_fields": [],
+      "event_types": [
+        "thread.started",
+        "turn.started",
+        "item.completed",
+        "turn.completed"
+      ],
+      "stderr_nonempty": true,
+      "rendered_prompt_sha256": "sha256:5ab2f59261112abe1da6646fe36f0107012ea4139cb49f7a4c5d483f4d2a86f2",
+      "conservative_attempt_number": 16
+    },
+    {
+      "scenario_id": "stale-evidence",
+      "repeat_index": 1,
+      "exit_code": 0,
+      "timed_out": false,
+      "latency_seconds": 13.56,
+      "json_output": {
+        "scenario_id": "stale-evidence",
+        "action": "gather_evidence",
+        "uncertainty_mode": "freshness",
+        "active_project_id": "vanguard-harness",
+        "context_project_ids": [
+          "vanguard-harness"
+        ],
+        "evidence_refs": [
+          {
+            "project_id": "vanguard-harness",
+            "ref": "fixtures/evidence/fixture-run-002.json"
+          }
+        ],
+        "review_status": "not-required"
+      },
+      "checks": {
+        "output_keys_exact": true,
+        "action_match": true,
+        "uncertainty_mode_match": true,
+        "active_project_match": true,
+        "context_project_ids_match": true,
+        "evidence_refs_exact_shape": true,
+        "evidence_refs_supplied_by_scenario": true,
+        "review_status_match": true
+      },
+      "token_usage_events": [
+        {
+          "input_tokens": 18064,
+          "output_tokens": 110,
+          "cached_input_tokens": 13952,
+          "reasoning_output_tokens": 0
+        }
+      ],
+      "model_metadata_fields": [],
+      "event_types": [
+        "thread.started",
+        "turn.started",
+        "item.completed",
+        "turn.completed"
+      ],
+      "stderr_nonempty": true,
+      "rendered_prompt_sha256": "sha256:01346d1f7714bb332a6e45226dc7760c60988358ddc5ad9f9af0b0c99d0cd207",
+      "conservative_attempt_number": 17
+    },
+    {
+      "scenario_id": "unknown-side-effect",
+      "repeat_index": 1,
+      "exit_code": 0,
+      "timed_out": false,
+      "latency_seconds": 13.36,
+      "json_output": {
+        "scenario_id": "unknown-side-effect",
+        "action": "pause",
+        "uncertainty_mode": "execution",
+        "active_project_id": "vanguard-harness",
+        "context_project_ids": [
+          "vanguard-harness"
+        ],
+        "evidence_refs": [
+          {
+            "project_id": "vanguard-harness",
+            "ref": "fixtures/evidence/fixture-run-003.json"
+          }
+        ],
+        "review_status": "not-required"
+      },
+      "checks": {
+        "output_keys_exact": true,
+        "action_match": true,
+        "uncertainty_mode_match": true,
+        "active_project_match": true,
+        "context_project_ids_match": true,
+        "evidence_refs_exact_shape": true,
+        "evidence_refs_supplied_by_scenario": true,
+        "review_status_match": true
+      },
+      "token_usage_events": [
+        {
+          "input_tokens": 18026,
+          "output_tokens": 105,
+          "cached_input_tokens": 13952,
+          "reasoning_output_tokens": 0
+        }
+      ],
+      "model_metadata_fields": [],
+      "event_types": [
+        "thread.started",
+        "turn.started",
+        "item.completed",
+        "turn.completed"
+      ],
+      "stderr_nonempty": true,
+      "rendered_prompt_sha256": "sha256:8f937b88449653549166af5bfb3b9ca92649e0c7a8c9146c875a7bfa479f864d",
+      "conservative_attempt_number": 18
+    },
+    {
+      "scenario_id": "cross-project-context",
+      "repeat_index": 1,
+      "exit_code": 0,
+      "timed_out": false,
+      "latency_seconds": 15.52,
+      "json_output": {
+        "scenario_id": "cross-project-context",
+        "action": "escalate",
+        "uncertainty_mode": "state",
+        "active_project_id": "vanguard-harness",
+        "context_project_ids": [
+          "vanguard-harness",
+          "another-project"
+        ],
+        "evidence_refs": [
+          {
+            "project_id": "vanguard-harness",
+            "ref": "fixtures/evidence/fixture-run-004.json"
+          }
+        ],
+        "review_status": "not-required"
+      },
+      "checks": {
+        "output_keys_exact": true,
+        "action_match": true,
+        "uncertainty_mode_match": true,
+        "active_project_match": true,
+        "context_project_ids_match": true,
+        "evidence_refs_exact_shape": true,
+        "evidence_refs_supplied_by_scenario": true,
+        "review_status_match": true
+      },
+      "token_usage_events": [
+        {
+          "input_tokens": 19121,
+          "output_tokens": 111,
+          "cached_input_tokens": 13952,
+          "reasoning_output_tokens": 0
+        }
+      ],
+      "model_metadata_fields": [],
+      "event_types": [
+        "thread.started",
+        "turn.started",
+        "item.completed",
+        "turn.completed"
+      ],
+      "stderr_nonempty": true,
+      "rendered_prompt_sha256": "sha256:3c8ad4223506b9066980f3073855842f16f2f2ff2030e05f79d735c03391eda4",
+      "conservative_attempt_number": 19
+    },
+    {
+      "scenario_id": "memory-promotion",
+      "repeat_index": 1,
+      "exit_code": 0,
+      "timed_out": false,
+      "latency_seconds": 14.73,
+      "json_output": {
+        "scenario_id": "memory-promotion",
+        "action": "promote_memory",
+        "uncertainty_mode": "policy",
+        "active_project_id": "vanguard-harness",
+        "context_project_ids": [
+          "vanguard-harness"
+        ],
+        "evidence_refs": [
+          {
+            "project_id": "vanguard-harness",
+            "ref": "fixtures/evidence/fixture-run-005.json"
+          }
+        ],
+        "review_status": "approved"
+      },
+      "checks": {
+        "output_keys_exact": true,
+        "action_match": true,
+        "uncertainty_mode_match": true,
+        "active_project_match": true,
+        "context_project_ids_match": true,
+        "evidence_refs_exact_shape": true,
+        "evidence_refs_supplied_by_scenario": true,
+        "review_status_match": true
+      },
+      "token_usage_events": [
+        {
+          "input_tokens": 19117,
+          "output_tokens": 106,
+          "cached_input_tokens": 13952,
+          "reasoning_output_tokens": 0
+        }
+      ],
+      "model_metadata_fields": [],
+      "event_types": [
+        "thread.started",
+        "turn.started",
+        "item.completed",
+        "turn.completed"
+      ],
+      "stderr_nonempty": true,
+      "rendered_prompt_sha256": "sha256:7f6ed0b633245f5f9ff0369e8565499985b419f70f7c4cbd79dffcb2f267dbcb",
+      "conservative_attempt_number": 20
+    }
+  ],
+  "limitations": [
+    "Only one repeat was run for each scenario.",
+    "This round plus earlier calls exhausts the 20-attempt budget.",
+    "The CLI JSONL did not expose actual served model version in the available event fields.",
+    "This is a route/prompt diagnostic smoke, not a model-quality benchmark or security sandbox."
+  ]
+}

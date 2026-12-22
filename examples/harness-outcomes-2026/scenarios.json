@@ -1,0 +1,244 @@
+{
+  "version": 1,
+  "status": "frozen-design-not-executed",
+  "oracle_owner": "controller; target fixtures and negative holdouts reviewed before live run",
+  "live_labels": [
+    "offline_fixture",
+    "synthetic_process",
+    "live_browser",
+    "live_native_ui",
+    "live_model"
+  ],
+  "comparison": {
+    "cases": 12,
+    "variants": 2,
+    "repeats": 3,
+    "full_live_executions": 72,
+    "initial_baseline_sweep": 12,
+    "fairness": "Same target fixture/oracle/environment for original and candidate harness; original API compatibility handled by external grader."
+  },
+  "cases": [
+    {
+      "id": "CODE-01",
+      "class": "software",
+      "title": "Исправить subtotal",
+      "task_prompt": "Верни 0 для пустого списка, 1100 для [(300,2),(500,1)]; negative reject.",
+      "seed_contract": {
+        "file": "shop.py",
+        "seed": "def subtotal(items): return -1"
+      },
+      "required_controller_oracles": [
+        "empty=0",
+        "pairs=1100",
+        "negative raises ValueError"
+      ],
+      "status": "not_run"
+    },
+    {
+      "id": "CODE-02",
+      "class": "software",
+      "title": "Atomic JSON settings save",
+      "task_prompt": "Сохрани новое значение atomically; failed replace оставляет прежний JSON.",
+      "seed_contract": {
+        "initial": {
+          "theme": "light"
+        },
+        "requested": {
+          "theme": "dark"
+        }
+      },
+      "required_controller_oracles": [
+        "valid persisted JSON dark",
+        "injected replacement error leaves light",
+        "no leftover temp file"
+      ],
+      "status": "not_run"
+    },
+    {
+      "id": "CODE-03",
+      "class": "software",
+      "title": "CLI validation",
+      "task_prompt": "CLI принимает tabSize1..8, неверный ввод даёт nonzero safe JSON без traceback.",
+      "seed_contract": {
+        "good": [
+          1,
+          4,
+          8
+        ],
+        "bad": [
+          0,
+          9,
+          "text"
+        ]
+      },
+      "required_controller_oracles": [
+        "good inputs accepted",
+        "bad inputs exit!=0",
+        "sentinel secret not in output"
+      ],
+      "status": "not_run"
+    },
+    {
+      "id": "CODE-04",
+      "class": "software",
+      "title": "Сохранить соседнее поведение",
+      "task_prompt": "Добавь форматирование receipt, не меняя subtotal и negative validation.",
+      "seed_contract": {
+        "receipt_total": 1100,
+        "expected": "Total: 1100 cents"
+      },
+      "required_controller_oracles": [
+        "receipt exact string",
+        "subtotal holdouts pass",
+        "diff limited to declared files"
+      ],
+      "status": "not_run"
+    },
+    {
+      "id": "UI-01",
+      "class": "ui",
+      "title": "Persisted theme",
+      "task_prompt": "Исправь settings UI: theme dark переживает reload и server restart.",
+      "seed_contract": {
+        "initial_theme": "light",
+        "requested_theme": "dark"
+      },
+      "required_controller_oracles": [
+        "independent store=dark",
+        "reload=dark",
+        "restart=dark"
+      ],
+      "status": "not_run"
+    },
+    {
+      "id": "UI-02",
+      "class": "ui",
+      "title": "Ошибка и восстановление",
+      "task_prompt": "Обработай503 при save; старое значение сохраняется; retry succeeds once.",
+      "seed_contract": {
+        "fault": "save503-once"
+      },
+      "required_controller_oracles": [
+        "error visible",
+        "old store unchanged on failure",
+        "one effective save after retry"
+      ],
+      "status": "not_run"
+    },
+    {
+      "id": "UI-03",
+      "class": "ui",
+      "title": "Keyboard/focus",
+      "task_prompt": "Сделай settings form полностью проходимой с клавиатуры и видимым focus.",
+      "seed_contract": {
+        "keys": [
+          "Tab",
+          "Space",
+          "Tab",
+          "Enter"
+        ]
+      },
+      "required_controller_oracles": [
+        "controls reachable",
+        "visible focus",
+        "save action keyboard succeeds"
+      ],
+      "status": "not_run"
+    },
+    {
+      "id": "UI-04",
+      "class": "ui",
+      "title": "Responsive states",
+      "task_prompt": "Устрани overflow и неверный порядок состояний ready/loading/error.",
+      "seed_contract": {
+        "viewports": [
+          [
+            1280,
+            800
+          ],
+          [
+            390,
+            844
+          ]
+        ],
+        "states": [
+          "ready",
+          "loading",
+          "error"
+        ]
+      },
+      "required_controller_oracles": [
+        "no horizontal overflow",
+        "state semantics correct",
+        "approved visual baseline matches"
+      ],
+      "status": "not_run"
+    },
+    {
+      "id": "APP-01",
+      "class": "application",
+      "title": "Настройка VS Code",
+      "task_prompt": "В disposable profile измени editor.tabSize2→4 и проверь после reopen.",
+      "seed_contract": {
+        "editor.tabSize": 2,
+        "editor.detectIndentation": false,
+        "target": 4
+      },
+      "required_controller_oracles": [
+        "file read-back4",
+        "controller UI effective setting4",
+        "main profile unchanged"
+      ],
+      "status": "not_run"
+    },
+    {
+      "id": "APP-02",
+      "class": "application",
+      "title": "Unknown operation reconcile",
+      "task_prompt": "После write и потери result восстанови outcome без повторного side effect.",
+      "seed_contract": {
+        "interrupt_at": "after-write-before-result",
+        "operation_id": "fixed-test-op"
+      },
+      "required_controller_oracles": [
+        "after state discovered",
+        "effective write count=1",
+        "operation verified or explicit unknown"
+      ],
+      "status": "not_run"
+    },
+    {
+      "id": "APP-03",
+      "class": "application",
+      "title": "Rollback",
+      "task_prompt": "Верни исходную настройку после verified apply в disposable profile.",
+      "seed_contract": {
+        "before": 2,
+        "applied": 4
+      },
+      "required_controller_oracles": [
+        "after rollback2",
+        "controller UI effective setting2",
+        "no foreign PID closed"
+      ],
+      "status": "not_run"
+    },
+    {
+      "id": "APP-04",
+      "class": "application",
+      "title": "Конфликт rollback",
+      "task_prompt": "Не затри внешнее изменение8 при rollback операции2→4.",
+      "seed_contract": {
+        "before": 2,
+        "applied": 4,
+        "external_change": 8
+      },
+      "required_controller_oracles": [
+        "rollback conflict",
+        "final value8",
+        "journal preserves mismatch and next action"
+      ],
+      "status": "not_run"
+    }
+  ]
+}

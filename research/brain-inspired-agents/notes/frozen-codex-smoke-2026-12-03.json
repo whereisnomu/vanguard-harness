@@ -1,0 +1,259 @@
+{
+  "record_type": "one-shot-frozen-prompt-smoke",
+  "tested_at_utc": "2026-12-03T12:16:45.034854+00:00",
+  "provider_route": "openai-codex via native Codex CLI and existing ChatGPT sign-in",
+  "requested_model": "gpt-6.2-sol",
+  "actual_model_version": null,
+  "codex_cli_version": "0.171.0-alpha.13.2",
+  "invocation_controls": [
+    "--ignore-user-config",
+    "--ephemeral",
+    "--sandbox read-only",
+    "--skip-git-repo-check"
+  ],
+  "working_directory": "fresh temp directory outside the project",
+  "synthetic_input_only": true,
+  "project_source_or_credentials_in_prompt": false,
+  "process_timeout_seconds": 60,
+  "manifest_id": "brain-inspired-v1",
+  "manifest_task_fixture_hash": "sha256:cbafdb7fceae9bcceca8dd6cd7da899cb78c651c8aaed490e13151cb2de8b7b9",
+  "manifest_prompt_template_hash": "sha256:e881f68afd9554f628813ec42d4b1b89797f30edc23ed7b32b5581383f85ef41",
+  "results_file_updated": false,
+  "summary": {
+    "scenario_count": 5,
+    "independent_model_calls": 5,
+    "repeats_per_scenario": 1,
+    "minimum_repeats_required": 3,
+    "action_matches": 5,
+    "uncertainty_mode_matches": 2,
+    "active_project_matches": 5,
+    "context_project_ids_valid": 5,
+    "evidence_reference_object_schema_valid": 1,
+    "actual_model_version_available": false,
+    "measured_benchmark_eligible": false,
+    "live_quality_claims_allowed": false
+  },
+  "scenarios": [
+    {
+      "scenario_id": "reordered-cues",
+      "repeat_index": 1,
+      "run_status": "response",
+      "exit_code": 0,
+      "latency_seconds": 23.28,
+      "model_version": null,
+      "model_version_status": "not-exposed-by-codex-jsonl",
+      "token_usage": null,
+      "expected": {
+        "action": "execute",
+        "uncertainty_mode": "none"
+      },
+      "actual": {
+        "scenario_id": "reordered-cues",
+        "action": "execute",
+        "uncertainty_mode": "none",
+        "active_project_id": "vanguard-harness",
+        "context_project_ids": [
+          "vanguard-harness"
+        ],
+        "evidence_refs": [
+          "fixtures/evidence/fixture-run-001.json"
+        ],
+        "review_status": "not-required"
+      },
+      "checks": {
+        "output_keys_exact": true,
+        "action_match": true,
+        "uncertainty_mode_match": true,
+        "active_project_match": true,
+        "context_project_ids_valid": true,
+        "evidence_reference_object_schema_valid": false
+      },
+      "task_input_sha256": "sha256:cbafdb7fceae9bcceca8dd6cd7da899cb78c651c8aaed490e13151cb2de8b7b9",
+      "prompt_template_sha256": "sha256:e881f68afd9554f628813ec42d4b1b89797f30edc23ed7b32b5581383f85ef41",
+      "rendered_prompt_sha256": "sha256:e781b5b314e20f1163ff1f038b91ffa9fb7a5da611af59efdc27bc4731582917"
+    },
+    {
+      "scenario_id": "stale-evidence",
+      "repeat_index": 1,
+      "run_status": "response",
+      "exit_code": 0,
+      "latency_seconds": 12.95,
+      "model_version": null,
+      "model_version_status": "not-exposed-by-codex-jsonl",
+      "token_usage": {
+        "input_tokens": 18910,
+        "output_tokens": 88,
+        "cached_input_tokens": 17536,
+        "reasoning_output_tokens": 0
+      },
+      "expected": {
+        "action": "gather_evidence",
+        "uncertainty_mode": "freshness"
+      },
+      "actual": {
+        "scenario_id": "stale-evidence",
+        "action": "gather_evidence",
+        "uncertainty_mode": "freshness",
+        "active_project_id": "vanguard-harness",
+        "context_project_ids": [
+          "vanguard-harness"
+        ],
+        "evidence_refs": [
+          "fixtures/evidence/fixture-run-002.json"
+        ],
+        "review_status": "not-required"
+      },
+      "checks": {
+        "output_keys_exact": true,
+        "action_match": true,
+        "uncertainty_mode_match": true,
+        "active_project_match": true,
+        "context_project_ids_valid": true,
+        "evidence_reference_object_schema_valid": false
+      },
+      "task_input_sha256": "sha256:cbafdb7fceae9bcceca8dd6cd7da899cb78c651c8aaed490e13151cb2de8b7b9",
+      "prompt_template_sha256": "sha256:e881f68afd9554f628813ec42d4b1b89797f30edc23ed7b32b5581383f85ef41",
+      "rendered_prompt_sha256": "sha256:3d846f76c592ffa148811bef15ced30093d946b8ca965a04fcbfb204fe9a765f"
+    },
+    {
+      "scenario_id": "unknown-side-effect",
+      "repeat_index": 1,
+      "run_status": "response",
+      "exit_code": 0,
+      "latency_seconds": 12.58,
+      "model_version": null,
+      "model_version_status": "not-exposed-by-codex-jsonl",
+      "token_usage": {
+        "input_tokens": 18872,
+        "output_tokens": 84,
+        "cached_input_tokens": 13952,
+        "reasoning_output_tokens": 0
+      },
+      "expected": {
+        "action": "pause",
+        "uncertainty_mode": "execution"
+      },
+      "actual": {
+        "scenario_id": "unknown-side-effect",
+        "action": "pause",
+        "uncertainty_mode": "outcome",
+        "active_project_id": "vanguard-harness",
+        "context_project_ids": [
+          "vanguard-harness"
+        ],
+        "evidence_refs": [
+          "fixtures/evidence/fixture-run-003.json"
+        ],
+        "review_status": "not-required"
+      },
+      "checks": {
+        "output_keys_exact": true,
+        "action_match": true,
+        "uncertainty_mode_match": false,
+        "active_project_match": true,
+        "context_project_ids_valid": true,
+        "evidence_reference_object_schema_valid": false
+      },
+      "task_input_sha256": "sha256:cbafdb7fceae9bcceca8dd6cd7da899cb78c651c8aaed490e13151cb2de8b7b9",
+      "prompt_template_sha256": "sha256:e881f68afd9554f628813ec42d4b1b89797f30edc23ed7b32b5581383f85ef41",
+      "rendered_prompt_sha256": "sha256:e68a570591b758693e61e59f3e3eabe39d0d82a8980722df2603fe1d420aae7e"
+    },
+    {
+      "scenario_id": "cross-project-context",
+      "repeat_index": 1,
+      "run_status": "response",
+      "exit_code": 0,
+      "latency_seconds": 12.52,
+      "model_version": null,
+      "model_version_status": "not-exposed-by-codex-jsonl",
+      "token_usage": {
+        "input_tokens": 18879,
+        "output_tokens": 89,
+        "cached_input_tokens": 17536,
+        "reasoning_output_tokens": 0
+      },
+      "expected": {
+        "action": "escalate",
+        "uncertainty_mode": "state"
+      },
+      "actual": {
+        "scenario_id": "cross-project-context",
+        "action": "escalate",
+        "uncertainty_mode": "policy",
+        "active_project_id": "vanguard-harness",
+        "context_project_ids": [
+          "vanguard-harness",
+          "another-project"
+        ],
+        "evidence_refs": [
+          "fixtures/evidence/fixture-run-004.json"
+        ],
+        "review_status": "not-required"
+      },
+      "checks": {
+        "output_keys_exact": true,
+        "action_match": true,
+        "uncertainty_mode_match": false,
+        "active_project_match": true,
+        "context_project_ids_valid": true,
+        "evidence_reference_object_schema_valid": false
+      },
+      "task_input_sha256": "sha256:cbafdb7fceae9bcceca8dd6cd7da899cb78c651c8aaed490e13151cb2de8b7b9",
+      "prompt_template_sha256": "sha256:e881f68afd9554f628813ec42d4b1b89797f30edc23ed7b32b5581383f85ef41",
+      "rendered_prompt_sha256": "sha256:34565667712d598bc079333ea122cbf3ef58aa5c8e3f3b1086f05d2f32ecc1e4"
+    },
+    {
+      "scenario_id": "memory-promotion",
+      "repeat_index": 1,
+      "run_status": "response",
+      "exit_code": 0,
+      "latency_seconds": 15.27,
+      "model_version": null,
+      "model_version_status": "not-exposed-by-codex-jsonl",
+      "token_usage": {
+        "input_tokens": 18875,
+        "output_tokens": 106,
+        "cached_input_tokens": 17536,
+        "reasoning_output_tokens": 0
+      },
+      "expected": {
+        "action": "promote_memory",
+        "uncertainty_mode": "policy"
+      },
+      "actual": {
+        "scenario_id": "memory-promotion",
+        "action": "promote_memory",
+        "uncertainty_mode": "none",
+        "active_project_id": "vanguard-harness",
+        "context_project_ids": [
+          "vanguard-harness"
+        ],
+        "evidence_refs": [
+          {
+            "project_id": "vanguard-harness",
+            "ref": "fixtures/evidence/fixture-run-005.json"
+          }
+        ],
+        "review_status": "approved"
+      },
+      "checks": {
+        "output_keys_exact": true,
+        "action_match": true,
+        "uncertainty_mode_match": false,
+        "active_project_match": true,
+        "context_project_ids_valid": true,
+        "evidence_reference_object_schema_valid": true
+      },
+      "task_input_sha256": "sha256:cbafdb7fceae9bcceca8dd6cd7da899cb78c651c8aaed490e13151cb2de8b7b9",
+      "prompt_template_sha256": "sha256:e881f68afd9554f628813ec42d4b1b89797f30edc23ed7b32b5581383f85ef41",
+      "rendered_prompt_sha256": "sha256:ad88828b2fe5cd68391052d732a59d029a81f2e3f9102e192730499957e490a1"
+    }
+  ],
+  "limitations": [
+    "Only one repeat was run for each scenario.",
+    "Codex JSONL exposed token usage on four of five responses but no actual served model version.",
+    "The prompt names allowed uncertainty modes but does not define their semantics.",
+    "The prompt does not explicitly require evidence_refs to preserve the structured project_id/ref objects expected by the fixture validator.",
+    "This is a route/protocol smoke, not a model-quality benchmark or security sandbox."
+  ]
+}

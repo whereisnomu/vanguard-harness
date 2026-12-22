@@ -14,8 +14,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from .agents import ChatClient, make_plan, private
-from .contracts import ContractError
-from .process import git, run
+from .contracts import ContractError, RouteError
+from .process import background_process_kwargs, git, run
+from .profiles import DEFAULT_PROFILE, authorize_codex, resolve_profile, saved_runtime, saved_selection
 from .storage import save_json, write_bytes
 
 
@@ -34,8 +35,9 @@ def create_project(path):
 
 
 def execute_request(repo, request, jobs_dir, planner, model, approve, config_file=None, max_sessions=None,
-                    worker_profile="lmstudio"):
-    prepared = prepare_request(repo, request, jobs_dir, planner, backend=worker_profile, model=model)
+                    worker_profile=DEFAULT_PROFILE, *, requirements=None, job_dir=None, worker_backend=None, skills_root=None):
+    prepared = prepare_request(repo, request, jobs_dir, planner, backend=worker_profile, model=model,
+                               requirements=requirements, job_dir=job_dir, worker_backend=worker_backend, skills_root=skills_root)
     if not approve(prepared["plan"], prepared["plan_path"]):
         return {**prepared, "status": "planned"}
     from .cli import main as cli_main
@@ -43,24 +45,42 @@ def execute_request(repo, request, jobs_dir, planner, model, approve, config_fil
                                  runner=cli_main)
 
 
-def prepare_request(repo, request, jobs_dir, planner, backend="lmstudio", model=None):
+def prepare_request(repo, request, jobs_dir, planner, backend=DEFAULT_PROFILE, model=None, *,
+                    requirements=None, job_dir=None, worker_backend=None, skills_root=None, mode="write"):
     """Create durable intake, design and task artifacts without starting workers."""
     repo = Path(repo).resolve()
+    if mode == "audit":
+        from .audit_snapshot import create_snapshot
+        return create_snapshot(repo)
+    if mode != "write":
+        raise ValueError("Preparation mode must be write or audit")
     if not request.strip():
         raise ValueError("Describe the desired result first")
+    from .requirements_formalizer import require_ready
+    if requirements is None:
+        requirements = require_ready(request)
+    if requirements["gaps"]:
+        raise ValueError("Unresolved requirements")
     base_head = git(repo, "rev-parse", "HEAD")
     if git(repo, "status", "--porcelain"):
         raise ValueError("Project must be clean; save existing user changes before starting")
-    job = Path(jobs_dir) / uuid.uuid4().hex[:12]
-    job.mkdir(parents=True, exist_ok=False)
+    job = job_dir or Path(jobs_dir) / uuid.uuid4().hex[:12]
+    if job_dir is None:
+        job.mkdir(parents=True, exist_ok=False)
+    elif (job.resolve().parent != Path(jobs_dir).resolve() or (job / "plan.json").exists()
+          or (job / "lifecycle.json").exists()):
+        raise ValueError("Invalid or already planned intake")
     request_path, plan_path = job / "request.md", job / "plan.json"
     write_bytes(request_path, request.encode())
     files = [f for f in git(repo, "ls-files").splitlines() if not private(f)]
     original_request = request
     for attempt in range(2):
         try:
-            plan = make_plan(planner, request, files)
+            plan = make_plan(planner, request, files, requirements=requirements,
+                             worker_backend=worker_backend or backend, skills_root=skills_root)
             break
+        except RouteError:
+            raise
         except (ContractError, json.JSONDecodeError) as error:
             if attempt == 1:
                 raise
@@ -105,6 +125,8 @@ def execute_prepared_plan(job_dir, worker_profile, model=None, config_file=None,
     """Execute an approved saved plan after confirming the source tree has not changed."""
     from .cli import ROOT
 
+    if not worker_profile:
+        raise ValueError("Saved plan has no worker profile. Prepare it again with an explicit profile.")
     job = Path(job_dir).resolve()
     manifest_path, plan_path = job / "lifecycle.json", job / "plan.json"
     lifecycle = json.loads(manifest_path.read_text(encoding="utf-8"))
@@ -124,7 +146,7 @@ def execute_prepared_plan(job_dir, worker_profile, model=None, config_file=None,
     root = Path(config_file).resolve().parent if config_file else ROOT
     argv = (["--config", str(config_file)] if config_file else []) + [
         "run", str(plan_path), "--repo", str(repo), "--run-dir", str(run_dir),
-        "--profile", worker_profile, "--progress"]
+        "--profile", worker_profile, "--progress", "--base-head", lifecycle["base_head"]]
     if model:
         argv.extend(["--model", model])
     if max_sessions is not None:
@@ -138,7 +160,7 @@ def execute_prepared_plan(job_dir, worker_profile, model=None, config_file=None,
         try:
             process = subprocess.Popen([cli_python, "-m", "vanguard.cli", *argv], cwd=root, env=env,
                                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-                                       encoding="utf-8", errors="replace")
+                                       encoding="utf-8", errors="replace", **background_process_kwargs())
             for line in process.stdout:
                 if on_output:
                     on_output(line.rstrip("\r\n"))
@@ -259,17 +281,12 @@ def resumable_runs(root):
     fixtures = (root / ".vanguard/demo").resolve()
     saved = []
     for state_path in (root / ".vanguard/runs").glob("*/state.json"):
-        runtime_path = state_path.parent / "runtime.json"
-        if not runtime_path.exists():
-            continue
         data = json.loads(state_path.read_text(encoding="utf-8"))
-        routing = json.loads(runtime_path.read_text(encoding="utf-8"))
-        if data.get("status") == "complete" or routing.get("selected", {}).get("backend") not in (
-                "local", "codex", "hermes"):
+        if data.get("status") == "complete":
             continue
         if Path(data["repo"]).resolve().is_relative_to(fixtures):
             continue
-        saved.append((state_path, data, routing))
+        saved.append((state_path, data, saved_runtime(state_path.parent)))
     saved.sort(key=lambda row: row[0].stat().st_mtime, reverse=True)
     return saved
 
@@ -285,15 +302,18 @@ def show_result(result):
     print("Основная рабочая копия проекта сохраняется. Готовые изменения находятся в отдельной ветке.")
 
 
-def menu(cfg, root):
-    from .cli import client_for, main as cli_main, planner_for
+def menu(cfg, root, config_file=None):
+    from .cli import main as cli_main, planner_for
     root = Path(root)
+    config_file = Path(config_file).resolve() if config_file else root / "harness.toml"
+    config_args = ["--config", str(config_file)] if config_file.is_file() else []
     while True:
         print("\nVANGUARD — агенты\n1. Новая задача\n2. Продолжить сохранённую работу\n"
               "3. Проверить / загрузить LM Studio\n4. Проверочный пример с реальным локальным агентом\n"
               "5. Проверить вход Codex / ChatGPT\n6. Создать исследовательское пространство\n"
               "7. Инициализировать общую базу знаний\n"
-              "8. Посмотреть самообучение Harness и проверить предложения\n0. Выход")
+              "8. Посмотреть самообучение Harness и проверить предложения\n"
+              "9. Найти и просмотреть прошлую сессию\n0. Выход")
         try:
             option = input("Выбор [1]: ").strip() or "1"
             if option == "0":
@@ -304,7 +324,11 @@ def menu(cfg, root):
                 continue
             if option == "4":
                 model = ensure_model(cfg, root)
-                result = run([sys.executable, str(root / "tools/demo.py"), "--profile", "lmstudio", "--model", model],
+                demo = root / "tools/demo.py"
+                if not demo.is_file():
+                    print("Демо-скрипт не входит в установленный пакет (tools/demo.py отсутствует).")
+                    continue
+                result = run([sys.executable, str(demo), "--profile", "lmstudio", "--model", model],
                              root, 1800)
                 print(result["output"])
                 continue
@@ -319,12 +343,12 @@ def menu(cfg, root):
                 repo_text = input("Папка Git-проекта для материалов исследования: ").strip().strip('"')
                 slug = input("Короткий ID латиницей, например ai-safety: ").strip()
                 question = input("Главный исследовательский вопрос: ").strip()
-                code = cli_main(["--config", str(root / "harness.toml"), "research", "init", "--repo", repo_text,
+                code = cli_main([*config_args, "research", "init", "--repo", repo_text,
                                  "--slug", slug, "--question", question])
                 print("Создание завершилось с кодом", code)
                 continue
             if option == "7":
-                code = cli_main(["--config", str(root / "harness.toml"), "research", "kb-init"])
+                code = cli_main([*config_args, "research", "kb-init"])
                 print("Инициализация общей базы знаний завершилась с кодом", code)
                 continue
             if option == "8":
@@ -334,7 +358,7 @@ def menu(cfg, root):
                     print("Укажите папку проекта.")
                     continue
                 repo = Path(repo_text).expanduser().resolve()
-                code = cli_main(["--config", str(root / "harness.toml"), "learn", "status",
+                code = cli_main([*config_args, "learn", "status",
                                  "--repo", str(repo)])
                 report = project_learning_dir(root / ".vanguard/learning", repo) / "REPORT.json"
                 if code == 0 and report.exists():
@@ -349,10 +373,28 @@ def menu(cfg, root):
                                 continue
                             decision = input("a — принять урок, r — отклонить [Enter — пропустить]: ").strip().lower()
                             if decision in ("a", "r"):
-                                review_code = cli_main(["--config", str(root / "harness.toml"), "learn", "review",
+                                review_code = cli_main([*config_args, "learn", "review",
                                                         "--repo", str(repo), "--proposal", proposal_id,
                                                         "--decision", "approve" if decision == "a" else "reject"])
                                 print("Review завершён с кодом", review_code)
+                continue
+            if option == "9":
+                repo_text = input("Путь к Git-проекту: ").strip().strip('"')
+                client = input("Источник [harness/codex/opencode/pi, Enter — harness]: ").strip().lower() or "harness"
+                code = cli_main([*config_args, "sessions", "list", "--client", client,
+                                 "--repo", repo_text or "."])
+                if code != 0:
+                    continue
+                session_id = input("Точный ID сессии для просмотра (Enter — закончить): ").strip()
+                if not session_id:
+                    continue
+                code = cli_main([*config_args, "sessions", "show", "--client", client,
+                                 "--id", session_id, "--repo", repo_text or "."])
+                if code == 0:
+                    target_task = input("Задача для локального handoff preview (Enter — пропустить): ").strip()
+                    if target_task:
+                        cli_main([*config_args, "sessions", "handoff", "--client", client,
+                                  "--id", session_id, "--repo", repo_text or ".", "--task", target_task])
                 continue
             if option == "2":
                 saved = resumable_runs(root)
@@ -369,25 +411,18 @@ def menu(cfg, root):
                     print("Этот запуск завершился ошибкой. Сначала изучите state.json; "
                           "явный --retry-failed начинает новую попытку и сохраняет старую.")
                     continue
-                backend = routing["selected"]["backend"]
-                profile = "codex" if backend == "codex" else "hermes" if backend == "hermes" else "lmstudio"
-                argv = ["--config", str(root / "harness.toml"), "resume", str(path.parent),
-                        "--profile", profile, "--progress"]
-                if backend == "codex":
-                    codex_account_status(cfg, root, require_chatgpt=True)
-                    if routing["selected"].get("model"):
-                        argv.extend(["--model", routing["selected"]["model"]])
-                elif backend == "hermes":
-                    if routing["selected"].get("model"):
-                        argv.extend(["--model", routing["selected"]["model"]])
-                else:
-                    model = ensure_model(cfg, root, routing["selected"].get("model"))
-                    argv.extend(["--model", model])
+                argv = [*config_args, "resume", str(path.parent), "--progress"]
+                if saved_selection(routing) is None:
+                    profile = input("Профиль не сохранён. Укажите имя профиля для продолжения: ").strip()
+                    if not profile:
+                        continue
+                    resolve_profile(cfg, profile)
+                    argv.extend(["--profile", profile])
                 code = cli_main(argv)
                 print("Продолжение завершилось с кодом", code)
                 continue
             if option != "1":
-                print("Выберите пункт 0–8.")
+                print("Выберите пункт 0–9.")
                 continue
             raw_path = input("Папка проекта (существующий Git-проект или новая пустая папка): ").strip().strip('"')
             if not raw_path:
@@ -405,20 +440,30 @@ def menu(cfg, root):
             while (line := input()) != ".":
                 lines.append(line)
             request = "\n".join(lines).strip()
-            engine = input("Исполнитель [1=Codex с ChatGPT Plus, 2=LM Studio]: ").strip() or "1"
-            if engine == "1":
-                codex_account_status(cfg, root, require_chatgpt=True)
-                selected = cfg["profiles"]["codex"]
-                model = selected.get("model")
-                planner = planner_for(selected, cfg, root, repo)
-                worker_profile = "codex"
-            elif engine == "2":
-                model = ensure_model(cfg, root)
-                selected = {**cfg["profiles"]["lmstudio"], "model": model}
-                planner = client_for(selected, cfg)
-                worker_profile = "lmstudio"
+            from . import requirements_intake as intake
+            jobs = root / ".vanguard/jobs"
+            if request.startswith("/resume "):
+                job = jobs / request.split(maxsplit=1)[1]
+                state = intake.load_pending(jobs, job)
+                if (not state or state.get("completed") or state["route"] != "menu"
+                        or state["repo"] != str(repo)):
+                    raise ValueError("Нет ожидающего запроса с таким ID в этом проекте")
+                request, decision = state["request"], None
             else:
-                raise ValueError("Выберите 1 для Codex или 2 для LM Studio")
+                job, state, decision = intake.start(jobs, "menu", request, repo, {})
+            if job:
+                decision = intake.collect(job, state, decision)
+                if decision["gaps"]:
+                    print("Для продолжения введите вместо запроса /resume", job.name)
+                    continue
+            choices = ", ".join(cfg.get("profiles", {}))
+            engine = input(f"Профиль исполнителя ({choices}, Enter — по умолчанию): ").strip()
+            worker_profile, selected = resolve_profile(cfg, {"1": "codex", "2": "lmstudio"}.get(engine, engine))
+            authorize_codex(selected, root, codex_account_status)
+            if worker_profile == "lmstudio" and selected["backend"] == "local":
+                selected["model"] = ensure_model(cfg, root, selected.get("model"))
+            model = selected.get("model")
+            planner = planner_for(selected, cfg, root, repo)
             def approve(plan, path):
                 print("\n" + plan["name"] + "\n" + plan["spec"])
                 for i, task in enumerate(plan["tasks"], 1):
@@ -429,7 +474,9 @@ def menu(cfg, root):
                 return input("Enter — запустить этот план; n — только сохранить: ").strip().lower() not in ("n", "нет")
             print("Готовлю спецификацию и небольшие задачи…")
             result = execute_request(repo, request, root / ".vanguard/jobs", planner, model, approve,
-                                     config_file=root / "harness.toml", worker_profile=worker_profile)
+                                     config_file=config_file, worker_profile=worker_profile,
+                                     requirements=decision, job_dir=job, worker_backend=selected["backend"],
+                                     skills_root=root / ".agents/skills")
             show_result(result)
         except (EOFError, KeyboardInterrupt):
             print("\nВыход. Уже записанные контрольные точки остаются на диске.")
@@ -444,7 +491,7 @@ def main():
     parser.add_argument("--config")
     args = parser.parse_args()
     cfg, root = config(args)
-    return menu(cfg, root)
+    return menu(cfg, root, config_file=args.config)
 
 
 if __name__ == "__main__":

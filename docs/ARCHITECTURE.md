@@ -1,6 +1,8 @@
 # System Design
 
-Статус: headless-архитектура 0.9.3; 28.11.2026.
+Схема ниже учитывает формализацию требований от 20.12.2026. Старый SVG показывает срез 0.9.3.
+[Карта входов до и после](../research/prompt-intake/architecture.html) и
+[контракт формализатора](specs/requirements-formalizer-ru.md) описывают точные границы.
 
 ![Архитектура Vanguard Harness 0.9.3](architecture-vanguard.svg)
 
@@ -12,12 +14,18 @@ flowchart LR
     C --> SK[Portable Agent Skill<br/>vanguard-orchestrator]
     C <-->|локальный stdio MCP| A[client_setup.py · mcp_server.py]
     C -->|терминальный режим| CL[cli.py]
-    A --> L[launcher.py<br/>request · plan · lifecycle]
-    CL --> L
-    L --> GO[Durable Goal<br/>objective · criteria · next action]
-    GO --> P[Планировщик<br/>Codex Plus · LM Studio · Hermes CLI]
-    P --> K[contracts.py<br/>risk · spec · task DAG]
+    A --> F
+    CL -->|новый запрос| F
+    DT[Desktop · голос] --> F
+    F[requirements_formalizer.py] -->|вопросы| Q[requirements_intake.py<br/>ответы по ID]
+    Q -->|уточнение| F
+    F -->|готово| L[launcher.py или CLI plan]
+    L --> P[agents.make_plan<br/>Codex · LM Studio · Hermes]
+    P --> K[contracts.py<br/>goal · risk · spec · task DAG]
+    CL -->|готовый JSON · resume| K
     K --> R[runner.py<br/>resume · checkpoints · gates]
+    R --> CP[control_plane.py<br/>run envelope · policy/operation evidence]
+    R --> CO[coordination.py<br/>project leases · heartbeat · queue]
     R --> W[Workers<br/>малые задачи · отдельные контексты]
     W -. web-задача .-> FB[Локальный browser_batch MCP]
     FB --> E[Edge · loopback origin]
@@ -27,12 +35,14 @@ flowchart LR
     G --> I[Интеграция<br/>последовательные gates]
     I --> O[Integration branch<br/>evidence · review]
     R <-->|jobs · runs · checkpoints| D[.vanguard на диске]
-    A <-->|init · status · validate| RE[research/<slug><br/>в Git-проекте]
+    F -->|research init| RE[research/&lt;slug&gt;<br/>в Git-проекте]
+    A -->|status · validate| RE
     C -->|актуальные источники| RE
     RE --> RV[Provenance validation]
     RV -->|review человеком| KB[Отдельная общая Knowledge Base]
     I --> M[SQLite<br/>короткая память проекта]
-    M -. выбранный экспорт .-> H[Honcho, opt-in]
+    M -. проверенный экспорт, явный flush .-> H[Honcho, opt-in]
+    H -. ранжированные идентификаторы .-> M
     R --> LR[learning.py<br/>повторные сигналы]
     LR --> LP[Review proposal]
     LP -->|approve человеком| M
@@ -41,6 +51,14 @@ flowchart LR
 ```
 
 ## Границы компонентов
+
+- Перед выбором модели `requirements_formalizer.py` выделяет применимые условия и вопросы.
+  Клиент дополняет их смысловой проверкой. `requirements_intake.py` хранит незаконченные
+  постановки в `.vanguard/jobs/<id>/requirements.json`. У них ещё нет плана для запуска.
+- При импорте анализируется подтверждённая новая цель. История не заполняет поля.
+  Контроллер переносит условия в начало спецификации до хеширования. Исследование получает их в
+  `charter.md`. Команда `steer` проверяет новый текст перед постановкой в очередь локального исполнителя.
+  Готовые планы и их продолжение сохраняют прежний контракт.
 
 - `mcp_server.py`: local stdio API между чатом и durable workflow. Проверяет Git-root, размер
   постановки и task ID, сохраняет hash плана, запускает detached worker и отдаёт компактный статус.
@@ -64,6 +82,21 @@ flowchart LR
 - `runner.py`: готовность DAG, ограничения одновременной записи, OS-lock одного запуска,
   worktree, machine-readable Git snapshots, коммиты, merge, gates, атомарные снимки состояния и
   продолжение. Агентская Git-процедура — в [GIT-FOR-AGENTS.md](GIT-FOR-AGENTS.md).
+- `evaluation.py`: controller-owned versioned manifests for each task/attempt and run-level
+  checks. It records phase transitions, redacted argv shape, durations, exit codes and Git
+  revisions without copying prompts, transcripts or worker payloads. `evaluation_replay.py`
+  exposes only metadata summaries and built-in read-only Git diagnostics; replay is explicitly
+  diagnostic and never an acceptance verdict.
+- `control_plane.py`: versioned run envelope, optional task-scoped dispatch envelope и fail-closed
+  metadata contracts для policy decision и operation evidence. Новый run сохраняет
+  `run-envelope.json`/`control-plane.jsonl`; при `VANGUARD_CONTROL_PLANE=1` охваченные локальные
+  model/tool seams дополнительно пишут `envelope.json`/`dispatch.jsonl`. Это application policy
+  boundary, а не OS sandbox; Codex/Hermes subprocess internals остаются opaque. Raw
+  prompt/response/secret поля схемами запрещены.
+- `coordination.py`: project-scoped OS-locked registry literal path leases. Непересекающиеся
+  планы могут работать параллельно; пересекающиеся ждут bounded lease с heartbeat и crash expiry.
+  Release проверяет run/owner, а MCP/CLI показывают ожидание и владельца. Это coordination guard,
+  не OS sandbox и не автоматическое разрешение Git-конфликтов.
 - `agents.py`: адаптеры Hermes/Codex и ограниченный OpenAI-compatible tool loop. Hermes planner
   запускается tool-less в `safe-mode`, Hermes worker получает только `file,terminal`; provider и
   credentials изолированы от плана. Выбранные skills подмешиваются только текущей задаче.
@@ -85,7 +118,8 @@ flowchart LR
   действия, а Hub analytics отключён. Локальный worker получает ограниченный catalog lookup;
   запуск app CLI выполняет shell-capable Codex/Hermes.
 - `process.py`: argv без оболочки, таймауты с остановкой дерева процессов, ограниченный вывод.
-- `memory.py`: SQLite, поиск только в нужном проекте, ссылка на evidence обязательна.
+- `memory.py`: реестр фактов SQLite, проектный кэш, очередь доставки и фасад поиска.
+- `honcho_memory.py`: проектный адрес назначения, непрозрачные идентификаторы и транспорт Honcho.
 - `learning.py`: отчёты по завершённым запускам и повторным категориям ошибок; создаёт только
   review-предложения, а одобренные уроки подаёт похожей задаче как неприоритетную подсказку.
 - `launcher.py`: durable task intake, hash плана, lifecycle manifest и запуск проверенной постановки.
@@ -127,11 +161,21 @@ resume.
 
 ## Состояние и восстановление
 
-`plan.json`, `SPEC.md`, `state.json`, `events.jsonl` и `evidence/` лежат в каталоге запуска.
+`plan.json`, `SPEC.md`, `state.json`, `events.jsonl`, `run-envelope.json`,
+`control-plane.jsonl`, `coordination.json` и `evidence/` лежат в каталоге запуска. Project lease
+registry лежит отдельно под `.vanguard/coordination/`. `run-envelope.json` проверяется
+при `resume`; журнал control plane не переписывается и отклоняет повреждённые/противоречивые
+records.
 `state.json` записывается через replace временного файла. OS-lock снимается операционной системой
 при падении процесса. Resume требует того же проекта и hash плана, чистой integration-копии и
 ожидаемого HEAD. Уже объединённые задачи не запускаются снова. Неудачные попытки сохраняются;
 `--retry-failed` создаёт новые worktree и ветки.
+
+Для forensic-разбора дополнительно сохраняется `evaluation/<task>/<attempt>.json` и
+`evaluation/run.json`. Эти записи намеренно имеют `provenance: "unverified"`: общий диск между
+worker и контроллером не является защитной границей. Контроллер всё равно повторяет acceptance,
+integration и final checks собственным вызовом; `vanguard evidence-replay` не может изменить
+worktree и не может авторизовать принятие результата.
 
 Если процесс упал между Git-merge-коммитом и записью state, либо кто-то вручную изменил
 integration HEAD/файлы, resume останавливается для разбора. Полностью транзакционной связи между
@@ -164,14 +208,21 @@ worktree. В ней хранятся спецификация, явные зам
 
 ## Память
 
-Локальная память — короткое проверенное резюме результата + commit + evidence, изолированные
-абсолютным путём проекта. Это не семантический RAG и не аналог пользовательского моделирования Honcho.
-Последние три факта возвращаются исполнителю как дополнительный контекст; при расхождении
-источники и текущее состояние репозитория имеют приоритет.
+Артефакты запуска и evidence остаются источником истины. SQLite хранит проверенные факты с
+локальными указателями на evidence, кэш ссылок и устойчивую очередь доставки. Поиск ограничен
+абсолютным путём проекта. Runner передаёт исполнителю до трёх проверенных фактов.
 
-Honcho — опциональный серверный слой. `honcho-sync` отправляет выбранные сообщения SDK-клиентом;
-автоматическое чтение профилей Honcho во все задания в этой версии не реализовано.
-Для возможностей памяти внутри Hermes используется официальный Honcho Memory Provider Plugin.
+При `memory.backend = "honcho"` и полной конфигурации CLI и runner передают текст поискового
+запроса в отдельный workspace проекта. SQLite сопоставляет ранжированные идентификаторы факта
+и версии evidence с текущим локальным реестром. При сбое используются сохранённые ссылки или
+локальный поиск со статусом `degraded`. При `backend = "sqlite"` работает прежний локальный поиск.
+
+Новые факты с явно одобренным фрагментом и записью очереди сохраняются одной транзакцией.
+`memory migrate` ставит в очередь выбранные фрагменты существующих фактов. Запись в Honcho
+инициирует оператор командой `memory flush` или `memory retry`. Неопределённый исход фиксируется
+перед отправкой. `retry` сверяет его с подтверждёнными сообщениями и повторяет доставку для
+записей со статусом `retryable`, чей запрос на запись не начинался.
+См. [локальный пример и процедуру восстановления](../examples/honcho-memory.md).
 
 ## Долгосрочное исследование
 
@@ -182,8 +233,11 @@ Honcho — опциональный серверный слой. `honcho-sync` �
 Соседняя общая база содержит только предложения до ручного review; автоматического продвижения
 в `topics/` нет. Навык `vanguard-research` автоматически применяет CLI checkpoint во внешнем агенте
 и `save_progress` в ограниченном Harness worker; пользователь не должен вызывать эти команды сам.
-У локального LM Studio агента сетевого поиска пока нет. Полный вывод и оставшиеся границы приведены в
-[LONG-RUNNING-RESEARCH.md](LONG-RUNNING-RESEARCH.md).
+Встроенный LocalWorker поддерживает опциональный поиск Google и DuckDuckGo через Obscura CDP только
+при включённом оператором `[web_search].enabled` и явном согласии researcher-задачи. Результаты
+недоверенные; произвольного `web_fetch` нет. Реальный CDP endpoint и его изоляция/egress требуют
+отдельной эксплуатационной проверки ([спецификация](specs/localworker-obscura-search.md)). Полный вывод
+и остальные границы приведены в [LONG-RUNNING-RESEARCH.md](LONG-RUNNING-RESEARCH.md).
 
 ## Реальные ограничения
 
@@ -194,12 +248,21 @@ Worktree — изоляция рабочих копий, а не доступа 
 Фильтр приватных путей не является DLP-системой: пользователь сам отвечает за допустимость контекста
 при выборе удалённого API. Логи могут содержать исходный код и результаты инструментов.
 
-Важно: внешние acceptance-команды контроллер запускает через `process.run` от имени пользователя;
+Важно: по умолчанию внешние acceptance-команды контроллер запускает через `process.run` от имени пользователя;
 это не означает, что они наследуют sandbox Codex worker. После подтверждённого MCP-запуска worker
 использует sandbox и policy своего профиля Codex. Для недоверенного кода нужна дополнительная
 изоляция процессов, очищенное окружение и более узкие лимиты до запуска проекта. Подробный анализ
 и план усиления находятся в [LONG-RUNNING-RESEARCH.md](LONG-RUNNING-RESEARCH.md).
+Опциональный режим контейнерных проверок описан в
+[harness-reliability.md](specs/harness-reliability.md).
+
+Control-plane P0 фиксирует metadata, а P1 перехватывает охваченные локальные model/tool calls до
+dispatch и оставляет redacted evidence. Это всё ещё не short-lived identity, egress boundary или
+OS sandbox; для внешних subprocess нужен отдельный P2 gateway.
 
 Независимое содержательное ревью не заменяется зелёными тестами. Навык `code-review` доступен;
 перед переносом integration в основную ветку проверьте спецификацию и diff отдельным проходом.
 Runtime не выдаёт качество текста или семантическую корректность за факт из exit code.
+
+Практические выводы из сравнения других harness приведены в
+[Agent harnesses guide](AGENT-HARNESSES-GUIDE.md).

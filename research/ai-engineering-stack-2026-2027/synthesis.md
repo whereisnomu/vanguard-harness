@@ -1,5 +1,15 @@
 # Synthesis: AI-engineering stack beyond a harness
 
+## Актуализация: 1 декабря 2026, текущий Vanguard
+
+Новый кодовый аудит и мнение о приоритетах находятся в [аудите](notes/2026-12-01-harness-gap-audit.md), с независимыми заметками по runtime и UI/apps. Нижележащий срез от 29 ноября сохраняется как исторический: в частности, C-021 и старая gap table **не описывают отсутствие evaluation manifests/replay в сегодняшнем коде**. Эти возможности уже реализованы; связь критериев с артефактами пользовательского результата остаётся частичной. [C-022]
+
+Главные ближайшие улучшения: capability preflight (default Hermes и Codex-only browser), независимая UI/app outcome-приёмка и evidence, read-only planning для dirty tree; затем app-state adapters с read-back/reopen/rollback, backend-aware handoffs и run deadlines. Есть routing, частичные budgets и controller verification; расширять их нужно по измеренному baseline. [C-023] [C-024] [C-025] [C-026] [C-028]
+
+Потенциальный performance hotspot: повторение проверок всех ранее объединённых задач и полных fingerprints. Квадратичное число check executions при указанной форме DAG следует из кода, но реальная задержка не замерена. Предложен bounded paired pilot по времени до принятого результата и исправлениям человеком. Приоритеты — инженерные гипотезы; primary guidance не доказывает эффект на Vanguard. [C-027] [C-029]
+
+Проверены актуальные официальные материалы о context engineering, MCP, visual/a11y testing, UI Automation и Windows connectors. Windows ODR документация содержит prerelease-оговорку; наличие connector на данном ПК не проверялось. Изменены только исследовательские артефакты, без реализации, установки, Git mutations или обновления общей KB. [S-044] [S-045] [S-046] [S-047] [S-048] [S-049] [S-050] [S-051]
+
 **Дата среза:** 29 ноября 2026 года. **Горизонт:** конец 2026 → сценарии подготовки к 2027.
 **Статус:** evidence-backed draft, готов к человеческому review. Это не certification Vanguard,
 не юридическое заключение и не обещание экономии.
@@ -145,6 +155,47 @@ provider/model, tool name, status, latency, token classes, evidence IDs и hashe
 оправданы только при наблюдаемом спросе: многодневные ожидания/несколько машин, ручная стоимость
 reconciliation, стабильные labels, повторяемые outcomes и достаточная trace completeness. Если
 сигнала нет, остаются ручные `pause/resume`, deterministic routing и local files. [C-015]
+
+## Дополнительный срез: evaluation и debugging агентов, 29 ноября 2026
+
+Новые первичные материалы из США, Китая и международных проектов усиливают, но не отменяют
+предыдущую карту. OpenAI, Anthropic, NIST, OpenTelemetry и Google сходятся в разделении
+`trace/trajectory → verifiable outcome → graders → decision`; финальный текст не является
+достаточным oracle. Нужны code/deterministic checks, model rubric и human calibration, а
+точные версии scenario, evaluator, harness, model, environment и commit должны сохраняться.
+Arguments/results промптов и инструментов по умолчанию должны оставаться redacted или digest-only.
+[C-016] [C-017] [C-018]
+
+Китайская линия добавляет практические акценты: AgentBench — bounded interactive environments и
+playback; ToolBench — typed tool selection/arguments и multi-tool traces; AgentBoard — progress
+rate и state-distance вместо одной бинарной success; Qwen DeepPlanning — hidden constraints и
+rule-based verification; AgentCompass — независимые `benchmark × harness × environment × model`
+и возобновляемый runtime; CAICT — runtime/memory/tools/orchestration/operations/trust и
+baseline/static/dynamic/consistency safety. Это переносится в Vanguard как ScenarioSpec,
+typed tool/state checkers, `pass^k`, failure taxonomy и deterministic replay только в disposable
+fixtures. [C-019] [C-020]
+
+Локальный аудит уточнил текущую границу: Vanguard уже отделяет worker от controller checks,
+Git scope, checkpoints и evidence, но IDs распадаются между `events.jsonl`, checkpoints,
+adapter traces и control-plane records. Отсутствуют единый trace graph, eval manifest, reducer/
+replay и read-only forensic debug surface. Следовательно, P0 должен углубить существующий
+`control_plane.py`/runner seam, а не добавлять второй orchestrator: `ScenarioSpec → Attempt →
+Trace → Outcome → Graders → Gate`, с `unknown` и `inconclusive` как честными результатами.
+[C-021]
+
+### Решение по внедрению
+
+- **Внедрить первым:** repo-local versioned eval manifest, canonical redacted trace metadata,
+  deterministic outcome/tool/state checkers, state-transition matrix, replay/fault fixtures и
+  read-only debug/status command.
+- **Внедрить после baseline:** OTel-compatible adapter, model-based diagnostic judge,
+  human-calibrated holdout, cost/quality dashboard и repeat-trial `pass^k` report.
+- **Не внедрять сейчас:** hosted eval platform as core dependency, autonomous evaluator/policy
+  mutation, raw prompt/hidden-reasoning capture, real external-side-effect replay и новый
+  orchestrator.
+
+Эти рекомендации — engineering decisions for a bounded pilot, не утверждение universal benchmark
+или production certification. [C-017] [C-018] [C-020]
 
 ## Пилотный scorecard
 
