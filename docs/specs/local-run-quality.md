@@ -4,7 +4,7 @@ Status: implemented vertical slice.
 
 The gate is opt-in. A caller supplies a local manifest and a local evaluator
 response to `vanguard quality-evaluate MANIFEST EVALUATOR_JSON`. The Python
-seam is `vanguard.quality.evaluate_quality(manifest, response)`.
+seam is `vanguard.local_run_quality.evaluate_quality(manifest, response)`.
 
 The manifest identifies one local artifact, its integer version, SHA-256,
 rubric version, required criterion IDs, and a bounded revision budget. The

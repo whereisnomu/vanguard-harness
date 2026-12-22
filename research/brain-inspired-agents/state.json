@@ -3,32 +3,54 @@
   "id": "brain-inspired-agents",
   "repo": "C:\\Users\\admin\\Desktop\\projects\\vanguard-harness",
   "question": "Какие проверенные механизмы нейробиологии, нейрофизики и нейрохимии можно безопасно перенести в архитектуру агентного harness для лучшей памяти, планирования, контроля, неопределённости, обучения и восстановления, и что из этого следует интегрировать в Vanguard?",
-  "phase": "searching",
+  "phase": "review",
   "created_at": "2026-11-28T10:37:44.420550+00:00",
-  "updated_at": "2026-11-28T13:25:00.000000+00:00",
-  "next_action": "Проверить сохранённый diff и Hermes gateway/runtime diagnostics; не повторять Luna smoke без конкретного изменения, поскольку оба Codex candidate arm дали timeout",
+  "updated_at": "2026-12-03T13:15:41Z",
+  "next_action": "Provider-call budget v2 is exhausted at 30/30. Preserve frozen v1 results: 14/15 complete contract passes, with reordered-cues repeat 2 returning policy where the fixture expects none. Offline review found a plausible ambiguity around an already approved non-memory human gate; any future prompt clarification must be versioned and re-hashed, not applied to frozen v1. No further provider calls until a new explicit budget and acceptable route/version telemetry are established.",
   "done": [
-    "Quality gate завершён: 154 теста passed, 3 skipped, Ruff, demo, diff-check и research validate зелёные; код и research records зафиксированы коммитом 4352d4f",
-    "Дневной план materialized: exact Luna IDs and provider split recorded; Codex OAuth and Bedrock routes are not conflated; timeboxed live, fixture and review phases defined",
-    "Bedrock readiness checked without exposing secrets: AWS CLI and AWS/BEDROCK credential environment names are absent, so Luna live arm is provider-unavailable",
-    "Frozen benchmark contract validated: valid fixture passes; cross-project data, unknown uncertainty mode, and promotion without review are rejected; live quality claims remain disabled",
-    "Independent GPT-5.6 Luna and GPT-6 Luna reviews completed with the same verdict: current provider-unavailable, future Bedrock route pilot-only; no live quality claims made",
-    "Non-Bedrock candidate profiles added for existing openai-codex OAuth; direct openai-api remains a separately keyed option, with no silent model fallback",
-    "Bounded 45-second Codex smoke for gpt-5.6-luna and gpt-6-luna completed with timeout for both; no semantic quality claim made"
+    "Used the final five budgeted Codex CLI attempts on the refreshed frozen prompt, one per scenario. All five responses exactly matched expected action, uncertainty mode, project/context scope, structured scenario-supplied evidence references, and review status; token usage was present for all five. No response exposed actual served model version. Evidence: notes/frozen-codex-smoke-refined-2026-12-03.json. Conservative attempt count is now 20/20 (10 historical + 5 original frozen round + 5 refined round). No further provider calls under this plan. This remains one repeat per scenario, not a benchmark, and live_quality_claims_allowed=false.",
+    "Static local audit: installed codex-cli 0.171.0-alpha.13.2 generated the experimental app-server JSON schemas successfully (exit 0; 483 schema files in a temporary directory; zero provider calls). The protocol exposes ThreadStartResponse.model/modelProvider and ModelReroutedNotification.fromModel/toModel. Model catalog entries expose identifiers and display names but no served backend build/version field. This existing route therefore does not meet the benchmark manifest's actual model-version gate.",
+    "The superseding selected-route smoke completed ten additional synthetic Codex CLI attempts under v2, bringing conservative attempts to 30/30. Across the prior refined repeat and these ten calls, there are three repeats per scenario: 14/15 outputs passed the full contract. The sole mismatch was reordered-cues repeat 2, which returned uncertainty_mode=policy instead of expected none; all seven other checks matched. The other 14 outputs passed. All ten new processes exited 0 without timeout, token usage was present 10/10, model metadata was absent 10/10, and actual served model version remains unknown. This is exploratory route evidence only; the manifest measured-live-arm gate remains closed and live_quality_claims_allowed=false."
   ],
   "open_questions": [
-    "Какой frozen benchmark и telemetry schema нужны для selective replay и typed uncertainty modes?",
-    "Есть ли в рабочем окружении разрешённый AWS Bedrock route для openai.gpt-5.6-luna и openai.gpt-6-luna без раскрытия credentials?",
-    "Когда Hermes gateway будет доступен для bounded Codex probes после WinError 10061 и timeout 124?",
-    "Какая локальная fixture-проверка должна быть выполнена до открытия Luna live arm?",
-    "Какой human-reviewed provider setup и region policy разрешают Bedrock Luna live pilot?",
-    "Какой Hermes/Boto3 dependency and region preflight should gate selecting the Luna profiles?",
-    "Does the authenticated Codex account catalog expose gpt-5.6-luna or gpt-6-luna?",
-    "What concrete Hermes gateway/runtime change is needed before repeating the Luna smoke?"
+    "Does an already approved non-memory human execution gate map to uncertainty none or policy? Frozen v1 does not resolve this boundary; clarify only in a versioned prompt before any future run.",
+    "Does any already installed authorized route expose backend build/version metadata in a response, beyond the Codex app-server's selected model/provider and reroute IDs?",
+    "Will a superseding plan retain the manifest's model-version gate or explicitly limit claims to selected route/model identifiers?",
+    "What concrete Hermes gateway/runtime change is needed before another provider smoke?"
   ],
   "budget": {
     "max_sessions": 8,
     "max_minutes": 480,
-    "max_model_calls": 20
-  }
+    "max_model_calls": 30,
+    "conservative_model_call_attempts_counted": 30,
+    "conservative_model_call_attempts_remaining": 0,
+    "attempt_count_basis": {
+      "historical_before_current_turn": 10,
+      "initial_frozen_smoke": 5,
+      "refined_frozen_smoke": 5,
+      "historical_breakdown": [
+        "2 Codex Luna timeouts",
+        "2 Hermes gateway failures",
+        "1 guided Codex route smoke",
+        "5 exploratory Codex probes"
+      ],
+      "excluded": [
+        "Hermes profile timeout 124: auth_probed=false; treated as preflight rather than model call"
+      ],
+      "note": "Conservative attempt accounting; no actual served model version was exposed."
+    },
+    "additional_attempt_budget": 10,
+    "current_plan_id": "codex-selected-route-repeat-smoke-v2-2026-12-03",
+    "note": "Superseding route-specific exploratory smoke budget: ten additional attempts, no model-quality claim because actual served version is unknown."
+  },
+  "superseded_budget_plans": [
+    {
+      "plan_id": "brain-inspired-agents-provider-smoke-v1",
+      "max_model_calls": 20,
+      "attempts_counted_when_superseded": 20,
+      "attempts_remaining_when_superseded": 0,
+      "superseded_at_utc": "2026-12-03T12:58:43Z",
+      "superseded_by": "codex-selected-route-repeat-smoke-v2-2026-12-03"
+    }
+  ]
 }

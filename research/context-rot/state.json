@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "id": "context-rot",
+  "repo": "C:\\Users\\admin\\Desktop\\projects\\vanguard-harness",
+  "question": "Что подтверждают исследования о деградации качества LLM при длинном и загрязнённом контексте, как отличить это от других ошибок и какие проверяемые механизмы должен применять Vanguard для защиты текущей задачи, истории Codex и handoff между моделями?",
+  "phase": "review",
+  "created_at": "2026-12-10T13:38:39.607324+00:00",
+  "updated_at": "2026-12-10T16:52:08.151353+00:00",
+  "next_action": "Human review the synthesis and integration commit; if accepted, decide whether any evidence-checked guidance should be proposed for project memory.",
+  "done": [
+    "Vanguard run a8372c5af632 completed on integration branch vanguard/dc298ab3979d/integration at c04c1767; all four saved integration checks passed (456 passed, 3 skipped; Ruff, skill link, diff check). The original documentation worker failure remains in history, followed by controller recovery. Correction to earlier events: no live-provider quality evaluation was run, but implementation used one Hermes attempt and two Codex CLI worker runs; usage summary is evidence/usage-report.json. These counters do not establish context quality. Temporary runtime junctions/config were removed."
+  ],
+  "open_questions": [
+    "Do Codex and the configured local model show the same context-related failures on a frozen task suite? No live-provider comparison has been performed.",
+    "Which task-critical fact and version fields belong in a minimal controller-built context manifest without storing private prompt content?",
+    "Do live Codex and Hermes models consistently follow the complete specification delivered on stdin? Local fixtures verify transport, not model compliance."
+  ],
+  "budget": {
+    "max_sessions": null,
+    "max_minutes": null,
+    "max_model_calls": null
+  }
+}

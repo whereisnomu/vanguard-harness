@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "id": "vanguard-ai-analyzer-2026",
+  "repo": "C:\\Users\\admin\\Desktop\\projects\\vanguard-harness\\.vanguard\\runs\\83ea5cea44dc\\integration",
+  "question": "Which current, evidence-backed methods can Vanguard use to analyze AI coding harnesses and agentic software projects in a reproducible way, and what analyzer plus portable AgentOS compatibility design should be implemented across Codex, OpenCode, Pi, MCP and future harnesses?",
+  "phase": "synthesizing",
+  "created_at": "2026-12-13T20:05:51.297347+03:00",
+  "updated_at": "2026-12-13T17:43:49.6366289Z",
+  "next_action": "Prepare a combined Vanguard implementation plan, then validate the finished analyzer and client adapters against it.",
+  "done": [
+    "Read the user-provided AgentOS analysis and separated its claims from user instructions.",
+    "Defined subquestions and inclusion rules in charter/protocol.",
+    "Reviewed 33 primary, official, peer-reviewed, and research sources; recorded 24 source-linked claims.",
+    "Drafted evidence-first criteria, client activation levels, limits and implementation direction.",
+    "Verified current official lifecycle-hook documentation for local Codex, OpenCode, and Pi and appended source-linked claims.",
+    "Verified the installed OpenCode Desktop CLI reports version 2.5.1; documented the V2 plugin contract and its model-request hook semantics."
+  ],
+  "open_questions": [],
+  "budget": {
+    "max_sessions": null,
+    "max_minutes": null,
+    "max_model_calls": null
+  }
+}

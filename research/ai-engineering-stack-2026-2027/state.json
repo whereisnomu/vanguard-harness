@@ -5,13 +5,15 @@
   "question": "Что в конце 2026 года и с горизонтом 2027 должен иметь уважающий себя AI-инженер сверх обычного agent harness, чтобы проектная разработка была стандартизированной, безопасной, практичной и экономичной? Как сопоставить capability map с текущим Vanguard, что внедрять сначала, а что не строить пока?",
   "phase": "review",
   "created_at": "2026-11-29T06:14:11.326833+00:00",
-  "updated_at": "2026-11-29T09:46:11.348864+00:00",
-  "next_action": "Human-review the bounded P0 evaluation pilot and approve the implementation gate; then add a versioned eval manifest, canonical redacted trace metadata and read-only debug/replay fixtures without changing trusted policy automatically.",
+  "updated_at": "2026-12-01T08:44:17.904168+00:00",
+  "next_action": "For a separate implementation request, start with a frozen outcome baseline and backend capability preflight, then implement one criterion-to-evidence UI scenario; retain the December 1 audit as the current gap map.",
   "done": [
-    "Added and reconciled global and China/international primary-source notes for agent evaluation, trajectory tracing, replay, failure taxonomy and safety; updated source/claim ledgers and synthesis."
+    "Completed December 1 current-checkout runtime and application audit with two independent notes, primary-source refresh, 7 prioritized gaps and a bounded paired pilot; superseded historical evaluation/replay absence claim. Vanguard provenance validation passed with 51 sources and 29 claims; research diff whitespace check passed. No runtime, config, Git refs or shared KB changes."
   ],
   "open_questions": [
-    "Which concrete P0 implementation slice should be approved first: eval manifest plus trace metadata, or debug/replay reducer?"
+    "Which representative UI and installed-application scenarios should anchor the implementation pilot?",
+    "Which measured stage dominates time to accepted result: worker/model, checks, Git/fingerprints, queue wait or human correction?",
+    "Which permitted Windows isolation boundary and app connectors are appropriate for the first native-app adapter?"
   ],
   "budget": {
     "max_sessions": null,

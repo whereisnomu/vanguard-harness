@@ -1,7 +1,7 @@
 # Synthesis: UI-driven lifecycle, durable agents, safe self-improvement
 
-**Research date:** 2026-11-27  
-**Target:** Vanguard 0.5.x research baseline; implementation follow-ups recorded through 0.7.0.  
+**Research date:** 2026-11-27; addenda: 2026-11-28 and 2026-12-11
+**Target:** Original Vanguard 0.5.x baseline; implementation follow-ups through 0.7.0; 2026-12-11 map at checkout HEAD `f26b6674277292c47056caadc11da40debf84f09`.
 **Status:** ready for human review; cited findings are traceable through `claims.jsonl` → `sources.jsonl`.
 
 ### 2026-11-28 addendum: Modern Web Guidance
@@ -88,6 +88,18 @@ Use a coordinator and small independent workers only when task boundaries and me
 
 The Habr article is one author's 14-day operational report with non-identical workloads and price-equivalent accounting; it suggests experiments (task chunking/routing), not a promise about ChatGPT Plus token savings. The Telegram link could not be retrieved, so no claim is attributed to it. No reviewed source establishes a universal context-size limit, checkpoint cadence, retry count, or parallelism for a local Qwen 9B coding agent. [S-025] [S-026] [C-009] [C-011] [C-015]
 
+### 7. Anthropic playbook: calibrate structure to the current model
+
+Anthropic's 2026-12-08 playbook argues that a harness can keep yesterday's scaffolding after the model has learned to do the same work, adding cost or constraining the path. On its toy support-desk benchmark, it reports about +23% cost for a repeated lookup ritual, +89% for an LLM reviewer on every tool call, +55% for mandatory fact-finding delegation, and +11% for a generic “extra careful” instruction. A visible 6,000-token countdown also coincided with 41% rather than 100% late-ticket completion compared with a 40,000-token countdown. These figures are internal, task- and model-specific observations, not estimates of Vanguard's savings or success rate. The post says its eight seeded audit anti-patterns were illustrative and recommends before/after evaluations on each harness. [C-029] [C-030] [C-031] [C-034] [C-035]
+
+The article does not say to remove outcome checks or all structure. It recommends explicit completion checks, specific failure feedback, limited retries, hard resource limits as backstops, and keeping narrow tools that enforce a boundary. Its Opus 5 prompting guide says to remove prompt-side final-check reminders for that model because it self-verifies; that is different from removing controller-run acceptance checks and does not transfer automatically to other backends. Anthropic's earlier Opus 4.5 long-run work found explicit browser end-to-end testing useful, illustrating why calibration must be model- and task-specific. A companion verification post describes targeted end-to-end/property checks, a reviewer whose criteria are protected from the change being reviewed, and evaluation against real failures. [S-001] [S-053] [S-054] [C-030] [C-032] [C-033] [C-037] [C-038]
+
+The current Vanguard checkout already follows several of these distinctions: one worker by default; conditional researcher/reviewer roles; dependency and writable-path scheduling; controller-owned acceptance and integration checks; bounded repair; plan approval; and scoped LocalWorker tools. It has hard turn/context/session limits and records usage and elapsed time, but the LocalWorker prompt and desktop progress do not show a live remaining-time or remaining-turn signal. Treat this as a candidate for measurement, not a proven gap. Keep DAG, path, permission, acceptance, integration and human-approval boundaries even if model-specific prose is trimmed. [S-056] [C-032] [C-033] [C-036]
+
+**Transfer judgment:** audit instructions per backend and task, then remove only duplicated motivational or fixed-order guidance that adds no observed benefit. Where a backend offers a native effort control, evaluate it on that backend rather than replacing it with louder prompt wording; do not assume Claude's control maps to another provider. Keep acceptance/authorization checks independent of the model and of the changes they judge. Preserve the current single-worker default; use delegation when separate context or truly independent work justifies it. Do not broaden LocalWorker tools based on Anthropic's shared-SQL example. If a budget indicator is tried, show only a truthful limit the harness tracks and keep the hard cap. [C-032] [C-033] [C-034] [C-036] [C-038] [C-039]
+
+**Suggested evaluation:** run baseline and one-change-at-a-time variants on 5–10 known tasks from a single backend, with at least three repeats per variant if cost permits. Freeze model/version, task, skills, tool set, plan, writable paths, checks, approvals and retry limit; vary only redundant prompt guidance first. Test any profile-supported effort setting as a separate variable, then separately test a truthful remaining-time/turn signal if warranted. Track accepted outcomes, escaped/reviewed defects, rework, task flips, tool calls, retries, usage, elapsed time and premature handoffs. A small screen can reject a bad change, but should not be presented as a broad statistical result. [S-052] [S-053] [S-055] [C-037] [C-039]
+
 ## Application to this Vanguard checkout
 
 ### Vanguard × Codex pilot (2026-11-28)
@@ -120,6 +132,8 @@ The exercise exposed two release-critical gaps: (1) the first run was marked `co
 | P1 | Add a visible event timeline, cancel/pause handshake, restart reconciliation and exact resume location | Improves long sessions and failure recovery | UI close/reopen, worker crash, repeated resume and stale state scenarios |
 | P1 | Add scanners as optional gates: secret scanning, dependency audit and language-appropriate static analysis | Extends SSDF/OWASP controls; current harness lacks them | Pin tool versions, report evidence and allow project-specific applicability |
 | P1 | Add a release packet with diff, checks, dependency provenance/SBOM and human merge choice | Makes release review concrete | Package/release smoke test; SLSA claims only at the achieved level |
+| P1 | Audit model-specific instructions and profile-supported effort settings as separate frozen-gates evaluations | Anthropic's measured effects are model/task-specific; Vanguard already separates controller checks from worker prompts | Compare accepted quality, failures, rework, usage and latency on matched repeated tasks; keep permissions and acceptance gates fixed |
+| P2 | Consider showing LocalWorker a truthful remaining-turn/time signal | Current bounds are enforced but not surfaced as a live countdown; a too-small signal can encourage premature stopping | Expose only tracked limits, retain hard caps, and measure completion versus early handoff before making it default |
 | P2 | Measure quality/token/cost on 3–5 repeated tasks for local 9B and Codex, including 1 vs 2 workers | Avoids importing vendor or one-article metrics | Accepted result, rework, escaped defects, latency, reported token counts and integration effort |
 | P2 | Allow candidate skill/config evolution in a separate branch and compare against fixed regression/security tasks | Makes “self-evolved” testable and reversible | Candidate must not modify evaluator; current-contract tests pass; human promotes |
 
@@ -127,6 +141,7 @@ The exercise exposed two release-critical gaps: (1) the first run was marked `co
 
 - Peer-reviewed coding benchmark evidence is stronger for benchmark claims than vendor blog examples; neither proves deployment safety.
 - Vendor posts (Anthropic, OpenAI, Meta) are useful architecture reports, not independent comparative studies. Their environments/models differ from this local Harness.
+- The Dec 2026 Anthropic playbook provides internal toy-benchmark figures, but the page does not provide raw data, uncertainty intervals, full harnesses/prompts or a reproducibility package; the audit example is explicitly illustrative. Do not transfer its percentages to Vanguard.
 - AutoCompact/Scroll and the new safety/autonomy studies were preprints or workshop publications at retrieval; treat their results as provisional and verify their status before later updates.
 - NIST/OWASP/SLSA are standards/guidance and threat taxonomies, not effect-size experiments for these exact controls.
 - Habr is a single operator's report. Telegram content is unavailable.

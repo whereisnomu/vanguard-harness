@@ -21,6 +21,11 @@ def test_planner_routes_ui_and_product_skills_only_to_relevant_tasks():
                     "prompt": "Implement the approved conversation flow.",
                     "paths": ["src/", "tests/"],
                     "skills": ["product-design-and-ux", "frontend-design"],
+                    "classification": {
+                        "intent": "implement", "domain": "product",
+                        "rationale": "Implement the approved chat flow.", "confidence": 0.9,
+                        "tools": [], "unavailable": [],
+                    },
                     "checks": [["verify"]],
                 }],
                 "integration_checks": [["verify"]],
