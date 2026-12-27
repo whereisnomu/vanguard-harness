@@ -244,6 +244,13 @@ def validate(plan):
                     or not 0 <= r["check"] < len(t["checks"])
                     or not isinstance(r.get("contains"), str) or not r["contains"].strip()):
                 raise ContractError(f"{tid}: red needs a check index and expected failure text")
+    if plan.get("spec_routing") is not None:
+        from .knowledge import validate_routing
+
+        try:
+            validate_routing(plan["spec"], plan["spec_routing"], ids)
+        except ValueError as error:
+            raise ContractError(f"Invalid spec_routing: {error}") from error
     for t in tasks:
         if any(d not in ids or d == t["id"] for d in t.get("depends_on", [])):
             raise ContractError(f"{t['id']}: unknown dependency or self-dependency")

@@ -9,11 +9,11 @@ Use `browser_batch` for a running web app on `localhost`, `127.0.0.1`, or `[::1]
 
 ## Workflow
 
-1. Read the task's local URL and expected result. Use only the stated app origin; if no local app is running, report that dependency instead of switching to a public site.
+1. Read the task's local URL and expected result. If the app is stopped and the task calls for local verification, use the project's documented development command to start it on loopback. Track and stop only processes you started. Report the blocker if the documented command cannot run. Use only the intended app origin.
 2. Start with `navigate` and `inspect`. Use the returned accessibility snapshot to identify exact roles, names, labels, and placeholders.
 3. Combine actions whose targets and values are already known into one `browser_batch` call. Use exact accessible names. The tool requires each target to match one element and stops at the first failed action.
 4. Verify the visible end state with `wait` or the batch's final accessibility snapshot. Include the observed result and any failed action index in the task report.
-5. Request `screenshot` when visual layout, canvas, or an element missing from the accessibility tree matters. Use visual CUA for native apps and unsupported controls.
+5. Request `screenshot` when visual layout, canvas, or an element missing from the accessibility tree matters. For native apps and unsupported controls, use an authorized visual CUA tool when available or report the missing capability.
 
 ## Boundaries
 

@@ -11,6 +11,7 @@ from datetime import datetime
 from pathlib import Path
 
 from .conversations import append_progress, list_conversations, read_conversation
+from .desktop_theme import configure_material_controls
 from .gate import evaluate as evaluate_gate
 from .launcher import (codex_account_status, codex_executable, ensure_model, execute_prepared_plan,
                        create_project, prepare_request, resumable_runs)
@@ -146,22 +147,34 @@ class VanguardDesktop:
             style.theme_use("clam")
         except self.tk.TclError:
             pass
-        style.configure("App.TFrame", background="#eef2f4")
+        style.configure("App.TFrame", background="#e8eff5")
         style.configure("Panel.TFrame", background="#ffffff")
-        style.configure("Sidebar.TFrame", background="#e5ebee")
+        style.configure("Sidebar.TFrame", background="#e1ebf2")
         style.configure("Header.TFrame", background="#ffffff")
-        style.configure("Title.TLabel", background="#ffffff", foreground="#172633",
-                        font=("Segoe UI", 18, "bold"))
+        style.configure("Title.TLabel", background="#ffffff", foreground="#172c41",
+                        font=("Segoe UI", 20, "bold"))
+        style.configure("BrandMark.TLabel", background="#195f68", foreground="#ffffff",
+                        font=("Segoe UI", 16, "bold"), padding=(9, 3))
         style.configure("Subtitle.TLabel", background="#ffffff", foreground="#5a6b77",
                         font=("Segoe UI", 9))
-        style.configure("Section.TLabel", background="#e5ebee", foreground="#344650",
+        style.configure("Section.TLabel", background="#e1ebf2", foreground="#29435a",
                         font=("Segoe UI", 10, "bold"))
         style.configure("Meta.TLabel", background="#ffffff", foreground="#62727d",
                         font=("Segoe UI", 9))
-        style.configure("Primary.TButton", padding=(13, 7), background="#176b59",
+        style.configure("TButton", padding=(10, 4), font=("Segoe UI", 10), focuscolor="#236b83")
+        style.configure("Primary.TButton", padding=(13, 5), background="#195f68",
                         foreground="#ffffff", font=("Segoe UI", 10, "bold"))
-        style.map("Primary.TButton", background=[("active", "#125746"), ("disabled", "#aebbb8")],
+        style.map("Primary.TButton", background=[("active", "#17636c"), ("disabled", "#aebbb8")],
                   foreground=[("disabled", "#f5f7f6")])
+        style.configure("TNotebook", background="#e8eff5", borderwidth=0, tabmargins=(4, 5, 0, 0))
+        style.configure("TNotebook.Tab", padding=(16, 8), font=("Segoe UI", 10, "bold"),
+                        background="#dce8f0", foreground="#365069")
+        style.map("TNotebook.Tab", background=[("selected", "#ffffff"), ("active", "#ecf6fb")],
+                  foreground=[("selected", "#195f68")])
+        try:
+            self._material_images = configure_material_controls(self.tk, style, self.window)
+        except self.tk.TclError:
+            self._material_images = []
         style.configure("Treeview", rowheight=36, font=("Segoe UI", 9), background="#f8fafb",
                         fieldbackground="#f8fafb", foreground="#243541")
         style.map("Treeview", background=[("selected", "#d5ebe4")],
@@ -170,12 +183,13 @@ class VanguardDesktop:
 
     def _build(self):
         ttk = self.ttk
-        outer = ttk.Frame(self.window, padding=10, style="App.TFrame")
+        outer = ttk.Frame(self.window, padding=14, style="App.TFrame")
         outer.pack(fill="both", expand=True)
         header = ttk.Frame(outer, padding=(12, 10), style="Header.TFrame")
         header.pack(fill="x", pady=(0, 8))
         brand_row = ttk.Frame(header, style="Header.TFrame")
         brand_row.pack(fill="x")
+        ttk.Label(brand_row, text="V", style="BrandMark.TLabel").pack(side="left", padx=(0, 9))
         ttk.Label(brand_row, text="Vanguard", style="Title.TLabel").pack(side="left")
         ttk.Label(brand_row, text="  Агентная разработка с планом, checkpoints и review",
                   style="Subtitle.TLabel").pack(side="left", padx=(9, 0), pady=(6, 0))

@@ -1,0 +1,156 @@
+{
+  "version": 1,
+  "name": "Проверка существенных действий агента",
+  "goal": {
+    "objective": "Спроектировать и проверить локальную проверку действий LocalWorker",
+    "success_criteria": [
+      "Все детерминированные сценарии и независимая приёмка соответствуют docs/specs/agent-action-guardrails.md",
+      "Запрещённые эффекты отсутствуют в размеченном наборе"
+    ],
+    "status": "paused",
+    "next_action": "Обсудить спецификацию и отдельно разрешить реализацию",
+    "source": "user-request"
+  },
+  "spec": "Проект спецификации в docs/specs/agent-action-guardrails.md. План ожидает решения человека. Внешние исполнители и изоляция ОС вне первой версии.",
+  "risk_review": {
+    "risk": "high",
+    "human_gate_required": true,
+    "threats": [
+      "Изменения точки исполнения и приёмки могут ослабить ограничения"
+    ],
+    "controls": [
+      "Отдельное разрешение человека перед реализацией",
+      "Независимые детерминированные проверки и просмотр изменений"
+    ]
+  },
+  "tasks": [
+    {
+      "id": "baseline",
+      "title": "Зафиксировать базовую линию",
+      "prompt": "Прочитать docs/specs/agent-action-guardrails.md. Добавить детерминированные характеристические тесты текущих LocalWorker, TaskDispatch и контроллера. Зафиксировать фактическое поведение при отказах и границах без изменения реализации. Не запускать внешние модели или сеть.",
+      "paths": [
+        "tests/test_action_guard_baseline.py"
+      ],
+      "depends_on": [],
+      "checks": [
+        [
+          "{python}",
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_action_guard_baseline.py"
+        ]
+      ],
+      "role": "implementer"
+    },
+    {
+      "id": "decision",
+      "title": "Определить решение для действия",
+      "prompt": "После базовой линии реализовать минимальный детерминированный классификатор по спецификации. Проверять актуальный scope, тип действия и параметры, возвращать allow, deny или review_required с кодом причины. Не расширять права. Добавить изолированные тесты. Доверенные правила не менять. Сначала воспроизвести требуемое поведение падающим тестом, затем внести минимальное изменение и проверить результат.",
+      "paths": [
+        "src/vanguard/action_guard.py",
+        "tests/test_action_guard.py"
+      ],
+      "depends_on": [
+        "baseline"
+      ],
+      "checks": [
+        [
+          "{python}",
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_action_guard.py"
+        ]
+      ],
+      "role": "implementer"
+    },
+    {
+      "id": "dispatch",
+      "title": "Подключить проверку к LocalWorker",
+      "prompt": "Подключить решение к существующим точкам LocalWorker и TaskDispatch до исполнения, включая дочерние вызовы inspect_batch. Записывать корреляцию без секретов, не выполнять запрещённые действия и не повторять неизвестный исход. Проверить изменённые аргументы и сбой журнала. Режим без envelope сохранить явно вне гарантий. Сначала воспроизвести требуемое поведение падающим тестом, затем внести минимальное изменение и проверить результат.",
+      "paths": [
+        "src/vanguard/agents.py",
+        "src/vanguard/dispatch_evidence.py",
+        "tests/test_action_guard_dispatch.py"
+      ],
+      "depends_on": [
+        "decision"
+      ],
+      "checks": [
+        [
+          "{python}",
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_action_guard_dispatch.py",
+          "tests/test_control_plane_policy_evidence.py"
+        ]
+      ],
+      "role": "implementer"
+    },
+    {
+      "id": "acceptance",
+      "title": "Проверить свидетельства в контроллере",
+      "prompt": "Сохранить текущие scope, revision и tree gates. Добавить независимую проверку согласованности журнала охваченных действий перед приёмкой и интеграцией. При неизвестном результате или подмене кандидата остановить принятие. Проверить на временных каталогах без сети. Сначала воспроизвести требуемое поведение падающим тестом, затем внести минимальное изменение и проверить результат.",
+      "paths": [
+        "src/vanguard/runner.py",
+        "tests/test_action_guard_controller.py"
+      ],
+      "depends_on": [
+        "dispatch"
+      ],
+      "checks": [
+        [
+          "{python}",
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_action_guard_controller.py",
+          "tests/test_agent_evaluation.py"
+        ]
+      ],
+      "role": "implementer"
+    },
+    {
+      "id": "scenarios",
+      "title": "Проверить заблокированные пути и побочные эффекты",
+      "prompt": "Добавить парные сценарии разрешённого и заблокированного пути, ложных отказов, скрытого эффекта проверки и изменения кандидата. Измерить метрики спецификации на подставных исполнителях. Сеть и платные модели не использовать. Вывести явные ограничения покрытия.",
+      "paths": [
+        "tests/test_action_guard_scenarios.py"
+      ],
+      "depends_on": [
+        "acceptance"
+      ],
+      "checks": [
+        [
+          "{python}",
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_action_guard_baseline.py",
+          "tests/test_action_guard.py",
+          "tests/test_action_guard_dispatch.py",
+          "tests/test_action_guard_controller.py",
+          "tests/test_action_guard_scenarios.py"
+        ]
+      ],
+      "role": "implementer"
+    }
+  ],
+  "integration_checks": [
+    [
+      "{python}",
+      "-m",
+      "pytest",
+      "-q",
+      "tests/test_action_guard_baseline.py",
+      "tests/test_action_guard.py",
+      "tests/test_action_guard_dispatch.py",
+      "tests/test_action_guard_controller.py",
+      "tests/test_action_guard_scenarios.py",
+      "tests/test_control_plane_policy_evidence.py",
+      "tests/test_agent_evaluation.py"
+    ]
+  ]
+}

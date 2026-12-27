@@ -14,6 +14,7 @@
   "implement": ["implement spec", "implement ticket", "реализуй задачу", "реализация спецификации"],
   "implement-spec": ["spec and tickets", "implement specification", "реализация спецификации", "выполни тикеты"],
   "improve-codebase-architecture": ["architecture report", "architecture opportunities", "отчёт об архитектуре", "улучшение архитектуры"],
+  "liquid-glass-design": ["Liquid Glass", "Apple glass", "стеклянный интерфейс", "жидкое стекло", "ликвид гласс"],
   "modern-web-guidance": ["HTML", "CSS", "browser APIs", "web guidance", "веб-стандарты", "браузерные API"],
   "pr": ["pull request description", "PR body", "описание PR", "описание пул реквеста"],
   "product-design-and-ux": ["UX", "user flow", "interaction states", "пользовательский сценарий", "состояния интерфейса"],

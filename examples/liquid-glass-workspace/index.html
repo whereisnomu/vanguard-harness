@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="ru" data-theme="dark" data-material="glass">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <title>Vanguard Studio — диспетчерская</title>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="i-overview" viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/></symbol>
+    <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h12M9 12h12M9 18h12M3 6l1 1 2-2M3 12l1 1 2-2M3 18l1 1 2-2"/></symbol>
+    <symbol id="i-activity" viewBox="0 0 24 24"><path d="M2 12h5l3-8 4 16 3-8h5"/></symbol>
+    <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h9m4 0h3M4 17h3m4 0h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h15m-6-6 6 6-6 6"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="m9 5 10 7-10 7z"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+  </svg>
+  <div class="app-shell">
+    <aside class="sidebar glass">
+      <a class="brand" href="#overview" aria-label="Vanguard Studio, обзор">
+        <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 40 40"><path d="M7 10h7l7 16 8-16h5L22 33h-4z" fill="currentColor"/><path d="M20 10h8l-4 9z" fill="currentColor" opacity=".55"/></svg></span>
+        <span class="brand-name">Vanguard <small>Studio</small></span>
+      </a>
+      <div class="workspace-label">Рабочее пространство</div>
+      <nav aria-label="Основная навигация" class="navigation">
+        <button class="nav-item active" data-view="overview" aria-current="page"><svg class="icon"><use href="#i-overview"/></svg>Обзор</button>
+        <button class="nav-item" data-view="tasks"><svg class="icon"><use href="#i-list"/></svg>Задачи</button>
+        <button class="nav-item" data-view="events"><svg class="icon"><use href="#i-activity"/></svg>События</button>
+      </nav>
+      <div class="sidebar-bottom">
+        <div class="project-chip"><span class="project-dot"></span><span>Локальный пример<small>vanguard-harness</small></span></div>
+        <button class="nav-item appearance-trigger"><svg class="icon"><use href="#i-sliders"/></svg>Оформление</button>
+      </div>
+    </aside>
+    <main class="main">
+      <header class="topbar">
+        <div class="breadcrumbs"><span>Рабочее пространство</span><span aria-hidden="true">/</span><strong id="crumb">Обзор</strong></div>
+        <button class="tool-button glass appearance-trigger" aria-label="Настроить оформление"><svg class="icon"><use href="#i-sliders"/></svg><span>Оформление</span></button>
+      </header>
+      <section id="overview-view" class="view">
+        <section class="hero" aria-labelledby="hero-title">
+          <div class="hero-art" aria-hidden="true"></div>
+          <div class="hero-content">
+            <div class="live-pill"><span class="live-dot"></span><span id="run-state">Запуск выполняется</span></div>
+            <h1 id="hero-title">Поток разработки</h1>
+            <p>Проверки, задачи и события текущего запуска Vanguard.</p>
+            <div class="hero-progress">
+              <div class="progress-label"><span id="progress-text">3 из 5 задач</span><strong id="progress-percent">60%</strong></div>
+              <div class="progress-track" role="progressbar" aria-label="Выполненные задачи" aria-valuemin="0" aria-valuemax="100" aria-valuenow="60"><span id="progress-fill"></span></div>
+            </div>
+            <button id="open-tasks" class="primary-button">Открыть задачи <svg class="icon"><use href="#i-arrow"/></svg></button>
+          </div>
+          <div class="art-caption" aria-hidden="true"><span></span> RUN 08F2</div>
+          <div class="hero-glass glass" aria-label="Исполнитель демонстрационного запуска">
+            <span class="agent-mark" aria-hidden="true"><svg class="icon"><use href="#i-activity"/></svg></span>
+            <span><small>Исполнитель</small><strong>Codex</strong></span>
+          </div>
+        </section>
+        <div class="content-grid">
+          <section class="data-panel" aria-labelledby="overview-tasks-title">
+            <div class="panel-heading"><div><h2 id="overview-tasks-title">Задачи запуска</h2><p>Ход выполнения по этапам</p></div><span class="count-badge" id="task-count">5</span></div>
+            <div id="overview-tasks" class="task-list"></div>
+          </section>
+          <section class="data-panel activity-panel" aria-labelledby="activity-title">
+            <div class="panel-heading"><div><h2 id="activity-title">События</h2><p>Последние обновления</p></div></div>
+            <div id="overview-events" class="timeline"></div>
+            <button class="text-button" id="open-events">Все события <svg class="icon"><use href="#i-arrow"/></svg></button>
+          </section>
+        </div>
+      </section>
+      <section id="tasks-view" class="view" hidden>
+        <div class="view-heading"><h1>Задачи</h1><p>Все этапы демонстрационного запуска.</p></div>
+        <div class="data-panel"><div class="filters" aria-label="Фильтр задач">
+          <button data-filter="all" aria-pressed="true">Все</button><button data-filter="running" aria-pressed="false">В работе</button><button data-filter="done" aria-pressed="false">Готово</button><button data-filter="pending" aria-pressed="false">Ожидает</button>
+        </div><div id="all-tasks" class="task-list"></div></div>
+      </section>
+      <section id="events-view" class="view" hidden>
+        <div class="view-heading"><h1>События</h1><p>Журнал демонстрационного запуска.</p></div>
+        <div class="data-panel"><div id="all-events" class="timeline"></div></div>
+      </section>
+      <footer>Демонстрационные данные <span aria-hidden="true">·</span> Vanguard Studio</footer>
+    </main>
+  </div>
+  <dialog id="appearance-dialog" class="dialog" aria-labelledby="appearance-title">
+    <div class="dialog-heading"><h2 id="appearance-title">Оформление</h2><button class="icon-button" data-close aria-label="Закрыть"><svg class="icon"><use href="#i-close"/></svg></button></div>
+    <fieldset><legend>Тема</legend><div class="filters"><button data-theme-choice="dark" aria-pressed="true">Тёмная</button><button data-theme-choice="light" aria-pressed="false">Светлая</button></div></fieldset>
+    <fieldset><legend>Материал</legend><div class="filters"><button data-material-choice="glass" aria-pressed="true">Liquid Glass</button><button data-material-choice="solid" aria-pressed="false">Плотный</button></div></fieldset>
+    <p class="dialog-note">Плотный режим отключает размытие поверхностей.</p>
+  </dialog>
+  <dialog id="task-dialog" class="dialog" aria-labelledby="task-title">
+    <div class="dialog-heading"><h2 id="task-title"></h2><button class="icon-button" data-close aria-label="Закрыть"><svg class="icon"><use href="#i-close"/></svg></button></div>
+    <p id="task-description"></p><p id="task-status"></p>
+    <button id="complete-task" class="primary-button">Завершить в примере <svg class="icon"><use href="#i-check"/></svg></button>
+  </dialog>
+  <div class="sr-only" id="announcement" role="status" aria-live="polite"></div>
+</body>
+</html>

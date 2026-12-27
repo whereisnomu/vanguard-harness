@@ -71,6 +71,24 @@ def test_unknown_strict_capability_blocks_without_execution_fallback(repo, tmp_p
     assert result["tasks"]["browser-check"]["capability_admission"]["requirements"]["vision"]["status"] == "unknown"
 
 
+def test_codex_browser_skill_is_an_effective_task_capability(repo, tmp_path):
+    calls = []
+
+    def spy(task, directory, context):
+        calls.append(task["id"])
+        return fixture_worker(task, directory, context)
+
+    plan = strict_plan("local_browser")
+    plan["tasks"][0]["skills"] = ["vanguard-fast-browser"]
+    result = Orchestrator(
+        repo, plan, tmp_path / "run", worker=spy,
+        worker_routes={"implementer": {"backend": "codex"}},
+    ).execute()
+
+    assert calls == ["browser-check"]
+    assert result["tasks"]["browser-check"]["capability_admission"]["decision"] == "allow"
+
+
 def test_admission_uses_effective_role_route_and_allows_supported_requirements(repo, tmp_path):
     calls = []
 

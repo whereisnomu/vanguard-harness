@@ -1,0 +1,27 @@
+<practices version="1">
+  <practice id="behavior-red-green" skill="tdd">
+    <when>Changing observable behavior.</when>
+    <action>Run a focused behavioral test before the change, then implement the smallest passing change.</action>
+    <evidence>Record the failing assertion and the passing command.</evidence>
+  </practice>
+  <practice id="review-findings" skill="code-review">
+    <when>Reviewing a change.</when>
+    <action>Inspect changed behavior, ownership boundaries and failure paths. Report actionable findings with locations.</action>
+    <evidence>Link each finding to a changed line and a reproducible consequence.</evidence>
+  </practice>
+  <practice id="domain-terms" skill="domain-modeling">
+    <when>Domain terms affect the design.</when>
+    <action>Check the project glossary and record resolved terms with their meaning.</action>
+    <evidence>Reference the glossary entry or record the unresolved ambiguity.</evidence>
+  </practice>
+  <practice id="source-evidence" skill="vanguard-research">
+    <when>Collecting source-grounded research.</when>
+    <action>Link claims to source passages and record uncertainty and conflicting evidence.</action>
+    <evidence>Validate source and claim references in the research workspace.</evidence>
+  </practice>
+  <practice id="integration-acceptance" skill="implement-spec">
+    <when>Verifying a completed specification.</when>
+    <action>Check required outcomes against integrated behavior and run the acceptance checks.</action>
+    <evidence>Record commands, results and any unmet criteria.</evidence>
+  </practice>
+</practices>

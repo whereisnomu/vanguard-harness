@@ -91,7 +91,9 @@ def test_text_request_materializes_goal_when_planner_omits_it(tmp_path):
     prepared = prepare_request(repo, "Create a greeting", tmp_path / "jobs", Planner())
     plan = json.loads(prepared["plan_path"].read_text(encoding="utf-8"))
     lifecycle = json.loads(prepared["lifecycle_path"].read_text(encoding="utf-8"))
+    goal_id = plan["goal"]["id"]
     assert plan["goal"] == {
+        "id": goal_id,
         "objective": "Create a greeting",
         "success_criteria": ["Create greeting.txt containing hello"],
         "status": "active",
@@ -99,6 +101,9 @@ def test_text_request_materializes_goal_when_planner_omits_it(tmp_path):
         "source": "user-request",
     }
     assert lifecycle["goal"] == plan["goal"]
+    from vanguard.goals import GoalStore
+
+    assert GoalStore(tmp_path / "goals").get(goal_id, repo)["objective"] == "Create a greeting"
 
 
 def test_prepared_plan_records_lifecycle_and_rejects_stale_project(tmp_path):

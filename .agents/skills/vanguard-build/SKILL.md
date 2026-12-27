@@ -1,6 +1,6 @@
 ---
 name: vanguard-build
-description: Build a repository change with the Vanguard harness using a specification, small dependent tasks, isolated Git workers, and verified integration. Use for multi-step software work in a Vanguard checkout or when the user explicitly requests this harness.
+description: Build a repository change with the Vanguard harness using a specification, small dependent tasks, isolated Git workers, and verified integration. Use for explicit Vanguard Build or task-graph requests.
 ---
 
 ## Formalize each new request before acting
@@ -30,6 +30,10 @@ check them against tasks and acceptance checks. Readiness grants no additional p
 Skip re-interview for status, resume and workers executing an already reviewed assignment.
 
 ## Plan and deliver
+
+When the Vanguard MCP is connected, use `vanguard_build_prepare` for preparation.
+It follows the same requirements and approval rules as `vanguard_prepare_task`.
+Review the saved plan before using `vanguard_run_task`.
 
 Read the checkout's `AGENTS.md` and `docs/WORKFLOW.md`. Resolve paths from the harness checkout,
 not the target repository. Keep a simple change in one task; use the task graph for genuinely

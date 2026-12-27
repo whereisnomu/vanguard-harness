@@ -74,7 +74,9 @@ def test_luna_profiles_use_explicit_models_with_the_documented_default():
     assert settings["profiles"]["codex_luna_max"]["backend"] == "codex"
     assert settings["profiles"]["codex_luna_max"]["model"] == "gpt-6-luna"
     assert settings["profiles"]["codex_luna_max"]["reasoning_effort"] == "max"
-    assert settings["profiles"]["codex_luna_max"]["verified_repair_attempts"] == 1
+    assert settings["profiles"]["codex_luna_max"]["worker_timeout"] == 1800
+    assert settings["continuation"]["max_sessions"] == 12
+    assert settings["profiles"]["codex_luna_max"]["verified_repair_attempts"] == 2
     assert settings["profiles"]["hermes_luna_5"] == {
         "backend": "hermes",
         "home": ".tools/hermes-home",

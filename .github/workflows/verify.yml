@@ -38,6 +38,15 @@ jobs:
         shell: bash
         run: uv run --no-sync ruff check src tests tools
 
+      - name: Build and verify optional Rust search
+        shell: bash
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          uv run --no-sync python tools/build_native_search.py --test
+          uv run --no-sync python -c "from vanguard.native_search import rust_available; assert rust_available()"
+          VANGUARD_SEARCH_ENGINE=rust uv run --no-sync pytest -q tests/test_native_search.py tests/test_localworker_code_search.py
+
       - name: Test
         shell: bash
         run: uv run --no-sync pytest -q

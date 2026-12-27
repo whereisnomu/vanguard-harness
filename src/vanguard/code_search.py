@@ -8,6 +8,7 @@ from contextlib import ExitStack, contextmanager
 from functools import lru_cache
 from pathlib import Path, PurePosixPath, PureWindowsPath
 
+from . import native_search
 from .contracts import owns, safe_relative
 from .evaluation import is_link
 
@@ -134,7 +135,7 @@ def windows_handle(path, *, read=False, directory=False, pin_directory=False):
 
 
 @contextmanager
-def directory_handle(path, parent_fd=None, expected=None, *, pin=False):
+def directory_handle(path, parent_fd=None, expected=None, *, pin=False, retain=False):
     if os.name == "nt":
         with windows_handle(path, directory=True, pin_directory=pin) as handle:
             info = path.lstat()
@@ -146,37 +147,43 @@ def directory_handle(path, parent_fd=None, expected=None, *, pin=False):
                 raise Skipped("changed_directory")
             if expected is not None and directory_identity(info) != directory_identity(expected):
                 raise Skipped("changed_directory")
-            yield handle if pin else None
+            if retain:
+                yield handle, directory_identity(info)
+            else:
+                yield handle if pin else None
     else:
         fd = os.open(path.name if parent_fd is not None else path,
                      os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent_fd)
         try:
             if expected is not None and directory_identity(os.fstat(fd)) != directory_identity(expected):
                 raise Skipped("changed_directory")
-            yield fd
+            yield (fd, directory_identity(os.fstat(fd))) if retain else fd
         finally:
             os.close(fd)
 
 
-def validate_directory(path, parent_fd, fd):
+def validate_directory(path, parent_fd, fd, identity=None):
     """Recheck a pinned directory before and after access; POSIX checks are not atomic with rename."""
     if os.name == "nt":
-        attributes = _windows_handle_attributes(fd)
-        if not attributes & stat.FILE_ATTRIBUTE_DIRECTORY:
-            raise Skipped("changed_directory")
+        if identity is None:
+            attributes = _windows_handle_attributes(fd)
+            if not attributes & stat.FILE_ATTRIBUTE_DIRECTORY:
+                raise Skipped("changed_directory")
         try:
             info = path.lstat()
         except FileNotFoundError:
             raise Skipped("changed_directory") from None
-        if (is_link(info) or not stat.S_ISDIR(info.st_mode) or not info.st_ino
-                or _windows_identity(fd) != (info.st_dev, info.st_ino)):
+        current = directory_identity(info)
+        expected = identity if identity is not None else (*_windows_identity(fd), stat.S_IFDIR)
+        if is_link(info) or not stat.S_ISDIR(info.st_mode) or not info.st_ino or current != expected:
             raise Skipped("changed_directory")
     else:
         try:
             info = os.stat(path, follow_symlinks=False) if parent_fd is None else entry_stat(path, parent_fd)
         except FileNotFoundError:
             raise Skipped("changed_directory") from None
-        if directory_identity(info) != directory_identity(os.fstat(fd)):
+        expected = identity if identity is not None else directory_identity(os.fstat(fd))
+        if directory_identity(info) != expected:
             raise Skipped("changed_directory")
 
 
@@ -249,6 +256,58 @@ def locate(root, relative, private, visit=lambda: None):
         yield path, fd, entry_stat(path, fd)
 
 
+class SiblingLocations:
+    """Keep ancestry open for consecutive literal siblings and recheck its identity."""
+
+    def __init__(self, root):
+        self.root = root
+        self.stack = ExitStack()
+        self.parent = None
+        self.ancestors = []
+
+    def close(self):
+        self.stack.close()
+        self.parent = None
+        self.ancestors = []
+
+    def validate(self, visit=None):
+        for index, (path, parent_fd, fd, identity) in enumerate(self.ancestors):
+            if index and visit is not None:
+                visit()
+            validate_directory(path, parent_fd, fd, identity)
+
+    @contextmanager
+    def locate(self, relative, private, visit):
+        parts = relative_path(relative).split("/")
+        if excluded(relative, private):
+            raise Skipped("private_entry")
+        parent = tuple(parts[:-1])
+        if self.parent != parent:
+            self.close()
+            try:
+                path = self.root
+                fd, identity = self.stack.enter_context(directory_handle(path, retain=True))
+                self.ancestors.append((path, None, fd, identity))
+                for part in parent:
+                    visit()
+                    path /= part
+                    info = entry_stat(path, fd)
+                    next_fd, identity = self.stack.enter_context(
+                        directory_handle(path, fd, expected=info, retain=True))
+                    self.ancestors.append((path, fd, next_fd, identity))
+                    fd = next_fd
+                self.parent = parent
+            except BaseException:
+                self.close()
+                raise
+        else:
+            self.validate(visit)
+        path, _, fd, _ = self.ancestors[-1]
+        visit()
+        path /= parts[-1]
+        yield path, fd, entry_stat(path, fd)
+
+
 def read_file_bytes(path, parent_fd, info, account):
     data = bytearray()
     with file_handle(path, parent_fd, info) as fd:
@@ -281,8 +340,15 @@ def observation_current(root, relative, observation, private):
 
 
 def search_code(root, scopes, query, *, private, path=None, context_lines=1, max_results=20,
-                observe=lambda path, value: None):
+                observe=lambda path, value: None, engine="auto"):
     """Return bounded JSON data; observations are internal and never sent to the model."""
+    return _search_code(root, scopes, query, private=private, path=path, context_lines=context_lines,
+                        max_results=max_results, observe=observe, engine=engine, reuse_directories=True)
+
+
+def _search_code(root, scopes, query, *, private, path=None, context_lines=1, max_results=20,
+                 observe=lambda path, value: None, engine="auto", reuse_directories):
+    """Internal implementation; the original traversal is retained for benchmarks."""
     if (not isinstance(query, str) or not 1 <= len(query) <= 256
             or any(char in query for char in LINE_BREAKS)):
         raise ValueError("Use a literal single-line UTF-8 query of 1..256 characters")
@@ -297,6 +363,7 @@ def search_code(root, scopes, query, *, private, path=None, context_lines=1, max
     if path is not None and not roots:
         raise ValueError("Search path is outside the task scope")
 
+    scan = native_search.make_scanner(engine, query)
     root = Path(root).absolute()
     reasons, matches = set(), []
     entries = files = bytes_read = 0
@@ -318,7 +385,7 @@ def search_code(root, scopes, query, *, private, path=None, context_lines=1, max
     def fits():
         return len(json.dumps(response(), ensure_ascii=False).encode("utf-8")) <= RESPONSE_BYTES
 
-    def inspect(target, fd, info, relative, descend):
+    def inspect(target, fd, info, relative, descend, validate=None):
         nonlocal files
         if stat.S_ISDIR(info.st_mode):
             if not descend:
@@ -338,18 +405,27 @@ def search_code(root, scopes, query, *, private, path=None, context_lines=1, max
             if info.st_size > BYTE_LIMIT - bytes_read:
                 raise Skipped("byte_limit")
             data = read_file_bytes(target, fd, info, account)
+            if validate is not None:
+                # Discard data if a pinned ancestor was renamed during the read.
+                try:
+                    validate()
+                except (OSError, Skipped):
+                    observation = None
+                    raise
             observation["sha256"] = hashlib.sha256(data).hexdigest()
         finally:
-            observe(relative, observation)
-        if any(byte < 32 and byte not in b"\t\r\n\v\f" for byte in data):
-            raise Skipped("binary_file")
+            if observation is not None:
+                observe(relative, observation)
         try:
+            indices, lines = scan(data, max_results - len(matches) + 1)
+        except native_search.ScanError as error:
+            raise Skipped(str(error)) from None
+        if not indices:
+            return None
+        if lines is None:
             lines = data.decode("utf-8-sig").splitlines()
-        except UnicodeDecodeError:
-            raise Skipped("invalid_utf8") from None
-        for index, line in enumerate(lines):
-            if query not in line:
-                continue
+        for index in indices:
+            line = lines[index]
             if len(matches) == max_results:
                 raise Skipped("result_limit")
             first = max(0, index - context_lines)
@@ -393,21 +469,31 @@ def search_code(root, scopes, query, *, private, path=None, context_lines=1, max
                         reasons.add("unreadable_entry")
 
     def walk():
-        for scope in roots:
-            relative = scope.rstrip("/")
-            try:
-                with locate(root, relative, private, visit) as (target, fd, info):
-                    yield target, fd, info, relative, scope.endswith("/")
-            except ValueError:
-                reasons.add("unsafe_path")
-            except FileNotFoundError:
-                reasons.add("missing_path")
-            except OSError:
-                reasons.add("unreadable_entry")
-            except Skipped as error:
-                if str(error) == "entry_limit":
-                    raise
-                reasons.add(str(error))
+        siblings = SiblingLocations(root)
+        try:
+            for scope in roots:
+                relative = scope.rstrip("/")
+                try:
+                    if reuse_directories and not scope.endswith("/"):
+                        location = siblings.locate(relative, private, visit)
+                    else:
+                        siblings.close()
+                        location = locate(root, relative, private, visit)
+                    with location as (target, fd, info):
+                        validate = siblings.validate if reuse_directories and not scope.endswith("/") else None
+                        yield target, fd, info, relative, scope.endswith("/"), validate
+                except ValueError:
+                    reasons.add("unsafe_path")
+                except FileNotFoundError:
+                    reasons.add("missing_path")
+                except OSError:
+                    reasons.add("unreadable_entry")
+                except Skipped as error:
+                    if str(error) == "entry_limit":
+                        raise
+                    reasons.add(str(error))
+        finally:
+            siblings.close()
 
     # Iterative DFS keeps guard handles alive along the active path without recursion.
     stack = [walk()]
