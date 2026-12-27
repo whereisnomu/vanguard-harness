@@ -167,6 +167,7 @@ def test_prepare_task_uses_configured_default_and_returns_durable_goal(tmp_path,
 
     assert seen["backend"] == default
     assert seen["selected"]["backend"] == {"hermes": "hermes", "lmstudio": "local"}[default]
+    assert result["goal_id"] == goal["id"]
     assert result["profile"] == default
     assert result["goal_id"] == goal["id"]
     assert result["plan"]["goal"]["objective"] == "Create greeting"
@@ -465,3 +466,31 @@ def _saved_job(root, *, risk, spawn=None):
         "phase": "planned",
     }), encoding="utf-8")
     return VanguardMCPService(root=root, popen_factory=spawn), job
+
+def test_stdio_goal_tools_share_the_same_project_record(tmp_path):
+    import os
+
+    repo = create_project(tmp_path / "project")
+    config = tmp_path / "harness.toml"
+    config.write_text("", encoding="utf-8")
+    environment = {**os.environ, "VANGUARD_CONFIG": str(config)}
+
+    async def exercise():
+        parameters = StdioServerParameters(command=sys.executable, args=["-m", "vanguard.mcp_server"],
+                                           env=environment, cwd=str(tmp_path))
+        async with stdio_client(parameters) as (reader, writer):
+            async with ClientSession(reader, writer) as session:
+                await session.initialize()
+                async def call(name, arguments):
+                    response = await session.call_tool(name, arguments)
+                    return json.loads(response.content[0].text)
+
+                goal = await call("vanguard_goal_start", {"repo_path": str(repo), "request": "Inspect project"})
+                args = {"repo_path": str(repo), "goal_id": goal["id"]}
+                assert (await call("vanguard_goal_show", args))["objective"] == "Inspect project"
+                result = await call("vanguard_goal_report", {**args, "status": "completed",
+                    "success_criteria": ["Inspection delivered"], "evidence": "Report sent to user"})
+                assert result["status"] == "completed"
+                assert result["verification"] == "client-reported"
+
+    asyncio.run(exercise())

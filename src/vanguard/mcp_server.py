@@ -176,8 +176,11 @@ class VanguardMCPService:
         repo = _git_root(repo_path)
         if mode == "audit":
             from .audit_snapshot import create_snapshot
+            from .goals import audit_goal
+
             selected_name, selected = resolve_profile(self.cfg, profile)
-            return {"status": "audit", "repo": str(repo), "profile": selected_name,
+            goal_id = audit_goal(self.root / ".vanguard/jobs", repo, request, goal_id)
+            return {"status": "audit", "repo": str(repo), "profile": selected_name, "goal_id": goal_id,
                     **create_snapshot(repo), "capabilities": capability_report(selected)}
         if mode != "write":
             raise ValueError("Preparation mode must be write or audit")

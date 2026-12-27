@@ -44,7 +44,8 @@ def test_cli_plan_uses_default_or_explicit_profile(tmp_path, monkeypatch, profil
                         lambda selected, root, account_status: authorized.append(selected["backend"]))
     monkeypatch.setattr(cli, "planner_for", lambda selected, *args: seen.append(selected["backend"]))
     monkeypatch.setattr(cli, "make_plan", lambda *args, **kwargs: {
-        "tasks": [], "goal": {"success_criteria": ["File exists"], "next_action": "create"}})
+        "tasks": [], "goal": {"objective": "Create a file", "success_criteria": ["File exists"],
+                              "status": "active", "next_action": "write", "source": "planner"}})
 
     args = ["plan", "--request-file", str(request), "--repo", str(tmp_path), "--out", str(tmp_path / "plan.json")]
     if profile:
