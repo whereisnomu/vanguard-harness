@@ -33,6 +33,18 @@ def ensure_goal(jobs_dir, repo, request, decision):
     return store, goal["id"]
 
 
+def audit_goal(jobs_dir, repo, request=None, goal_id=None):
+    """Create or reuse a goal for a read-only audit without changing the project."""
+    from .requirements_formalizer import formalize
+
+    store = GoalStore(Path(jobs_dir).parent / "goals")
+    if not request or not request.strip():
+        request = store.get(goal_id, repo)["request"] if goal_id else "Inspect the Git project read-only"
+    objective = formalize(request)["objective"]
+    _, goal_id = ensure_goal(jobs_dir, repo, objective, {"objective": objective, "goal_id": goal_id})
+    return goal_id
+
+
 class GoalStore:
     """Keep goal identity outside client sessions and model-generated plans."""
 

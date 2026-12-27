@@ -101,3 +101,13 @@ def test_generic_cli_handoff_passes_goal_and_waits_for_evidence(tmp_path, monkey
     assert saved["status"] == "paused"
     assert saved["next_action"] == "review-client-result"
     assert child["id"] in capsys.readouterr().err
+
+def test_readonly_audit_retains_goal_without_modifying_project(tmp_path):
+    from vanguard.launcher import create_project, prepare_request
+    from vanguard.process import git
+
+    repo = create_project(tmp_path / "project")
+    result = prepare_request(repo, "Inspect dependencies", tmp_path / "jobs", planner=None, mode="audit")
+    assert result["execution_allowed"] is False
+    assert GoalStore(tmp_path / "goals").get(result["goal_id"], repo)["objective"] == "Inspect dependencies"
+    assert not git(repo, "status", "--porcelain")

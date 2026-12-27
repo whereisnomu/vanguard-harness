@@ -51,7 +51,10 @@ def prepare_request(repo, request, jobs_dir, planner, backend=DEFAULT_PROFILE, m
     repo = Path(repo).resolve()
     if mode == "audit":
         from .audit_snapshot import create_snapshot
-        return create_snapshot(repo)
+        from .goals import audit_goal
+
+        goal_id = audit_goal(jobs_dir, repo, request, (requirements or {}).get("goal_id"))
+        return {**create_snapshot(repo), "goal_id": goal_id}
     if mode != "write":
         raise ValueError("Preparation mode must be write or audit")
     if not request.strip():

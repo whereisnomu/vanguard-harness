@@ -1267,7 +1267,10 @@ def _finish_intake(job, state, decision, cfg, root, config_path):
     elif state["route"] == "import":
         from .mcp_server import VanguardMCPService
         service = VanguardMCPService(root, config_file=config_path)
-        result = service.prepare_ready(repo, request, options["profile"], None, job, decision)
+        if job is None:
+            result = service.prepare_task(repo, request, options["profile"], goal_id=decision["goal_id"])
+        else:
+            result = service.prepare_ready(repo, request, options["profile"], None, job, decision)
     elif state["route"] == "research":
         result = init_workspace(repo, options["slug"], request, requirements_spec=decision["spec_block"],
                                 goal_id=decision["goal_id"])
@@ -1676,7 +1679,11 @@ def main(argv=None):
         elif command == "plan":
             if args.mode == "audit":
                 from .audit_snapshot import create_snapshot
-                result = create_snapshot(args.repo)
+                from .goals import audit_goal
+
+                request = read_bounded(args.request_file) if args.request_file else None
+                goal_id = audit_goal(root / ".vanguard/jobs", Path(args.repo).resolve(), request, args.goal_id)
+                result = {**create_snapshot(args.repo), "goal_id": goal_id}
             else:
                 if not args.request_file or not args.out:
                     raise ValueError("Write planning requires --request-file and --out")

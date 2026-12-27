@@ -112,12 +112,12 @@ def test_cli_import_calls_prepare_task_once_without_run_route(tmp_path, monkeypa
     calls = []
     monkeypatch.setattr(cli, "config", lambda _: ({}, tmp_path / "harness"))
 
-    def prepare(service, repo_path, request, profile, client_identity, job, decision):
+    def prepare(service, repo_path, request, profile=None, goal_id=None):
         calls.append((repo_path, request, profile))
-        assert decision["goal_id"]
+        assert goal_id
         return {"task_id": "planned-once", "status": "planned"}
 
-    monkeypatch.setattr(mcp_server.VanguardMCPService, "prepare_ready", prepare)
+    monkeypatch.setattr(mcp_server.VanguardMCPService, "prepare_task", prepare)
     monkeypatch.setattr(client_sessions, "confirmed_handoff_import", lambda *args, **kwargs: {
         "status": "planned", "plan": args[4]("exact preview payload"), "started": False,
     })
