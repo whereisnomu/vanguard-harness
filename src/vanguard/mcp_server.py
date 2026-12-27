@@ -10,11 +10,13 @@ import sys
 import tomllib
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Literal
 
 from mcp.server.fastmcp import Context, FastMCP
 from mcp.types import ToolAnnotations
 
 from . import __version__, approvals, gate, paths, requirements_intake as intake
+from .analyzer import analyze_project
 from .cli import outcome_summary, planner_for, release_status, scorecard_summary, usage_report as build_usage_report
 from .client_identity import mcp_client_identity
 from .contracts import PLAN_SCHEMA
@@ -27,6 +29,7 @@ from .reconciliation import budget_diagnostic, handoff_summary, resume_blocker
 from .research import init_workspace, status as research_status, validate_workspace
 from .runner import save_json
 from .storage import read_text
+from .workflow_catalog import workflow_catalog
 
 JOB_ID_RE = approvals.TASK_ID_RE
 READ_ONLY = ToolAnnotations(read_only_hint=True, destructive_hint=False, open_world_hint=False)
@@ -613,6 +616,35 @@ def create_server(service=None):
         """Report the current MCP client and available provider evidence without contacting a model."""
         return json.dumps(mcp_client_identity(ctx), ensure_ascii=False, indent=2)
 
+    @server.tool(annotations=ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorldHint=False))
+    async def vanguard_workflows() -> str:
+        """List Vanguard workflows, skills and their available MCP or CLI entry points."""
+        return json.dumps(workflow_catalog(), ensure_ascii=False, indent=2)
+
+    @server.tool(annotations=ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorldHint=False))
+    async def vanguard_formalize(request: str, kind: Literal["task", "research"] = "task",
+                                 answers: dict[str, str] | None = None) -> str:
+        """Preview requirements and open questions locally. Preparation still performs its own intake."""
+        from .requirements_formalizer import formalize
+
+        return await _async_json_result(lambda: formalize(request, kind=kind, answers=answers))
+
+    @server.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False,
+                                            idempotentHint=False, openWorldHint=False))
+    async def vanguard_document_render(repo_path: str, input_path: str, output_stem: str,
+                                       formats: list[Literal["md", "tex", "pdf", "docx"]],
+                                       font_path: str | None = None) -> str:
+        """Render a selected project JSON document locally without fetching or overwriting files."""
+        from .documents import generate_project_document
+
+        return await _async_json_result(generate_project_document, repo_path, input_path, output_stem,
+                                        formats, font_path)
+
+    @server.tool(annotations=ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorldHint=False))
+    async def vanguard_analyze_project(repo_path: str) -> str:
+        """Run Vanguard AI Analyzer on a local project and return its bounded static evidence report."""
+        return await _async_json_result(analyze_project, repo_path)
+
     @server.tool(annotations=READ_ONLY)
     async def vanguard_project_status(repo_path: str) -> str:
         """Read the selected Git project's branch, HEAD and working-tree cleanliness."""
@@ -702,6 +734,15 @@ def create_server(service=None):
         """Ask open requirements before planning. Repeat original arguments with intake_id and answers by gap ID."""
         return await _async_json_result(service.prepare_task, repo_path, request, profile, mcp_client_identity(ctx),
                                         intake_id, answers, client_model, mode)
+
+    @server.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False,
+                                            idempotentHint=False, openWorldHint=True))
+    async def vanguard_build_prepare(ctx: Context, repo_path: str, request: str, profile: str | None = None,
+                                     intake_id: str | None = None, answers: dict[str, str] | None = None,
+                                     client_model: str | None = None) -> str:
+        """Prepare an explicit Vanguard Build request using normal intake and approval gates. Does not run it."""
+        return await _async_json_result(service.prepare_task, repo_path, request, profile, mcp_client_identity(ctx),
+                                        intake_id, answers, client_model, "write")
 
     @server.tool(annotations=READ_ONLY)
     async def vanguard_verify_citations(repo_path: str, revision: str, citations: list[dict],

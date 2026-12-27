@@ -8,6 +8,7 @@ from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 from mcp.types import Implementation
 
+from vanguard.analyzer import analyze_project
 from vanguard.mcp_server import VanguardMCPService, create_server, job_directory, requires_user_approval
 from vanguard.launcher import create_project
 from vanguard.process import git
@@ -44,6 +45,11 @@ def test_mcp_catalog_exposes_client_agnostic_task_and_research_tools():
     names = {tool.name for tool in catalog}
     assert names == {
         "vanguard_client_info",
+        "vanguard_analyze_project",
+        "vanguard_workflows",
+        "vanguard_formalize",
+        "vanguard_document_render",
+        "vanguard_build_prepare",
         "vanguard_project_status",
         "vanguard_project_view",
         "vanguard_project_events",
@@ -182,6 +188,19 @@ def test_stdio_server_executes_git_tools_without_blocking_its_transport(tmp_path
                 assert "vanguard_usage_report" in {tool.name for tool in result.tools}
                 assert "vanguard_outcomes" in {tool.name for tool in result.tools}
                 assert "vanguard_scorecard" in {tool.name for tool in result.tools}
+                assert {"vanguard_workflows", "vanguard_build_prepare", "vanguard_research_init",
+                        "vanguard_analyze_project", "vanguard_document_render"} <= {tool.name for tool in result.tools}
+                workflows = await session.call_tool("vanguard_workflows", {})
+                assert "build" in json.loads(workflows.content[0].text)
+                analyzer_tool = next(tool for tool in result.tools if tool.name == "vanguard_analyze_project")
+                assert analyzer_tool.annotations.readOnlyHint is True
+                analysis = await asyncio.wait_for(
+                    session.call_tool("vanguard_analyze_project", {"repo_path": str(repo)}), timeout=15,
+                )
+                report = json.loads(analysis.content[0].text)
+                assert report["rubric_version"] == "vanguard-ai-analyzer/1.0.0"
+                assert report["findings"]
+                assert report == analyze_project(str(repo))
                 response = await asyncio.wait_for(
                     session.call_tool("vanguard_project_status", {"repo_path": str(repo)}), timeout=5,
                 )

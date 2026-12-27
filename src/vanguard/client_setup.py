@@ -610,6 +610,8 @@ def _codex_approval_candidate(path, original, additions):
 
 def _install_skills(root, user_home):
     """Install bundled Vanguard skills and the alias without overwriting local changes."""
+    from .intake_workflow import POCOCK_SKILLS
+
     available = paths.vanguard_skills()
     if SKILL_NAME not in available:
         # A source checkout keeps its skills next to the code; a wheel ships them as assets.
@@ -622,6 +624,8 @@ def _install_skills(root, user_home):
                      if (path.name.startswith("vanguard-") or path.name == "vg")
                      and (path / "SKILL.md").is_file()]
     base = paths.skills_dir()
+    available.extend(name for name in POCOCK_SKILLS if (base / name / "SKILL.md").is_file()
+                     and name not in available)
     if SKILL_NAME not in available:
         available.append(SKILL_NAME)
     result = {}
@@ -639,6 +643,11 @@ def _install_skills(root, user_home):
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copytree(source, target)
         result[name] = "installed"
+    license_path = base / "POCOCK-LICENSE"
+    if license_path.is_file():
+        target_license = Path(user_home) / ".agents" / "skills" / "LICENSE-matt-pocock-vanguard.txt"
+        if not target_license.exists():
+            shutil.copy2(license_path, target_license)
     return result
 
 

@@ -14,7 +14,7 @@ import uuid
 from pathlib import Path
 
 from . import __version__, approvals, paths, requirements_intake
-from .agents import (ChatClient, CodexClient, CodexWorker, HermesClient, HermesWorker, LocalWorker,
+from .agents import (CodexClient, CodexWorker, HermesClient, HermesWorker, LocalWorker,
                      hermes_config_preflight, make_plan, read_bounded)
 from .contracts import load
 from .capabilities import capability_report
@@ -113,8 +113,10 @@ def profile(args, cfg):
 
 
 def client_for(p, cfg, *, local_only=False):
+    from .context_client import BudgetedChatClient
+
     compatible = p.get("backend") == "openai-compatible"
-    return ChatClient(base_url=p.get("base_url", "http://127.0.0.1:1234/v1"), model=p.get("model"),
+    return BudgetedChatClient(base_url=p.get("base_url", "http://127.0.0.1:1234/v1"), model=p.get("model"),
                       key_env=p.get("key_env", None if compatible else "LM_STUDIO_API_TOKEN"),
                       require_key=compatible and bool(p.get("key_env")),
                       max_tokens_field=p.get("max_tokens_field", "max_tokens"),
@@ -193,6 +195,9 @@ def worker_for(selected, cfg, root, max_turns=None, max_sessions=None, context_t
                            selected.get("worker_timeout", 900), selected.get("windows_sandbox"),
                            selected.get("reasoning_effort"))
     continuation = cfg.get("continuation", {})
+    from .intake_workflow import context_limit
+
+    requested_context = context_tokens if context_tokens is not None else continuation.get("context_tokens")
     show_budget_signal = continuation.get("show_budget_signal", False)
     if not isinstance(show_budget_signal, bool):
         raise ValueError("[continuation].show_budget_signal must be a boolean")
@@ -203,8 +208,7 @@ def worker_for(selected, cfg, root, max_turns=None, max_sessions=None, context_t
     return LocalWorker(client_for(selected, cfg),
                        max_turns=max_turns if max_turns is not None else cfg.get("max_turns", 24),
                        max_sessions=max_sessions if max_sessions is not None else continuation.get("max_sessions", 8),
-                       context_tokens=(context_tokens if context_tokens is not None
-                                       else continuation.get("context_tokens")),
+                       context_tokens=context_limit(requested_context) if requested_context is not None else None,
                        web_search_enabled=search.get("enabled", False),
                        web_search_endpoint=endpoint,
                        fallback_client=client_for(fallback, cfg, local_only=True) if fallback else None,
@@ -772,6 +776,9 @@ def parser():
         ("pi", "Configure Pi and the shared Vanguard skill"),
     ):
         client_parser = connect_sub.add_parser(client, help=help_text)
+        if client == "codex":
+            client_parser.add_argument("--auto-route", action="store_true",
+                                       help="Install global Codex guidance for automatic Vanguard routing")
         client_parser.add_argument("--auto-context", action="store_true", help="Manage a project-local hook")
         client_parser.add_argument("--repo", help="Explicit project root for --auto-context")
         operations = client_parser.add_mutually_exclusive_group()
@@ -1364,6 +1371,8 @@ def main(argv=None):
             print(render_capsule(args.repo, args.format), end="")
             return 0
         if command == "connect" and args.client != "check":
+            if getattr(args, "auto_route", False) and args.auto_context:
+                raise ValueError("--auto-route cannot be combined with --auto-context")
             if args.auto_context:
                 from .auto_context import configure_adapter
 
@@ -1421,6 +1430,12 @@ def main(argv=None):
             else:
                 connect = {"codex": connect_codex, "opencode": connect_opencode, "pi": connect_pi}[args.client]
                 result = connect(root, config_file=pinned) if pinned else connect(root)
+                if getattr(args, "auto_route", False):
+                    from .codex_routing import install_context_policy, install_routing
+
+                    codex_home = os.environ.get("CODEX_HOME") or Path.home() / ".codex"
+                    result["automatic_routing"] = install_routing(codex_home)
+                    result["context_policy"] = install_context_policy(codex_home)
         elif command == "approve":
             task_id = args.task_id
             if not approvals.TASK_ID_RE.fullmatch(task_id):

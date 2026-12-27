@@ -9,6 +9,40 @@ import pytest
 from vanguard.client_setup import check_connection, connect_codex, connect_opencode, connect_pi
 
 
+def test_codex_automatic_routing_preserves_global_instructions_and_is_idempotent(tmp_path):
+    from vanguard.codex_routing import install_routing
+
+    codex = tmp_path / ".codex"
+    codex.mkdir()
+    base = codex / "AGENTS.md"
+    base.write_text("Existing guidance.\n", encoding="utf-8")
+    first = install_routing(codex)
+    content = base.read_text(encoding="utf-8")
+    assert content.startswith("Existing guidance.\n")
+    assert "vanguard_prepare_task" in content
+    assert "vanguard_research_init" in content
+    assert first["changed"]
+    assert not install_routing(codex)["changed"]
+    assert base.read_text(encoding="utf-8") == content
+
+
+def test_codex_automatic_routing_targets_override_and_refuses_broken_markers(tmp_path):
+    from vanguard.codex_routing import install_routing
+
+    codex = tmp_path / ".codex"
+    codex.mkdir()
+    base = codex / "AGENTS.md"
+    base.write_text("base\n", encoding="utf-8")
+    override = codex / "AGENTS.override.md"
+    override.write_text("override\n", encoding="utf-8")
+    assert install_routing(codex)["path"] == str(override)
+    assert base.read_text(encoding="utf-8") == "base\n"
+    override.write_text("<!-- vanguard:automatic-routing:start -->\nunfinished", encoding="utf-8")
+    with pytest.raises(ValueError, match="markers"):
+        install_routing(codex)
+    assert override.read_text(encoding="utf-8").endswith("unfinished")
+
+
 def test_connect_codex_registers_local_server_and_prompt_gates(tmp_path):
     root = _harness_root(tmp_path)
     home = tmp_path / "user"

@@ -10,14 +10,14 @@ Skill — это папка с файлом `SKILL.md`. Файл начинае�
 | Источник | Что содержит |
 |---|---|
 | `.agents/skills/` в checkout | Полный проектный каталог (Vanguard, UI/UX, Pocock, CLI-Anything и др.) |
-| `src/vanguard/assets/skills/` в wheel | Поставляемые skills `vanguard-*` и `vg` |
+| `src/vanguard/assets/skills/` в wheel | Skills Vanguard, `vg` и выбранные навыки Matt Pocock |
 
 `vanguard paths` печатает активный каталог skills. `vanguard skills validate` проверяет весь
 каталог: front matter, совпадение `name` с именем папки и ограничение размера.
 
 Маршрутизация по задачам:
 
-- Vanguard workflow: `vanguard-orchestrator`, короткий вход `vg`, `vanguard-build`,
+- Vanguard workflow: `vanguard-intake`, `vanguard-orchestrator`, короткий вход `vg`, `vanguard-build`,
   `vanguard-research`, `vanguard-fast-browser`.
 - Продукт и интерфейс: `product-discovery`, `product-methodology`, `product-design-and-ux`,
   `frontend-design`, `web-accessibility` — см. [UI-UX-SKILLS.md](UI-UX-SKILLS.md).
@@ -25,6 +25,11 @@ Skill — это папка с файлом `SKILL.md`. Файл начинае�
 - Прикладные CLI: `cli-anything` — см. [CLI-ANYTHING.md](CLI-ANYTHING.md).
 - Инженерные навыки Matt Pocock: `tdd`, `code-review`, `diagnosing-bugs` и др.
 - Исследование и письмо: `research`, `writing-for-agents`, `to-spec`, `to-tickets`.
+
+Формализация запускается первой. Для разработки применяется последовательность
+`grill-with-docs` (`domain-modeling`, `grilling`) → `to-spec` → `to-tickets` →
+`implement` в отдельной сессии на тикет → `implement-spec`. Подробности и
+ограничения бюджета контекста описаны в [спецификации](specs/intake-and-context-budget.md).
 
 Полный каталог не подмешивается в каждый запрос. Обычно хватает одного-двух skills на задачу.
 

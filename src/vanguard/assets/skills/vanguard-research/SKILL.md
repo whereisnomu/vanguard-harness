@@ -1,6 +1,6 @@
 ---
 name: vanguard-research
-description: Use when starting or continuing long-running, source-grounded, multi-agent research that needs a persistent workspace; automatically decompose questions, preserve evidence and checkpoints, and resume from project files.
+description: Use for starting or continuing long-running, source-grounded research that needs a persistent workspace. Decompose questions, preserve evidence and checkpoints, and resume from project files.
 ---
 
 # Vanguard research workflow
