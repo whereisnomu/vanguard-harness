@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "id": "windows-disk-capacity-audit-20261130",
+  "repo": ".",
+  "question": "Какие крупные данные на Windows-диске C: безопасно можно перенести на E:, какие можно очищать только после проверки, а какие нельзя переносить вручную? Провести read-only инвентаризацию объёма томов, крупнейших каталогов/файлов, кэшей, архивов, репозиториев, игр/медиа и временных артефактов; не раскрывать содержимое файлов и не менять состояние системы.",
+  "phase": "review",
+  "created_at": "2026-11-30T09:17:09.794677+00:00",
+  "updated_at": "2026-11-30T09:52:14.8286095Z",
+  "next_action": "User review: choose which exact candidate to archive or move to E:; do not mutate until the path, owner application, verification and rollback are agreed.",
+  "done": [
+    "Defined scope, exclusions, subquestions and metadata-only protocol.",
+    "Measured fixed volumes and read-only scanned C:, C:\\Users\\admin, AppData\\Roaming, village-worker and AppData\\Local.",
+    "Recorded official Microsoft guidance for Storage Sense, personal file moves, WSL, pagefiles and packaged apps.",
+    "Wrote synthesis with prioritized candidates, risk classifications and unresolved questions.",
+    "Validated sources and claims with Vanguard."
+  ],
+  "open_questions": [
+    "Which village-worker runs/backups are still needed or active?",
+    "Is the DOOM folder a portable install, archive, or launcher-managed game?",
+    "Which Comfy, LM Studio, FL and VirtualBox paths are configurable on this machine?",
+    "Are same-size model files identical? Hash verification is still required."
+  ],
+  "budget": {
+    "max_sessions": null,
+    "max_minutes": null,
+    "max_model_calls": null
+  }
+}
