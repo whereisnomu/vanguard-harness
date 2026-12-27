@@ -2,18 +2,22 @@
   "version": 1,
   "id": "harness-outcomes-2026",
   "planning": "prepared-validated",
-  "implementation": "not_started",
-  "execution_authorized_now": false,
+  "implementation": "in_progress",
+  "execution_authorized_now": true,
   "vanguard_mcp_job_id": null,
-  "reason_no_job_id": "Plan-only request; dirty source preserved. Portable JSON plans use existing validate/run interfaces after G0.",
-  "next_action": "User connects exact Luna profile; controller completes G0 and launches M1. No workers launched now.",
-  "model_ready": "not_probed",
-  "live_gates": "not_run",
+  "reason_no_job_id": "Execution uses Vanguard CLI run 1ce7109c79d8 rather than an MCP job; the original M1 run state is preserved at .vanguard/runs/2c848013e3a0/state.json.",
+  "next_action": "M1/G1 independently accepted. Continue with M2 using one worker on the verified codex CLI route with model gpt-6-luna; keep gates sequential.",
+  "model_ready": "Codex CLI profile codex with gpt-6-luna passed the direct model probe. LM Studio was unavailable and Hermes CLI did not return its version during G0.",
+  "live_gates": "G0 baseline passed; M1/G1 passed including controller holdouts. M2-G6 remain pending.",
   "required_future_inputs": [
-    "Exact Luna profile/provider/model connected by user",
-    "Controller-approved clean execution snapshot",
-    "Controller Edge/CUA availability and explicit live benchmark budget"
+    "M3 controller-owned local UI toolchain and fixture app bootstrap from the exact plan manifest.",
+    "Verify the available Edge/CUA surface before the M3 UI acceptance gate."
   ],
-  "progress_source_after_launch": ".vanguard/runs/<actual-id>/state.json and events.jsonl; never invent job state",
-  "plan_validation": "plan-validation.json"
+  "progress_source_after_launch": ".vanguard/runs/2c848013e3a0/state.json (original M1 audit run preserved); subsequent milestones record their actual run IDs.",
+  "plan_validation": "plan-validation.json",
+  "accepted_milestones": [
+    "M1"
+  ],
+  "active_milestone": "M2",
+  "m1_controller_evidence": ".vanguard/harness-outcomes-2026-execution/g1-m1-controller-gates.json"
 }

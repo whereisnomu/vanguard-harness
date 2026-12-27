@@ -1,0 +1,9 @@
+{
+  "before": 2,
+  "intent": 4,
+  "operation_id": "fixed-test-op",
+  "result": 4,
+  "status": "verified",
+  "version": 1,
+  "write_count": 1
+}

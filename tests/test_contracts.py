@@ -96,3 +96,16 @@ def test_ci_and_gitignore_are_normal_project_files_but_git_metadata_is_not():
     p["tasks"][0]["paths"] = [".GIT/config"]
     with pytest.raises(ContractError):
         validate(p)
+
+
+@pytest.mark.parametrize("confidence", [True, float("nan"), float("inf"), -0.01, 1.01, "0.5"])
+def test_classification_requires_confidence_in_unit_interval(confidence):
+    p = plan()
+    p["tasks"][0]["classification"] = {
+        "intent": "implement", "domain": "checkout", "rationale": "Update checkout behavior.",
+        "confidence": 0.5, "tools": [], "unavailable": [],
+    }
+    assert validate(p) is p
+    p["tasks"][0]["classification"]["confidence"] = confidence
+    with pytest.raises(ContractError, match=r"cart.*confidence"):
+        validate(p)

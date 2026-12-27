@@ -1,0 +1,52 @@
+{
+  "task": "waiting-worker-heartbeat",
+  "baseline": "4409932dabe44b4e42a4311e953d2f98f3d6a88b",
+  "branch": "vanguard/242313775014/waiting-worker-heartbeat-2",
+  "worktree": "C:/Users/admin/Desktop/projects/vanguard-harness/.vanguard/runs/1e22681e6f0f/workers/waiting-worker-heartbeat-2",
+  "status": "controller_integrated",
+  "red": {
+    "argv": ["C:\\Users\\admin\\Desktop\\projects\\vanguard-harness\\.venv\\Scripts\\python.exe", "-m", "pytest", "-q", "tests/test_runner_heartbeat.py::test_waiting_worker_snapshots_at_5_and_10_seconds"],
+    "exit_code": 1,
+    "reason": "AssertionError: missing waiting_worker snapshots at virtual seconds 5 and 10; observed [] after successful final integration"
+  },
+  "checks": {
+    "green": {
+      "argv": ["C:\\Users\\admin\\Desktop\\projects\\vanguard-harness\\.venv\\Scripts\\python.exe", "-m", "pytest", "-q", "tests/test_runner_heartbeat.py::test_waiting_worker_snapshots_at_5_and_10_seconds"],
+      "exit_code": 0,
+      "result": "1 passed in 3.16s"
+    },
+    "runner_continuation": {
+      "argv": ["C:\\Users\\admin\\Desktop\\projects\\vanguard-harness\\.venv\\Scripts\\python.exe", "-m", "pytest", "-q", "tests/test_runner_heartbeat.py", "tests/test_runner.py", "tests/test_continuation.py"],
+      "exit_code": 0,
+      "result": "42 passed in 106.59s"
+    },
+    "diff_check": {"argv": ["git", "diff", "--check"], "exit_code": 0, "result": "no output"},
+    "controller_recovery": {
+      "retry_acceptance_timeout_seconds": 120,
+      "retry_acceptance_exit_code": 124,
+      "controller_runner_continuation": "42 passed in 174.05s with a 300-second bound",
+      "controller_integration": "73 passed in 164.72s",
+      "ruff": "All checks passed",
+      "worker_commit": "1276432",
+      "integration_commit": "1e31f73"
+    }
+  },
+  "decisions": [
+    "Use a monotonic five-second deadline, keeping timed-out waits inside the existing scheduler turn.",
+    "Only successful atomic replacements advance sequence and freshness. Resume can reuse a readable sequence for the same attempt, never its phase or freshness."
+  ],
+  "changed_paths": [
+    "src/vanguard/runner.py",
+    "tests/test_runner_heartbeat.py",
+    "research/vanguard-durable-run-heartbeat/spec.md",
+    "research/vanguard-durable-run-heartbeat/checkpoint.json",
+    "research/vanguard-durable-run-heartbeat/evidence.md"
+  ],
+  "limits": [
+    "Synthetic worker client and virtual monotonic time; no live backend or historic projection tested.",
+    "Full pytest, ruff and demo excluded by the explicit allowed-check list.",
+    "Dedicated save_progress/read_context tools not exposed; used this checkpoint and the run's SPEC.md."
+  ],
+  "next_step": "Integrated in the dedicated controller worktree; publish only after the separate release review and remote gate.",
+  "audit": "ff718bc01430 unchanged"
+}

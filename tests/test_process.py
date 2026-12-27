@@ -27,7 +27,7 @@ def test_run_uses_background_console_policy(tmp_path, monkeypatch, platform, exp
 
     def fake_popen(argv, **kwargs):
         observed.update(kwargs)
-        return SimpleNamespace(wait=lambda timeout: 0, returncode=0)
+        return SimpleNamespace(poll=lambda: 0, wait=lambda timeout: 0, returncode=0)
 
     monkeypatch.setattr(process.sys, "platform", platform)
     monkeypatch.setattr(process.subprocess, "CREATE_NO_WINDOW", 0x08000000, raising=False)
@@ -39,19 +39,21 @@ def test_run_uses_background_console_policy(tmp_path, monkeypatch, platform, exp
 
 def test_windows_timeout_terminates_process_tree_without_a_console(tmp_path, monkeypatch):
     observed_flags = []
+    stopped = []
 
     def wait(timeout=None):
-        if timeout is not None:
-            raise process.subprocess.TimeoutExpired("worker", timeout)
+        return 0
 
     def fake_run(argv, **kwargs):
         assert argv == ["taskkill", "/PID", "123", "/T", "/F"]
         observed_flags.append(kwargs.get("creationflags"))
+        stopped.append(True)
 
     monkeypatch.setattr(process, "os", SimpleNamespace(name="nt", environ=process.os.environ))
     monkeypatch.setattr(process.sys, "platform", "win32")
     monkeypatch.setattr(process.subprocess, "CREATE_NO_WINDOW", 0x08000000, raising=False)
-    monkeypatch.setattr(process.subprocess, "Popen", lambda *a, **kw: SimpleNamespace(pid=123, wait=wait))
+    monkeypatch.setattr(process.subprocess, "Popen", lambda *a, **kw: SimpleNamespace(
+        pid=123, poll=lambda: 0 if stopped else None, wait=wait, returncode=0))
     monkeypatch.setattr(process.subprocess, "run", fake_run)
 
     assert run(["worker"], tmp_path, timeout=1)["code"] == 124

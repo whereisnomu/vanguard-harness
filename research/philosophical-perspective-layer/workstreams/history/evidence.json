@@ -1,0 +1,476 @@
+{
+  "version": 1,
+  "workstream": "history",
+  "sources": [
+    {
+      "id": "S-100",
+      "title": "Thucydides, History of the Peloponnesian War",
+      "url": "https://classics.mit.edu/Thucydides/pelopwar.1.first.html",
+      "publisher": "Internet Classics Archive, MIT",
+      "source_type": "primary",
+      "publication_date": null,
+      "accessed_at": "2026-11-29",
+      "trust_level": "high",
+      "edition": "Book I, Richard Crawley translation",
+      "language": "grc → en",
+      "trust_note": "Автор свидетельствует о собственном методе и объяснении. Речи реконструированы."
+    },
+    {
+      "id": "S-101",
+      "title": "Ibn Khaldun, The Muqaddimah",
+      "url": "https://traditionalhikma.com/wp-content/uploads/2015/08/The-Muqaddimah-by-Ibn-Khaldun-Translated-by-Franz-Rosenthal.pdf",
+      "publisher": "Princeton University Press / Bollingen, копия Traditional Hikma",
+      "source_type": "primary",
+      "publication_date": "1377",
+      "accessed_at": "2026-11-29",
+      "trust_level": "medium",
+      "edition": "Перевод Franz Rosenthal, сверены разделы по извлекаемому тексту PDF",
+      "language": "ar → en",
+      "trust_note": "Перевод посредничает в толковании ʿaṣabiyya. Пагинация печатного издания не используется."
+    },
+    {
+      "id": "S-102",
+      "title": "Niccolò Machiavelli, The Prince",
+      "url": "https://en.wikisource.org/wiki/The_Historical%2C_Political%2C_and_Diplomatic_Writings_of_Niccolo_Machiavelli/Volume_2/Chapter_25",
+      "publisher": "Osgood; транскрипция Wikisource",
+      "source_type": "primary",
+      "publication_date": "1532",
+      "accessed_at": "2026-11-29",
+      "trust_level": "medium",
+      "edition": "Перевод Christian E. Detmold, 1882, vol. 2, ch. XXV",
+      "language": "it → en",
+      "trust_note": "Авторская политическая аргументация о Юлии II, исходы требуют независимой сверки."
+    },
+    {
+      "id": "S-103",
+      "title": "Leopold von Ranke, Excerpts from Selected Works",
+      "url": "https://germanhistorydocs.org/en/from-vormaerz-to-prussian-dominance-1815-1866/ghdi:document-358",
+      "publisher": "German History in Documents and Images, German Historical Institute",
+      "source_type": "primary",
+      "publication_date": "1824",
+      "accessed_at": "2026-11-29",
+      "trust_level": "high",
+      "edition": "Английская подборка, Introduction to The History of the Latin and Teutonic Nations",
+      "language": "de → en",
+      "trust_note": "Программное предисловие удостоверяет заявленный метод."
+    },
+    {
+      "id": "S-104",
+      "title": "Karl Marx, The Eighteenth Brumaire of Louis Bonaparte",
+      "url": "https://www.marxists.org/archive/marx/works/1852/18th-brumaire/ch01.htm",
+      "publisher": "Marxists Internet Archive",
+      "source_type": "primary",
+      "publication_date": "1852",
+      "accessed_at": "2026-11-29",
+      "trust_level": "medium",
+      "edition": "Английская транскрипция, гл. I",
+      "language": "de → en",
+      "trust_note": "Политическое эссе удостоверяет позицию автора. Статус отдельных исторических тезисов требует внешней проверки."
+    },
+    {
+      "id": "S-105",
+      "title": "Max Weber, Kritische Studien auf dem Gebiet der kulturwissenschaftlichen Logik",
+      "url": "https://www.mwg-digital.badw.de/de/kritische-studien/",
+      "publisher": "Bayerische Akademie der Wissenschaften, Max Weber-Gesamtausgabe Digital",
+      "source_type": "primary",
+      "publication_date": "1906",
+      "accessed_at": "2026-11-29",
+      "trust_level": "high",
+      "edition": "MWG I/7, электронное критическое издание",
+      "language": "de",
+      "trust_note": "Печатные страницы исходника отмечены в транскрипции."
+    },
+    {
+      "id": "S-106",
+      "title": "Marc Bloch, Apologie pour l’histoire ou métier d’historien",
+      "url": "https://hurlus.fr/bloch1941_histoire-apologie/bloch1941_histoire-apologie.pdf",
+      "publisher": "Hurlus, цифровая транскрипция",
+      "source_type": "primary",
+      "publication_date": "1949",
+      "accessed_at": "2026-11-29",
+      "trust_level": "medium",
+      "edition": "Посмертное сочинение, французская транскрипция",
+      "language": "fr",
+      "trust_note": "Локаторы по разделам и началам абзацев."
+    },
+    {
+      "id": "S-107",
+      "title": "Fernand Braudel, Histoire et Sciences sociales. La longue durée",
+      "url": "https://www.persee.fr/doc/ahess_0395-2649_1958_num_13_4_2781?pageId=T1_727",
+      "publisher": "Annales. Économies, Sociétés, Civilisations / Persée",
+      "source_type": "primary",
+      "publication_date": "1958",
+      "accessed_at": "2026-11-29",
+      "trust_level": "high",
+      "edition": "13(4), pp. 725–753, электронный текст страницы 727",
+      "language": "fr",
+      "trust_note": "Авторское изложение исследовательской программы."
+    },
+    {
+      "id": "S-108",
+      "title": "George Tridimas, The political economy of the original “Thucydides’ Trap”",
+      "url": "https://link.springer.com/article/10.1007/s11127-024-01179-9",
+      "publisher": "Public Choice / Springer Nature",
+      "source_type": "peer-reviewed",
+      "publication_date": "2024",
+      "accessed_at": "2026-11-29",
+      "trust_level": "high",
+      "edition": "DOI 10.1007/s11127-024-01179-9, открытая статья",
+      "language": "en",
+      "trust_note": "Модель и ретроспективная интерпретация. Оценки параметров и независимое подтверждение мотивов не следуют из модели."
+    },
+    {
+      "id": "S-109",
+      "title": "Lisa Kallet-Marx, Money, Expense, and Naval Power in Thucydides’ History 1–5.24",
+      "url": "https://publishing.cdlib.org/ucpressebooks/public/book/money-expense-and-naval-power-in-thucydides-history-1-5-24.html",
+      "publisher": "University of California Press",
+      "source_type": "secondary",
+      "publication_date": "1993",
+      "accessed_at": "2026-11-29",
+      "trust_level": "high",
+      "edition": "Электронный текст UC Press E-Books Collection",
+      "language": "en",
+      "trust_note": "Филологическое прочтение связи ресурсов с морской мощью. Значение chremata зависит от места."
+    },
+    {
+      "id": "S-110",
+      "title": "Carlo Ginzburg, Microhistory: Two or Three Things That I Know about It",
+      "url": "https://eclass.duth.gr/modules/document/file.php/KOM03267/Ginzburg%20Microhistory.pdf",
+      "publisher": "Critical Inquiry / University of Chicago Press, копия Democritus University of Thrace",
+      "source_type": "peer-reviewed",
+      "publication_date": "1993",
+      "accessed_at": "2026-11-29",
+      "trust_level": "high",
+      "edition": "20(1), pp. 10–35, перевод John and Anne C. Tedeschi",
+      "language": "it → en",
+      "trust_note": "Авторская дискуссия о методе. Позиция Фюре известна здесь через цитирование Гинзбургом."
+    },
+    {
+      "id": "S-111",
+      "title": "Sebastian Conrad, What Is Global History?",
+      "url": "https://assets.press.princeton.edu/chapters/s10748.pdf",
+      "publisher": "Princeton University Press",
+      "source_type": "secondary",
+      "publication_date": "2016",
+      "accessed_at": "2026-11-29",
+      "trust_level": "high",
+      "edition": "Открытый фрагмент Introduction",
+      "language": "en",
+      "trust_note": "Различает сравнение, связи и системную интеграцию. Прочитано введение."
+    },
+    {
+      "id": "S-112",
+      "title": "Quentin Skinner, Meaning and Understanding in the History of Ideas",
+      "url": "https://www.academia.edu/116750559/Meaning_and_Understanding_in_the_History_of_Ideas",
+      "publisher": "History and Theory, цифровая копия на Academia.edu",
+      "source_type": "peer-reviewed",
+      "publication_date": "1969",
+      "accessed_at": "2026-11-29",
+      "trust_level": "medium",
+      "edition": "8(1), pp. 3–53",
+      "language": "en",
+      "trust_note": "Оригинальная статья. Текст доступен в веб-извлечении."
+    }
+  ],
+  "claims": [
+    {
+      "id": "C-100",
+      "text": "Фукидид сообщает, что восстанавливал смысл речей при ограниченной возможности воспроизвести слова дословно.",
+      "kind": "observation",
+      "assessment": "supported",
+      "confidence": "high",
+      "evidence": [
+        {
+          "source_id": "S-100",
+          "relation": "supports",
+          "locator": "1.22.1"
+        }
+      ]
+    },
+    {
+      "id": "C-101",
+      "text": "Фукидид связывает расхождения очевидцев с пристрастиями и памятью.",
+      "kind": "observation",
+      "assessment": "supported",
+      "confidence": "high",
+      "evidence": [
+        {
+          "source_id": "S-100",
+          "relation": "supports",
+          "locator": "1.22.2–3"
+        }
+      ]
+    },
+    {
+      "id": "C-102",
+      "text": "Фукидид выделяет страх Спарты перед усилением Афин как глубинную причину войны.",
+      "kind": "observation",
+      "assessment": "supported",
+      "confidence": "high",
+      "evidence": [
+        {
+          "source_id": "S-100",
+          "relation": "supports",
+          "locator": "1.23.4–6"
+        }
+      ]
+    },
+    {
+      "id": "C-103",
+      "text": "Ибн Хальдун требует оценить возможность сообщаемого события с учётом условий общественной жизни.",
+      "kind": "observation",
+      "assessment": "supported",
+      "confidence": "high",
+      "evidence": [
+        {
+          "source_id": "S-101",
+          "relation": "supports",
+          "locator": "Introductory material of Book One, абзац от If this is so, the normative method"
+        }
+      ]
+    },
+    {
+      "id": "C-104",
+      "text": "Ибн Хальдун связывает ʿaṣabiyya с достижением царской власти через захват или поддержку правящей династии.",
+      "kind": "observation",
+      "assessment": "supported",
+      "confidence": "high",
+      "evidence": [
+        {
+          "source_id": "S-101",
+          "relation": "supports",
+          "locator": "Book One, ch. II, §16, абзац от It is thus evident that royal authority"
+        }
+      ]
+    },
+    {
+      "id": "C-105",
+      "text": "Макиавелли объясняет успех Юлия II соответствием его манеры действия конкретным обстоятельствам.",
+      "kind": "observation",
+      "assessment": "supported",
+      "confidence": "high",
+      "evidence": [
+        {
+          "source_id": "S-102",
+          "relation": "supports",
+          "locator": "Ch. XXV, абзацы от Pope Julius II was in all his actions"
+        }
+      ]
+    },
+    {
+      "id": "C-106",
+      "text": "Ранке называет мемуары, дневники, письма, донесения послов и рассказы очевидцев основой своего труда.",
+      "kind": "observation",
+      "assessment": "supported",
+      "confidence": "high",
+      "evidence": [
+        {
+          "source_id": "S-103",
+          "relation": "supports",
+          "locator": "1824 Introduction, абзац от But from what sources"
+        }
+      ]
+    },
+    {
+      "id": "C-107",
+      "text": "Маркс описывает политическое действие как происходящее в унаследованных обстоятельствах.",
+      "kind": "observation",
+      "assessment": "supported",
+      "confidence": "high",
+      "evidence": [
+        {
+          "source_id": "S-104",
+          "relation": "supports",
+          "locator": "Ch. I, абзац от Men make their own history"
+        }
+      ]
+    },
+    {
+      "id": "C-108",
+      "text": "Вебер рассматривает воображаемое изменение решения Бисмарка как вопрос о причинном значении решения.",
+      "kind": "observation",
+      "assessment": "supported",
+      "confidence": "high",
+      "evidence": [
+        {
+          "source_id": "S-105",
+          "relation": "supports",
+          "locator": "II. Objektive Möglichkeit und adäquate Verursachung, абзацы о Bismarck перед маркером [450]"
+        }
+      ]
+    },
+    {
+      "id": "C-109",
+      "text": "У Блока совпадение редкой словесной формы в двух рассказах о Ватерлоо меняет оценку их независимости.",
+      "kind": "observation",
+      "assessment": "supported",
+      "confidence": "high",
+      "evidence": [
+        {
+          "source_id": "S-106",
+          "relation": "supports",
+          "locator": "Ch. III, §III, абзац от Quiconque a pris part à la bataille de Waterloo"
+        }
+      ]
+    },
+    {
+      "id": "C-110",
+      "text": "Бродель различает краткое событие, многолетнюю конъюнктуру и вековую длительность.",
+      "kind": "observation",
+      "assessment": "supported",
+      "confidence": "high",
+      "evidence": [
+        {
+          "source_id": "S-107",
+          "relation": "supports",
+          "locator": "p. 727, абзацы от Tout travail historique décompose le temps révolu"
+        }
+      ]
+    },
+    {
+      "id": "C-111",
+      "text": "Усиление Афин могло способствовать войне через изменение спартанских ожиданий о будущих условиях мира.",
+      "kind": "interpretation",
+      "assessment": "supported",
+      "confidence": "medium",
+      "evidence": [
+        {
+          "source_id": "S-100",
+          "relation": "supports",
+          "locator": "1.23.6"
+        },
+        {
+          "source_id": "S-108",
+          "relation": "context",
+          "locator": "§§3–4, модель и Table 1"
+        }
+      ]
+    },
+    {
+      "id": "C-112",
+      "text": "Военно-финансовое прочтение роста афинской мощи зависит от контекстного значения chremata.",
+      "kind": "observation",
+      "assessment": "supported",
+      "confidence": "high",
+      "evidence": [
+        {
+          "source_id": "S-109",
+          "relation": "supports",
+          "locator": "Разбор chremata, абзац от In Thucydides’ time, chremata could refer"
+        }
+      ]
+    },
+    {
+      "id": "C-113",
+      "text": "Гинзбург допускает использовать документальную аномалию для постановки вопроса к серии.",
+      "kind": "observation",
+      "assessment": "supported",
+      "confidence": "high",
+      "evidence": [
+        {
+          "source_id": "S-110",
+          "relation": "supports",
+          "locator": "§9, абзац от Historical knowledge, obviously, involves the construction of documentary series"
+        }
+      ]
+    },
+    {
+      "id": "C-114",
+      "text": "Конрад отличает устойчивую интеграцию, способную преобразовывать общества, от самого наличия связей.",
+      "kind": "observation",
+      "assessment": "supported",
+      "confidence": "high",
+      "evidence": [
+        {
+          "source_id": "S-111",
+          "relation": "supports",
+          "locator": "Introduction, p. 9, абзац от Both versions of global history"
+        }
+      ]
+    },
+    {
+      "id": "C-115",
+      "text": "Скиннер показывает, что смысл высказывания сам по себе оставляет открытым вопрос о том, какое действие автор совершал словами.",
+      "kind": "observation",
+      "assessment": "supported",
+      "confidence": "high",
+      "evidence": [
+        {
+          "source_id": "S-112",
+          "relation": "supports",
+          "locator": "§IV, pp. 46–47, пример из The Prince, ch. XV (сноска 195)"
+        }
+      ]
+    },
+    {
+      "id": "C-116",
+      "text": "Объяснительный вес факторов меняется при разбиении афино-спартанского конфликта на фазы.",
+      "kind": "interpretation",
+      "assessment": "supported",
+      "confidence": "medium",
+      "evidence": [
+        {
+          "source_id": "S-108",
+          "relation": "supports",
+          "locator": "§4, Table 1"
+        },
+        {
+          "source_id": "S-107",
+          "relation": "context",
+          "locator": "p. 727, абзац от Tout travail historique"
+        }
+      ]
+    },
+    {
+      "id": "C-117",
+      "text": "Усиление Афин делало войну 431 г. до н. э. неизбежной.",
+      "kind": "interpretation",
+      "assessment": "mixed",
+      "confidence": "low",
+      "evidence": [
+        {
+          "source_id": "S-100",
+          "relation": "supports",
+          "locator": "1.23.6"
+        },
+        {
+          "source_id": "S-108",
+          "relation": "contradicts",
+          "locator": "§1, абзац от Second, since the Trap relates to a future uncertain development"
+        }
+      ]
+    }
+  ],
+  "alternatives": [
+    {
+      "claim_id": "C-105",
+      "explanation": "Успех объяснялся прежде всего интересами Франции и её готовностью содействовать папе.",
+      "discriminator": "Сопоставить датированные письма и инструкции французских дипломатов до начала предприятия и после него."
+    },
+    {
+      "claim_id": "C-109",
+      "explanation": "Сходство объясняется общим языком описания поражения.",
+      "discriminator": "Сравнить редкие обороты, порядок деталей и общие ошибки в независимых ранних версиях."
+    },
+    {
+      "claim_id": "C-111",
+      "explanation": "Дипломатическое давление союзников и спор о конкретных обязательствах ускорили решение независимо от изменения будущего баланса сил.",
+      "discriminator": "Сопоставить последовательность жалоб, решений и попыток урегулирования и искать независимые свидетельства того, что в Спарте ожидали дальнейшего усиления Афин."
+    },
+    {
+      "claim_id": "C-113",
+      "explanation": "Единичный случай создан процедурой регистрации или является ошибкой переписчика.",
+      "discriminator": "Сверить оригинал, варианты записи и сопоставимые протоколы того же учреждения."
+    },
+    {
+      "claim_id": "C-116",
+      "explanation": "Различия между фазами отражают границы, выбранные исследователем.",
+      "discriminator": "Проверить вывод при объединении фаз и при датировке по изменениям коалиций и ресурсов."
+    },
+    {
+      "claim_id": "C-117",
+      "explanation": "Война была одним из возможных исходов, зависящих от выбора участников и перспектив соглашения.",
+      "discriminator": "Проверить, существовали ли достижимые условия соглашения в 432–431 гг. до н. э. и готовы ли были стороны их поддержать. Модель сама по себе этого не решает."
+    }
+  ]
+}

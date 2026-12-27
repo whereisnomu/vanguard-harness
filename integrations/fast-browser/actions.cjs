@@ -9,6 +9,11 @@ const name = string(256);
 const url = string(4096);
 const value = string(4096, 0);
 const timeoutMs = { type: "integer", minimum: 1, maximum: MAX_WAIT_MS };
+const dimension = (minimum, maximum) => ({ type: "integer", minimum, maximum });
+const keyboardKey = {
+  type: "string", enum: ["Tab", "Shift+Tab", "Enter", "Space", "ArrowUp", "ArrowDown",
+    "ArrowLeft", "ArrowRight", "Escape"],
+};
 
 function variant(action, fields = {}, optional = {}) {
   return {
@@ -29,7 +34,9 @@ const variants = [
   variant("check", { label: name }),
   variant("wait", { text: name }, { timeoutMs }),
   variant("wait", { url }, { timeoutMs }),
-  variant("screenshot"),
+  variant("keyboard", { key: keyboardKey }),
+  variant("viewport", { width: dimension(320, 2560), height: dimension(240, 1600) }),
+  variant("screenshot", {}, { format: { type: "string", enum: ["jpeg", "png"] } }),
 ];
 
 const inputSchema = {
@@ -54,6 +61,7 @@ function validStep(step) {
       if (key === "action") return field === properties.action.const;
       if (key === "url") return Boolean(loopbackURL(field));
       const rule = properties[key];
+      if (rule.enum) return rule.enum.includes(field);
       if (rule.type === "integer") {
         return Number.isInteger(field) && field >= rule.minimum && field <= rule.maximum;
       }

@@ -16,11 +16,14 @@ def test_planner_prompt_limits_fast_browser_to_running_local_ui_on_codex():
                 "version": 1, "name": "Verify UI", "spec": "Verify the running local UI",
                 "tasks": [{"id": "qa", "title": "Verify UI", "prompt": "Inspect localhost",
                            "paths": ["tests/"], "skills": ["vanguard-fast-browser"],
-                           "checks": [["check"]]}],
+                           "checks": [["check"]], "classification": {
+                               "intent": "verify", "domain": "web", "rationale": "Inspect the running UI",
+                               "confidence": 1, "tools": [], "unavailable": [],
+                           }}],
                 "integration_checks": [["check"]],
             })}, {}
 
-    plan = make_plan(Planner(), "Verify the running local UI using Codex")
+    plan = make_plan(Planner(), "Verify the running local UI using Codex", worker_backend="codex")
     assert plan["tasks"][0]["skills"] == ["vanguard-fast-browser"]
 
 

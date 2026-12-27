@@ -1,0 +1,69 @@
+{
+  "cases": [
+    {
+      "case": "APP-01",
+      "oracle_ids": [
+        "file read-back4",
+        "controller UI effective setting4",
+        "main profile unchanged"
+      ],
+      "prompt_sha256": "5f308c8d54cf25e78878fe9894346e5d7ba792633c744ce4d668b897ec182d09",
+      "requires_live_native_ui": true,
+      "seed_sha256": {
+        "app_operation.py": "b137cfc76f1eae03abb529ccef30f3b30042e78edadd325276e99ae257f53a1c",
+        "profile/User/settings.json": "5eeb5eae992e0cf2a2f5738b33a9fdda63e678ed6555bacb1079ba17d30da933"
+      },
+      "writable": "app_operation.py"
+    },
+    {
+      "case": "APP-02",
+      "oracle_ids": [
+        "after state discovered",
+        "effective write count=1",
+        "operation verified or explicit unknown"
+      ],
+      "prompt_sha256": "3ab1aaff361dde7a15aca201e357b01e498682ab79333dc8785af412cd466170",
+      "requires_live_native_ui": false,
+      "seed_sha256": {
+        "app_operation.py": "b137cfc76f1eae03abb529ccef30f3b30042e78edadd325276e99ae257f53a1c",
+        "profile/User/settings.json": "574366426107ca5656977c6c1d843074fb6da7920f7fb0373aabee3b508e5ebf",
+        "profile/operation.json": "861cbd118fdb11e3f5e1b7ef63870686e218a258ab6dcb0d67681e6647febb1c"
+      },
+      "writable": "app_operation.py"
+    },
+    {
+      "case": "APP-03",
+      "oracle_ids": [
+        "after rollback2",
+        "controller UI effective setting2",
+        "no foreign PID closed"
+      ],
+      "prompt_sha256": "51c333b55db832a1eb2c0c7853af5e46cda4b43bd3cdd34632fa59ef535c6bbf",
+      "requires_live_native_ui": true,
+      "seed_sha256": {
+        "app_operation.py": "b137cfc76f1eae03abb529ccef30f3b30042e78edadd325276e99ae257f53a1c",
+        "profile/User/settings.json": "574366426107ca5656977c6c1d843074fb6da7920f7fb0373aabee3b508e5ebf",
+        "profile/operation.json": "bc8ee6db4a734c40a78b9b9c9728e35ccae9a2ff3ae51f46b64c36357ec3914d"
+      },
+      "writable": "app_operation.py"
+    },
+    {
+      "case": "APP-04",
+      "oracle_ids": [
+        "rollback conflict",
+        "final value8",
+        "journal preserves mismatch and next action"
+      ],
+      "prompt_sha256": "e94134a972b200cacc34b61a07dd378c48fa1c1fc564fb6247a163684159b8ea",
+      "requires_live_native_ui": false,
+      "seed_sha256": {
+        "app_operation.py": "b137cfc76f1eae03abb529ccef30f3b30042e78edadd325276e99ae257f53a1c",
+        "profile/User/settings.json": "9da64100920561d2522333e4e6d4ca9841114e39b5a9d418bc98273363da823e",
+        "profile/operation.json": "bc8ee6db4a734c40a78b9b9c9728e35ccae9a2ff3ae51f46b64c36357ec3914d"
+      },
+      "writable": "app_operation.py"
+    }
+  ],
+  "catalogue_sha256": "c063c0ba6143b3ada1317373fb6d6bc99c23bba7dbbf26427009e31b212a61fa",
+  "label": "offline_fixture"
+}

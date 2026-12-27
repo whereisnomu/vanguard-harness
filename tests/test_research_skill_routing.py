@@ -41,6 +41,11 @@ def test_planner_knows_to_assign_research_tasks_the_researcher_role():
             return {"content": json.dumps({"version": 1, "name": "Evidence study", "spec": "Trace claims to sources",
                 "tasks": [{"id": "collect-evidence", "title": "Collect evidence", "role": "researcher",
                            "prompt": "Investigate the subquestion", "paths": ["research/study/notes/evidence.md"],
+                           "classification": {
+                               "intent": "research", "domain": "citations",
+                               "rationale": "Trace claims to sources.", "confidence": 0.9,
+                               "tools": [], "unavailable": [],
+                           },
                            "checks": [["python", "-c", "print('ok')"]]}],
                 "integration_checks": [["python", "-c", "print('ok')"]]})}, {}
 

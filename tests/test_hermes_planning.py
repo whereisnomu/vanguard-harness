@@ -26,6 +26,8 @@ PLAN = {
         "id": "first-slice",
         "title": "First slice",
         "prompt": "Check the planner",
+        "classification": {"intent": "implement", "domain": "software", "rationale": "Check the planner",
+                           "confidence": 1, "tools": [], "unavailable": []},
         "paths": ["tests/test_hermes_planning.py"],
         "checks": [["{python}", "-m", "pytest"]],
     }],

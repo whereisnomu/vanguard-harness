@@ -1,7 +1,8 @@
 import base64
 import json
+import time
 from pathlib import Path
-from threading import Thread
+from threading import Event, Thread
 
 import pytest
 
@@ -20,7 +21,7 @@ class Peer:
                  html=None, paused_url=None, wrong_context=False, extra_request=None,
                  subordinate_target=False,
                  html_by_url=None, unexpected_event=None, mixed_reply_event=False,
-                 extra_event_field=False):
+                 extra_event_field=False, dispose_delay=0):
         self.unsupported = unsupported
         self.redirect = redirect
         self.redirect_from = redirect_from
@@ -36,6 +37,8 @@ class Peer:
         self.unexpected_event_sent = False
         self.mixed_reply_event = mixed_reply_event
         self.extra_event_field = extra_event_field
+        self.dispose_delay = dispose_delay
+        self.finished = Event()
         self.contexts = []
         self.disposed = []
         self.transport = []
@@ -43,6 +46,12 @@ class Peer:
         self.commands = []
 
     def __call__(self, conn):
+        try:
+            self.handle(conn)
+        finally:
+            self.finished.set()
+
+    def handle(self, conn):
         context = len(self.contexts)
         navigate = None
         offline = {}
@@ -80,6 +89,7 @@ class Peer:
                 self.contexts.append(params)
                 result = {"browserContextId": str(context)}
             elif method == "Target.disposeBrowserContext":
+                time.sleep(self.dispose_delay)
                 self.disposed.append(params["browserContextId"])
                 emit_root("Target.detachedFromTarget", sessionId=f"session-{context}")
                 emit_root("Target.targetDestroyed", targetId=f"target-{context}")
@@ -209,6 +219,8 @@ def run_peer(tmp_path, monkeypatch):
             finally:
                 listener.shutdown()
                 thread.join()
+                if peer.contexts:
+                    assert peer.finished.wait(timeout=5), "synthetic CDP peer did not close"
 
     return run
 
@@ -372,6 +384,13 @@ def test_browser_originated_subresource_stays_paused_during_interception_probe(r
     assert peer.continuations == []
     assert peer.transport == []
     assert peer.disposed == ["1"]
+
+
+def test_search_allows_bounded_delayed_context_cleanup(run_peer):
+    peer = Peer(dispose_delay=0.4)
+
+    assert len(run_peer(peer)["results"]) == 2
+    assert peer.disposed == ["2", "1"]
 
 
 def test_subordinate_target_event_aborts_before_any_request_is_continued(run_peer):

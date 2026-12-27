@@ -102,4 +102,3 @@
 | src/vanguard/update.py | Check the upstream Vanguard repository for a newer release and update this install. | Оставить проверяемый сбор и транспорт; реранкинг лишь при больших выдачах |
 | src/vanguard/voice_input.py | Local voice-input primitives for the Vanguard desktop composer. | Кандидат: локальная транскрипция GGUF, отдельный ONNX backend условно |
 | src/vanguard/web_guidance.py | Narrow, privacy-conscious adapter for Google's Modern Web Guidance CLI. | Оставить проверяемый сбор и транспорт; реранкинг лишь при больших выдачах |
-

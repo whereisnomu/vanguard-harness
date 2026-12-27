@@ -2,12 +2,17 @@
 
 import hashlib
 import json
+import math
 import re
+import time
 from pathlib import Path
 
+from .app_transactions import AppTransactionJournal
 from .contracts import validate
 from .control_plane import POLICY_VERSION, ControlPlaneLog, RunEnvelopes, digest, validate_run_envelope
 from .dispatch_evidence import DispatchIdentityMismatch, dispatch_totals, read_dispatch_rows
+from .evaluation import is_link, revision
+from .handoffs import HandoffStore
 from .process import git
 from .sessions import checkpoint_path
 
@@ -243,6 +248,11 @@ def _check_p1(report, state, envelope, plan):
 
 
 def _check_git(report, state):
+    if state.get("integration_initialized") is False:
+        path = report.root / "integration"
+        if path.exists() or path.is_symlink():
+            report.finding("git:integration", "mismatch", "unrecorded_integration_worktree")
+        return
     source = "git:integration"
     report.data["checked_sources"].append(source)
     integration = Path(state["integration_path"])
@@ -262,10 +272,174 @@ def _check_git(report, state):
         report.finding(source, "unknown", "git_evidence_unavailable", "human_review")
 
 
+def budget_diagnostic(run_dir):
+    """Explain whether a saved run has time budget left; never mutates run state."""
+    root = Path(run_dir).resolve()
+    state_path, plan_path = root / "state.json", root / "plan.json"
+    try:
+        for path in (state_path, plan_path):
+            if is_link(path.lstat()):
+                raise ValueError("linked budget input")
+        state = _validate_state(json.loads(state_path.read_text(encoding="utf-8")))
+        plan = validate(json.loads(plan_path.read_text(encoding="utf-8")))
+        fingerprint = hashlib.sha256(json.dumps(plan, sort_keys=True).encode()).hexdigest()
+        has_budget = "run_budget" in state or (root / "run-budget-contract.json").exists()
+        if has_budget and fingerprint != state.get("plan_hash"):
+            return {"status": "blocked", "blocker": "run_budget_plan_mismatch",
+                    "next_action": "Restore the original reviewed plan before resuming."}
+    except (OSError, ValueError, TypeError):
+        return {"status": "unknown", "blocker": "run_budget_state_unavailable",
+                "next_action": "Inspect state.json and plan.json before resuming."}
+    options = plan.get("control_plane", {}) if isinstance(plan, dict) else {}
+    seconds = options.get("run_budget_seconds") if isinstance(options, dict) else None
+    grace = options.get("cancellation_grace_seconds") if isinstance(options, dict) else None
+    path = root / "run-budget-contract.json"
+    if not path.exists() and not path.is_symlink():
+        if seconds is None and grace is None and "run_budget" not in state:
+            return {"status": "legacy", "blocker": None,
+                    "next_action": "Legacy run has no whole-run deadline; resume follows legacy policy."}
+        return {"status": "blocked", "blocker": "run_budget_contract_missing",
+                "next_action": "Reconcile the missing original budget contract; do not resume with a new budget."}
+    try:
+        if is_link(path.lstat()):
+            raise ValueError("linked contract")
+        with path.open("rb") as stream:
+            data = stream.read(4097)
+        if len(data) > 4096:
+            raise ValueError("oversized contract")
+        contract = json.loads(data)
+        budget = contract["budget"]
+        ledger = state.get("run_budget", {})
+        if (set(contract) != {"run_id", "base", "budget"}
+                or contract["run_id"] != state.get("run_id")
+                or contract["base"] != state.get("base")
+                or not isinstance(budget, dict) or budget.get("version") != 1
+                or budget.get("run_budget_seconds") != seconds
+                or budget.get("cancellation_grace_seconds") != (5 if grace is None else grace)
+                or budget.get("expires_at") != ledger.get("expires_at")
+                or (seconds is not None and ledger.get("run_budget_seconds") != seconds)):
+            raise ValueError("contract/state/plan mismatch")
+        expiry = budget.get("expires_at")
+        if expiry is not None and (type(expiry) not in (int, float) or not 0 <= expiry <= 10_000_000_000):
+            raise ValueError("invalid expiry")
+        remaining = ledger.get("remaining_seconds")
+        if seconds is not None and (type(remaining) not in (int, float) or not math.isfinite(remaining)
+                                    or not 0 <= remaining <= seconds):
+            raise ValueError("invalid remaining budget")
+        now = time.time()
+        last_wall = ledger.get("last_wall_time", 0)
+        if type(last_wall) not in (int, float) or not math.isfinite(last_wall):
+            raise ValueError("invalid budget checkpoint time")
+        if ledger.get("blocker") == "clock_moved_backwards" or last_wall > now:
+            return {"status": "blocked", "blocker": "clock_moved_backwards",
+                    "expires_at": expiry,
+                    "next_action": "Reconcile the clock anomaly before starting another worker."}
+        if seconds is not None and remaining <= 0:
+            return {"status": "blocked", "blocker": "run_budget_expired", "expires_at": expiry,
+                    "next_action": "Start a newly reviewed run to obtain a new time budget."}
+        if expiry is not None and (expiry <= now or ledger.get("blocker") == "Run deadline expired"):
+            return {"status": "blocked", "blocker": "run_budget_expired", "expires_at": expiry,
+                    "next_action": "Start a newly reviewed run to obtain a new time budget."}
+        if ledger.get("blocker"):
+            raise ValueError("unrecognized budget blocker")
+        return {"status": "available", "blocker": None, "expires_at": expiry,
+                "remaining_seconds": min(remaining, expiry - now) if expiry is not None else None}
+    except (OSError, ValueError, TypeError, KeyError, OverflowError):
+        return {"status": "blocked", "blocker": "run_budget_contract_invalid",
+                "next_action": "Reconcile the original run budget contract; do not reset its expiry."}
+
+
+def app_operation_blocker(run_dir):
+    """A journal owned by the run must be reconciled before resuming execution."""
+    root = Path(run_dir).resolve()
+    for path in (root / "app-transactions.json", root / ".vanguard" / "app-transactions.json"):
+        try:
+            if not path.parent.exists():
+                continue
+            if is_link(path.parent.lstat()):
+                raise ValueError("linked app journal directory")
+            if not path.exists() and not path.is_symlink():
+                continue
+            if is_link(path.lstat()):
+                raise ValueError("linked app journal")
+            transactions = AppTransactionJournal(path)._read()["transactions"]
+            if any(row["status"] in {"planned", "unknown"} for row in transactions):
+                return {"blocker": "app_operation_requires_reconcile",
+                        "next_action": "Reconcile the app configuration operation before resuming."}
+        except (OSError, ValueError, TypeError, KeyError):
+            return {"blocker": "app_journal_invalid",
+                    "next_action": "Inspect the run's app configuration journal before resuming."}
+    return None
+
+
+def resume_blocker(run_dir):
+    budget = budget_diagnostic(run_dir)
+    if budget["status"] == "blocked":
+        return {"run_budget_status": budget, "blocker": budget["blocker"], "next_action": budget["next_action"]}
+    return app_operation_blocker(run_dir)
+
+
+def handoff_summary(run_dir, state):
+    """Expose saved semantic handoff fields without claiming native session continuity."""
+    root = Path(run_dir).resolve()
+    if not any(task.get("handoff") for task in state.get("tasks", {}).values()):
+        return []
+    try:
+        plan_path = root / "plan.json"
+        if is_link(plan_path.lstat()):
+            return []
+        plan = validate(json.loads(plan_path.read_text(encoding="utf-8")))
+        if hashlib.sha256(json.dumps(plan, sort_keys=True).encode()).hexdigest() != state.get("plan_hash"):
+            return []
+        integration = root / "integration"
+        merged = any(task.get("status") == "merged" for task in state["tasks"].values())
+        if merged and (is_link(integration.lstat()) or Path(state["integration_path"]).resolve() != integration):
+            return []
+        goal = plan["goal"]
+        identity = {"current_spec": plan["spec"],
+                    "current_goal_sha256": digest({key: goal[key] for key in ("objective", "success_criteria")}),
+                    "current_revision": revision(integration) if merged else None}
+        store = HandoffStore(root, state["run_id"])
+    except (OSError, RuntimeError, ValueError, TypeError, KeyError):
+        return []
+    rows = []
+    for task_id, task in state.get("tasks", {}).items():
+        reference = task.get("handoff")
+        match = re.fullmatch(r"handoffs/[a-z][a-z0-9-]{0,39}/([1-9][0-9]*)\.json", reference or "")
+        if not match:
+            continue
+        try:
+            if reference != f"handoffs/{task_id}/{match.group(1)}.json":
+                continue
+            handoff = store.read(task_id, int(match.group(1)), **identity)
+            if not handoff or handoff["stale"]:
+                continue
+            rows.append({"task_id": task_id, "path": reference,
+                         "criteria": handoff.get("criteria", []),
+                         "verified_revision": handoff.get("verified_revision"),
+                         "changed_artifacts": handoff.get("changed_artifacts", []),
+                         "blockers": handoff.get("blockers", []),
+                         "next_action": handoff.get("next_action"),
+                         "continuation_kind": handoff.get("continuation_kind"),
+                         "session_continuity": (
+                             "native_session" if handoff.get("continuation_kind") == "native_session"
+                             else "not_native_session")})
+        except (OSError, ValueError, TypeError, KeyError):
+            continue
+    return rows
+
+
 def reconcile(run_dir):
     """Return a JSON-serializable report for the supplied run directory."""
     report = _Report(Path(run_dir).resolve())
     state = report.object("state.json", _validate_state)
+    budget = budget_diagnostic(report.root)
+    report.data["run_budget"] = budget
+    if budget["status"] == "blocked":
+        report.finding("run-budget-contract.json", "mismatch", budget["blocker"],
+                       next_action=budget.get("next_action"))
+    if app := app_operation_blocker(report.root):
+        report.finding("app-transactions.json", "unknown", app["blocker"], next_action=app["next_action"])
     envelope = report.object("run-envelope.json", validate_run_envelope)
     records = _journal(report, "control-plane.jsonl", lambda path: ControlPlaneLog(path).records())
     if envelope is not None:

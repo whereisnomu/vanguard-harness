@@ -1,0 +1,67 @@
+{
+  "label": "offline_fixture",
+  "reference_revision": "f2a8f5d87e5d8e619c7fed38e49e6637799e6a13",
+  "reference_sha256": {
+    "app.py": "b5ff33586adf1802ce58e0b2a2be0991751d46f99a9be7a4326a18b837f28e11",
+    "index.html": "29273a14309ec8399508203c81a8a6d75292c3f5575bd78c6ee2237dd140314c"
+  },
+  "catalogue_sha256": "c063c0ba6143b3ada1317373fb6d6bc99c23bba7dbbf26427009e31b212a61fa",
+  "cases": [
+    {
+      "case": "UI-01",
+      "writable": "tests/fixtures/outcome-ui/app.py",
+      "seed_sha256": {
+        "app.py": "ba26fc1d5b5b5e2a8f3d70736de423a19180fbdb8731928aab25c03798d89ff9",
+        "index.html": "29273a14309ec8399508203c81a8a6d75292c3f5575bd78c6ee2237dd140314c"
+      },
+      "prompt_sha256": "26dd2cb16ad28edc5c7f9ff66c081cb992bfc7b49cb6eaf01e4acc103ccdcb69",
+      "oracle_ids": [
+        "independent store=dark",
+        "reload=dark",
+        "restart=dark"
+      ]
+    },
+    {
+      "case": "UI-02",
+      "writable": "tests/fixtures/outcome-ui/index.html",
+      "seed_sha256": {
+        "app.py": "b5ff33586adf1802ce58e0b2a2be0991751d46f99a9be7a4326a18b837f28e11",
+        "index.html": "71e1176fabce18a7e70e27c0a875f6e71b19173fd22664c2c66739725ac79ce3"
+      },
+      "prompt_sha256": "64181279a3607dffc4d3d76cf222a76365738c339d7e8b6ece28711acd39e054",
+      "oracle_ids": [
+        "error visible",
+        "old store unchanged on failure",
+        "one effective save after retry"
+      ]
+    },
+    {
+      "case": "UI-03",
+      "writable": "tests/fixtures/outcome-ui/index.html",
+      "seed_sha256": {
+        "app.py": "b5ff33586adf1802ce58e0b2a2be0991751d46f99a9be7a4326a18b837f28e11",
+        "index.html": "f631cef5f888f3ca5ab0aa1b4c673a41a0f039b1872b270010d92fa85e6731de"
+      },
+      "prompt_sha256": "23132c87c8ffad51e07ef8d53380cea4d0838ce0c52f233b55bdfaa5d5fa4732",
+      "oracle_ids": [
+        "controls reachable",
+        "visible focus",
+        "save action keyboard succeeds"
+      ]
+    },
+    {
+      "case": "UI-04",
+      "writable": "tests/fixtures/outcome-ui/index.html",
+      "seed_sha256": {
+        "app.py": "b5ff33586adf1802ce58e0b2a2be0991751d46f99a9be7a4326a18b837f28e11",
+        "index.html": "b860cf0d50241e0c6f697566322abb034949278ac056028932f3d9d1f697f968"
+      },
+      "prompt_sha256": "a0b7e2871f60f26df9344e3bc20f664cc4179908ad9c0cc0fe02b38c0387a371",
+      "oracle_ids": [
+        "no horizontal overflow",
+        "state semantics correct",
+        "approved visual baseline matches"
+      ]
+    }
+  ]
+}

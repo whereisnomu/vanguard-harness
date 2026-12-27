@@ -4,7 +4,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 
-from vanguard.agents import ChatClient, LocalWorker, project_path, read_window
+from vanguard.agents import LocalWorker, project_path, read_window
+from vanguard.cli import worker_for
 from vanguard.memory import Memory
 from vanguard.process import git
 
@@ -45,8 +46,10 @@ def test_real_http_tool_roundtrip_with_fake_model(tmp_path):
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
-        client = ChatClient(f"http://127.0.0.1:{server.server_port}/v1", timeout=3)
-        worker = LocalWorker(client)
+        worker = worker_for(
+            {"backend": "local", "base_url": f"http://127.0.0.1:{server.server_port}/v1",
+             "model": "synthetic-test-model"},
+            {"api_timeout": 3}, tmp_path)
         task = {"id": "hello", "paths": ["hello.txt"], "checks": []}
         context = {"spec": "Create hello.txt containing Hello", "run_dir": str(tmp_path), "timeout": 3}
         result = worker(task, tmp_path, context)
@@ -54,12 +57,95 @@ def test_real_http_tool_roundtrip_with_fake_model(tmp_path):
         assert result["turns"] == 2
         assert len(result["usage_by_call"]) == 2
         assert result["model"] == "synthetic-test-model"
+        assert all("Vanguard resource status" not in request["messages"][0]["content"]
+                   for request in requests)
         trace = json.loads((tmp_path / "evidence/agent-hello-1.json").read_text())
         assert len(trace["usage_by_call"]) == 2
     finally:
         server.shutdown()
         server.server_close()
         thread.join(timeout=3)
+
+
+def test_configured_local_worker_budget_signal_is_ephemeral_and_tracks_rollover(tmp_path):
+    requests = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_GET(self):
+            if self.path == "/api/v1/models":
+                self.send({"models": []})
+            else:
+                self.send({"data": [{"id": "synthetic-test-model"}]})
+
+        def do_POST(self):
+            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            requests.append(body)
+            replies = [
+                {"role": "assistant", "content": None, "tool_calls": [{"id": "write-1", "function": {
+                    "name": "write_file", "arguments": json.dumps({"path": "result.txt", "content": "ready"})}}]},
+                {"role": "assistant", "content": None, "tool_calls": [{"id": "progress-1", "function": {
+                    "name": "save_progress", "arguments": json.dumps({"done": "Artifact created",
+                    "next_step": "Run check 0", "decisions": [], "open_questions": []})}}]},
+                {"role": "assistant", "content": None, "tool_calls": [{"id": "check-1", "function": {
+                    "name": "run_check", "arguments": json.dumps({"index": 0})}}]},
+            ]
+            self.send({"choices": [{"message": replies[len(requests) - 1], "finish_reason": "tool_calls"}],
+                       "usage": {"prompt_tokens": 20, "completion_tokens": 5, "total_tokens": 25}})
+
+        def send(self, body):
+            data = json.dumps(body).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        worker = worker_for(
+            {"backend": "local", "base_url": f"http://127.0.0.1:{server.server_port}/v1",
+             "model": "synthetic-test-model"},
+            {"max_turns": 2, "max_tokens": 256, "api_timeout": 3,
+             "continuation": {"max_sessions": 2, "show_budget_signal": True}},
+            tmp_path)
+        task = {"id": "artifact", "title": "Create result artifact", "paths": ["result.txt"], "checks": [[
+            "{python}", "-c", "from pathlib import Path; assert Path('result.txt').read_text() == 'ready'"]]}
+        context = {"spec": "Create result.txt containing ready", "run_dir": str(tmp_path), "timeout": 3}
+
+        result = worker(task, tmp_path, context)
+
+        assert result["auto_finalized_on_checks"] is True
+        assert len(requests) == 3
+        prompts = [request["messages"][0]["content"] for request in requests]
+        assert all("Vanguard resource status" in prompt for prompt in prompts)
+        assert all(prompt.count("Vanguard resource status") == 1 for prompt in prompts)
+        assert "windows started in this invocation: 1/2; additional windows available: 1" in prompts[0]
+        assert "calls used before this request: 0/2; available including this request: 2/2" in prompts[0]
+        assert "calls used before this request: 1/2; available including this request: 1/2" in prompts[1]
+        assert "windows started in this invocation: 2/2; additional windows available: 0" in prompts[2]
+        assert "calls used before this request: 0/2; available including this request: 2/2" in prompts[2]
+        assert "do not finish early because of this status" in prompts[2]
+
+        durable_text = "\n".join(path.read_text(encoding="utf-8") for path in tmp_path.rglob("*") if path.is_file())
+        assert "Vanguard resource status" not in durable_text
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=3)
+
+
+@pytest.mark.parametrize("value", ["false", 1, None])
+def test_local_worker_budget_signal_config_requires_boolean(tmp_path, value):
+    with pytest.raises(ValueError, match="show_budget_signal"):
+        worker_for(
+            {"backend": "local", "base_url": "http://127.0.0.1:1234/v1", "model": "synthetic-test-model"},
+            {"continuation": {"show_budget_signal": value}},
+            tmp_path)
 
 
 def test_local_worker_cannot_execute_arbitrary_shell_or_write_elsewhere(tmp_path):

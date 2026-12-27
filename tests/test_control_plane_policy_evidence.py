@@ -34,7 +34,7 @@ def launch(tmp_path, monkeypatch):
     def run(client, *, max_turns=24, max_sessions=8):
         path.write_text(json.dumps(plan), encoding="utf-8")
         monkeypatch.setattr(cli, "worker_for", lambda *args: LocalWorker(
-            client, max_turns=max_turns, max_sessions=max_sessions))
+            client, max_turns=max_turns, max_sessions=max_sessions, context_tokens=32768))
         return cli.main(["run", str(path), "--repo", str(repo), "--run-dir", str(root),
                          "--profile", "lmstudio"])
 
@@ -94,7 +94,7 @@ def test_decision_is_durable_before_model_and_tool_dispatch(launch, monkeypatch)
     assert MARKER not in (root / "dispatch.jsonl").read_text(encoding="utf-8")
 
 
-@pytest.mark.parametrize("mode", ["scope", "unknown_tool", "review", "cost", "journal_failure"])
+@pytest.mark.parametrize("mode", ["scope", "unknown_tool", "unselected_tool", "review", "cost", "journal_failure"])
 def test_denied_review_and_unrecorded_actions_are_not_dispatched(launch, monkeypatch, mode):
     run, root, plan = launch
     reply = call("write_file", path=f"{MARKER}.txt", content=MARKER)
@@ -107,6 +107,12 @@ def test_denied_review_and_unrecorded_actions_are_not_dispatched(launch, monkeyp
         operation, reason = "model", "cost_budget_reached"
     elif mode == "unknown_tool":
         reply = call(MARKER)
+    elif mode == "unselected_tool":
+        plan["tasks"][0].update(skills=["cli-anything"], classification={
+            "intent": "implement", "domain": "files", "rationale": "Create requested artifact",
+            "confidence": 1, "tools": [], "unavailable": [],
+        })
+        reply = call("cli_anything_catalog", action="list")
     elif mode == "journal_failure":
         operation = "model"
         append = DispatchJournal.append
@@ -138,6 +144,10 @@ def test_denied_review_and_unrecorded_actions_are_not_dispatched(launch, monkeyp
     else:
         row, = actions
         assert (row["decision"], row["reason"]) == (decision, reason)
+    if mode == "unselected_tool":
+        envelope = json.loads((root / "envelope.json").read_text(encoding="utf-8"))
+        assert "cli_anything_catalog" not in envelope["tasks"]["one"]["allowed_tools"]
+        assert row["tool"] == "cli_anything_catalog"
     assert len(client.before) == (1 if operation == "tool" else 0)
     assert MARKER not in (root / "dispatch.jsonl").read_text(encoding="utf-8")
 

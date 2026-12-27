@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "id": "osint-search-methods",
+  "repo": "C:\\Users\\admin\\Desktop\\projects\\vanguard-harness",
+  "question": "Какие проверенные методы, источники и инструменты следует применять агенту для глубокого поиска информации и OSINT: постановка и расширение запросов, async/parallel search, discovery-to-verification, source provenance, contradiction handling, uncertainty, visual/vision evidence и безопасная остановка; как минимально и проверяемо улучшить Vanguard research skill и локальные библиотеки без автоматического доверия к непроверенным данным?",
+  "phase": "review",
+  "created_at": "2026-11-29T15:14:33.644481+00:00",
+  "updated_at": "2026-11-29T21:43:16.191612+00:00",
+  "next_action": "Human review and commit/integration of the current dirty tree; keep the Hermes gateway changes separate from the OSINT research changes and do not promote the research to shared KB automatically",
+  "done": [
+    "Collected and screened 13 official, standards, instructional and primary evaluation sources; recorded 11 atomic claims, two notes and an interim synthesis with adopt/defer decisions",
+    "Audited Vanguard research skill and runtime; adopted bounded search/provenance/vision/evaluation guidance and fixed cumulative checkpoint history with RED/GREEN coverage",
+    "Full acceptance passed: 272 tests passed with 3 skips, ruff passed, demo completed, diff check passed, and the final diff was reviewed",
+    "Ran the reproducible async/vision fixture: bounded TaskGroup preserved results, observed cancellation and achieved about 4.2x synthetic throughput; visual model-only evidence was rejected; saved fixture and interpretation",
+    "Full acceptance on the current tree passed: 280 tests passed with 3 skips, ruff passed, the fixture and fixture-backed demo passed, and diff-check passed; timing variance was recorded as a 3.3x–4.2x local speedup range"
+  ],
+  "open_questions": [
+    "Which matched Vanguard fixtures best measure recall versus citation support for a real research workflow?",
+    "Can a future vision adapter expose provenance without uploading assets?"
+  ],
+  "budget": {
+    "max_sessions": null,
+    "max_minutes": null,
+    "max_model_calls": null
+  }
+}

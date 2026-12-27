@@ -62,14 +62,22 @@ def test_one_task_survives_fresh_contexts_without_losing_its_files(tmp_path):
     assert not (repo / "result.txt").exists()
 
 
-def test_resume_keeps_attempt_worktree_and_completed_red(tmp_path):
+@pytest.mark.parametrize(("classified", "policy"), [(False, False), (True, False), (True, True)])
+def test_resume_keeps_attempt_worktree_and_completed_red(tmp_path, monkeypatch, classified, policy):
+    if policy:
+        monkeypatch.setenv("VANGUARD_CONTROL_PLANE", "1")
     class First:
         model = "synthetic"
         max_tokens = 100
         def complete(self, messages, tools=None):
             return call("write_file", path="result.txt", content="ready"), {}
     repo, run_dir = make_project(tmp_path), tmp_path / "run"
-    first = Orchestrator(repo, plan(), run_dir,
+    submitted = plan()
+    decision = {"intent": "implement", "domain": "files", "rationale": "Create requested artifact",
+                "confidence": 0.9, "tools": [], "unavailable": []}
+    if classified:
+        submitted["tasks"][0]["classification"] = decision
+    first = Orchestrator(repo, submitted, run_dir,
                          worker=LocalWorker(First(), max_turns=1, max_sessions=1)).execute()
     assert first["status"] == "paused"
     original = first["tasks"]["artifact"]
@@ -83,12 +91,21 @@ def test_resume_keeps_attempt_worktree_and_completed_red(tmp_path):
                 assert (Path(original["path"]) / "result.txt").read_text() == "ready"
                 return call("run_check", index=0), {}
             return {"role": "assistant", "content": "Verified after restart"}, {}
-    final = Orchestrator(repo, plan(), run_dir, resume=True,
+    final = Orchestrator(repo, submitted, run_dir, resume=True,
                          worker=LocalWorker(Second())).execute()
     assert final["status"] == "complete"
     assert final["tasks"]["artifact"]["path"] == original["path"]
     assert final["tasks"]["artifact"]["attempt"] == 1
     assert final["tasks"]["artifact"]["red"]["code"] != 0
+    manifest = json.loads((run_dir / "evaluation/artifact/1.json").read_text())
+    if classified:
+        expected = {"classification": decision, "skills": [], "backend": "local"}
+        assert original.get("route") == expected
+        assert final["tasks"]["artifact"]["route"] == manifest["route"] == expected
+        trace = json.loads((run_dir / "evidence/agent-artifact-1.json").read_text())
+        assert [event["tool"] for event in trace["tools"]] == ["write_file", "run_check"]
+    else:
+        assert "route" not in manifest
 
 
 def test_completed_atomic_write_is_reconciled_after_process_interruption(tmp_path):

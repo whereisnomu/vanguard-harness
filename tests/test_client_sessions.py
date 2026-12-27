@@ -510,3 +510,15 @@ def test_reparse_session_directory_is_rejected(layout, tmp_path):
         pytest.skip("Directory symlinks are unavailable on this host")
     with pytest.raises(ValueError, match="reparse|outside"):
         client_sessions.list_sessions("pi", repo, home=home)
+
+
+def test_harness_list_prefers_completed_run_state(layout):
+    repo, _, root = layout
+    directory = root / ".vanguard" / "jobs" / "0123456789ab"
+    lifecycle = json.loads((directory / "lifecycle.json").read_text(encoding="utf-8"))
+    lifecycle["phase"] = "running"
+    write(directory / "lifecycle.json", json.dumps(lifecycle))
+    write(root / ".vanguard" / "runs" / directory.name / "state.json",
+          json.dumps({"status": "complete"}))
+    rows = client_sessions.list_sessions("harness", repo, harness_root=root)["sessions"]
+    assert rows[0]["status"] == "complete"

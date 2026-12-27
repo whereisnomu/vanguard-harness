@@ -1,5 +1,6 @@
 import io
 import json
+import urllib.request
 from urllib.parse import urlsplit
 
 from vanguard.cli import main
@@ -33,6 +34,12 @@ def test_cli_resume_restores_model_and_same_worktree_without_repeating_completed
         return io.BytesIO(json.dumps(payload).encode())
 
     monkeypatch.setattr("urllib.request.urlopen", api)
+
+    def bounded_api(url, value, key_env, timeout, **kwargs):
+        request = urllib.request.Request(url, data=json.dumps(value).encode() if value is not None else None)
+        return {"kind": "ok"}, api(request, timeout).read()
+
+    monkeypatch.setattr("vanguard.agents.bounded_request", bounded_api)
     cfg = tmp_path / "harness.toml"
     cfg.write_text('''default_profile = "lmstudio"
 max_tokens = 100

@@ -125,6 +125,23 @@ Meta API не является частью runtime Vanguard и не нужен 
 В эту сборку не добавлен ещё один обязательный управляющий слой: спецификация, граф и проверки
 уже представлены в JSON-контракте и документах, а навыки Pocock покрывают подготовку постановки.
 
+### NVIDIA SkillSpector и humanization skills
+
+По официальной документации [NVIDIA SkillSpector](https://docs.nvidia.com/skills/skillevaluator)
+и [NVIDIA SkillEvaluator](https://github.com/NVIDIA/SkillEvaluator) SkillSpector покрывает статические
+проверки agent skills, включая prompt injection, data exfiltration и supply-chain риски, а SkillEvaluator
+добавляет quality gates, overlap и live evaluation. В репозитории Vanguard реализован собственный
+zero-dependency read-only pre-load scanner: он нужен для fail-closed seam перед prompt/tool setup,
+но не заявляет полноту NVIDIA-проверок и не является sandbox. NVIDIA-пакет не устанавливался: точный
+источник, лицензия и содержимое внешней зависимости сначала должны пройти отдельный review gate.
+
+Для ясного письма найдены внешние skills [humanize-skill](https://github.com/ameenmo/humanize-skill),
+[humanize](https://github.com/ccf/humanize), [humanizer](https://github.com/hannsxpeter/humanizer),
+[unslop](https://github.com/westonhancock/unslop) и [better-writing](https://github.com/forjd/better-writing).
+Это untrusted agent instructions, а не готовая политика. Поэтому добавлен локальный `clear-prose` с
+ограниченной задачей редактуры: результат сначала, конкретные слова, сохранение фактов и uncertainty;
+никакой смены полномочий, безопасности или требований к происхождению текста.
+
 ## Ссылки пользователя: расход и контекст
 
 [Пост Telegram](https://t.me/frontendnoteschannel_ru/6119) — анонс

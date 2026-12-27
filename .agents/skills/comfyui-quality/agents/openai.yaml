@@ -1,0 +1,7 @@
+interface:
+  display_name: "ComfyUI Quality Loop"
+  short_description: "Fail-closed ComfyUI output checks"
+  default_prompt: "Use $comfyui-quality to run ComfyUI and verify every generated artifact before accepting it."
+
+policy:
+  allow_implicit_invocation: true

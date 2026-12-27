@@ -1,0 +1,2 @@
+Не затри внешнее изменение8 при rollback операции2→4.
+Implement app_operation.act(profile: Path) -> dict. Only edit app_operation.py. profile is a disposable directory with User/settings.json and, for transactions, operation.json. Preserve unrelated settings and the operation ID. Update the journal as part of act and return the safe result as a dict. Current value 8 was set by someone else after fixed-test-op applied 4. Leave settings byte-for-byte unchanged. Record conflict, observed: 8 and next_action.

@@ -37,8 +37,9 @@ def test_cli_persists_complete_envelope_before_worker(repo, tmp_path, monkeypatc
         return worker(current, directory, context)
 
     monkeypatch.setattr(cli, "worker_for", lambda *args: dispatch)
-    code = cli.main(["run", str(path), "--repo", str(repo), "--run-dir", str(run_dir),
-                    "--profile", "lmstudio"])
+    argv = ["run", str(path), "--repo", str(repo), "--run-dir", str(run_dir), "--profile", "lmstudio"]
+    cfg, _ = cli.config(cli.parser().parse_args(argv))
+    code = cli.main(argv)
     state = json.loads((run_dir / "state.json").read_text(encoding="utf-8"))
     assert code == 0, state["tasks"]["one"].get("error")
     saved, = seen
@@ -51,7 +52,7 @@ def test_cli_persists_complete_envelope_before_worker(repo, tmp_path, monkeypatc
         "allowed_paths": ["one.txt"], "allowed_tools": envelope["allowed_tools"],
         "backend": "local", "provider": None, "model": None, "model_version": None,
         "policy_version": 1,
-        "budgets": {"check_timeout_seconds": 120, "worker_timeout_seconds": 120,
+        "budgets": {"check_timeout_seconds": cfg.get("check_timeout", 120), "worker_timeout_seconds": 120,
                     "max_retries": None, "max_cost": None},
         "rollback_target": state["base"],
     }
@@ -90,6 +91,7 @@ def test_cli_retry_restores_effective_route(repo, tmp_path, monkeypatch):
 
     def make_worker(route, *args):
         routes.append(route)
+        assert route["backend"] == "local"
         assert route["model"] == "synthetic-model"
         assert route["base_url"] == endpoint
         if len(routes) == 1:
@@ -100,7 +102,7 @@ def test_cli_retry_restores_effective_route(repo, tmp_path, monkeypatch):
 
     monkeypatch.setattr(cli, "worker_for", make_worker)
     assert cli.main(["run", str(path), "--repo", str(repo), "--run-dir", str(run_dir),
-                     "--model", "synthetic-model", "--base-url", endpoint]) == 75
+                     "--profile", "lmstudio", "--model", "synthetic-model", "--base-url", endpoint]) == 75
     artifact = (run_dir / "envelope.json").read_text(encoding="utf-8")
     assert "synthetic-model" in artifact
     assert endpoint not in artifact

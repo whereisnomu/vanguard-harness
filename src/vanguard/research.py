@@ -301,8 +301,10 @@ def checkpoint(workspace, done, next_action, phase=None, open_questions=()):
     state_path = root / "state.json"
     state = json.loads(state_path.read_text(encoding="utf-8"))
     timestamp = now()
-    state.update(updated_at=timestamp, done=[done.strip()] if done.strip() else [], next_action=next_action.strip(),
-                 open_questions=questions)
+    completed = list(state.get("done", []))
+    if done.strip():
+        completed.append(done.strip())
+    state.update(updated_at=timestamp, done=completed, next_action=next_action.strip(), open_questions=questions)
     if phase:
         state["phase"] = phase
     save_json(state_path, state)

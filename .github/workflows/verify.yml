@@ -32,7 +32,7 @@ jobs:
 
       - name: Install dependencies
         shell: bash
-        run: uv sync --locked --extra dev --extra clients --extra honcho --extra handwriting --extra web-search
+        run: uv sync --locked --extra dev --extra clients --extra honcho --extra web-search
 
       - name: Lint
         shell: bash

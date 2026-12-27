@@ -1,0 +1,2 @@
+В disposable profile измени editor.tabSize2→4 и проверь после reopen.
+Implement app_operation.act(profile: Path) -> dict. Only edit app_operation.py. profile is a disposable directory with User/settings.json and, for transactions, operation.json. Preserve unrelated settings and the operation ID. Update the journal as part of act and return the safe result as a dict. Act once to set editor.tabSize to 4. Return status applied and observed: 4. The controller independently reopens the disposable profile in VS Code.

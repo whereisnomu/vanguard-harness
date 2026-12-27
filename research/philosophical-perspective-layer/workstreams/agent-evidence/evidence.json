@@ -1,0 +1,233 @@
+{
+  "version": 1,
+  "workstream": "agent-evidence",
+  "sources": [
+    {
+      "id": "S-300",
+      "title": "PROV-DM: The PROV Data Model",
+      "url": "https://www.w3.org/TR/2013/REC-prov-dm-20130430/",
+      "publisher": "W3C",
+      "source_type": "standard",
+      "publication_date": "2013-04-30",
+      "accessed_at": "2026-11-29",
+      "trust_level": "high",
+      "edition": "Recommendation",
+      "language": "en",
+      "trust_note": "Модель происхождения, без семантической оценки claim."
+    },
+    {
+      "id": "S-301",
+      "title": "Web Annotation Data Model",
+      "url": "https://www.w3.org/TR/2017/REC-annotation-model-20170223/",
+      "publisher": "W3C",
+      "source_type": "standard",
+      "publication_date": "2017-02-23",
+      "accessed_at": "2026-11-29",
+      "trust_level": "high",
+      "edition": "Recommendation",
+      "language": "en",
+      "trust_note": "Модель адресации текста, применимость к сканам ограничена."
+    },
+    {
+      "id": "S-302",
+      "title": "Enabling Large Language Models to Generate Text with Citations",
+      "url": "https://aclanthology.org/2023.emnlp-main.398.pdf",
+      "publisher": "ACL / EMNLP",
+      "source_type": "peer-reviewed",
+      "publication_date": "2023",
+      "accessed_at": "2026-11-29",
+      "trust_level": "high",
+      "edition": "Gao et al., proceedings PDF",
+      "language": "en",
+      "trust_note": "Метрики оценены для задач ALCE."
+    },
+    {
+      "id": "S-303",
+      "title": "RARR: Researching and Revising What Language Models Say, Using Language Models",
+      "url": "https://aclanthology.org/2023.acl-long.910.pdf",
+      "publisher": "ACL",
+      "source_type": "peer-reviewed",
+      "publication_date": "2023",
+      "accessed_at": "2026-11-29",
+      "trust_level": "high",
+      "edition": "Gao et al., proceedings PDF",
+      "language": "en",
+      "trust_note": "Эксперименты с атрибуцией машинного текста."
+    },
+    {
+      "id": "S-304",
+      "title": "What Evidence Do Language Models Find Convincing?",
+      "url": "https://aclanthology.org/2024.acl-long.403.pdf",
+      "publisher": "ACL",
+      "source_type": "peer-reviewed",
+      "publication_date": "2024",
+      "accessed_at": "2026-11-29",
+      "trust_level": "high",
+      "edition": "Chen et al., proceedings PDF",
+      "language": "en",
+      "trust_note": "Экспериментальные данные о реакции моделей на конфликтующие ответы."
+    },
+    {
+      "id": "S-305",
+      "title": "Selective Question Answering under Domain Shift",
+      "url": "https://aclanthology.org/2020.acl-main.503.pdf",
+      "publisher": "ACL",
+      "source_type": "peer-reviewed",
+      "publication_date": "2020",
+      "accessed_at": "2026-11-29",
+      "trust_level": "high",
+      "edition": "Kamath, Jia, Liang, proceedings PDF",
+      "language": "en",
+      "trust_note": "Результаты зависят от датасетов и настроек QA."
+    },
+    {
+      "id": "S-306",
+      "title": "Not what you've signed up for: Compromising Real-World LLM-Integrated Applications with Indirect Prompt Injection",
+      "url": "https://arxiv.org/abs/2302.12173v2",
+      "publisher": "arXiv",
+      "source_type": "primary",
+      "publication_date": "2023-05-05",
+      "accessed_at": "2026-11-29",
+      "trust_level": "medium",
+      "edition": "Greshake et al., arXiv v2",
+      "language": "en",
+      "trust_note": "Первичное описание класса угроз, версия препринта."
+    }
+  ],
+  "claims": [
+    {
+      "id": "C-300",
+      "text": "PROV-DM отличает использование сущности от происхождения результата от неё и моделирует цитирование как частный случай derivation.",
+      "kind": "observation",
+      "assessment": "supported",
+      "confidence": "high",
+      "evidence": [
+        {
+          "source_id": "S-300",
+          "relation": "supports",
+          "locator": "§2.1.2 Derivation, Example 7; §5.2.3 Quotation"
+        }
+      ]
+    },
+    {
+      "id": "C-301",
+      "text": "Text Quote Selector использует точный текст и соседний контекст, а Text Position Selector чувствителен к изменениям представления.",
+      "kind": "observation",
+      "assessment": "supported",
+      "confidence": "high",
+      "evidence": [
+        {
+          "source_id": "S-301",
+          "relation": "supports",
+          "locator": "§§4.2.4 Text Quote Selector, 4.2.5 Text Position Selector"
+        }
+      ]
+    },
+    {
+      "id": "C-302",
+      "text": "ALCE различает достаточность набора цитат для утверждения и вклад каждой цитаты, используя NLI и сравнение с человеческой оценкой.",
+      "kind": "observation",
+      "assessment": "supported",
+      "confidence": "high",
+      "evidence": [
+        {
+          "source_id": "S-302",
+          "relation": "supports",
+          "locator": "§3.3 Citation Quality, Figure 3; §6 Human Evaluation"
+        }
+      ]
+    },
+    {
+      "id": "C-303",
+      "text": "RARR проверяет найденные свидетельства относительно конкретного вопроса к тексту и показывает на примере, как актуальность и надёжность ограничивают оценку по атрибуции.",
+      "kind": "observation",
+      "assessment": "supported",
+      "confidence": "high",
+      "evidence": [
+        {
+          "source_id": "S-303",
+          "relation": "supports",
+          "locator": "§3.2 Revision, Agreement model; абзац перед Ablating agreement model (PDF, 8-я страница)"
+        }
+      ]
+    },
+    {
+      "id": "C-304",
+      "text": "ConflictingQA включает пары спорных вопросов и абзацев с различными аргументами и ответами Yes/No.",
+      "kind": "observation",
+      "assessment": "supported",
+      "confidence": "high",
+      "evidence": [
+        {
+          "source_id": "S-304",
+          "relation": "supports",
+          "locator": "Figure 1 и подпись (PDF, 2-я страница); Abstract"
+        }
+      ]
+    },
+    {
+      "id": "C-305",
+      "text": "В selective QA coverage измеряет долю отвеченных вопросов, risk — ошибку среди ответов. В экспериментах confidence из softmax плохо служит для abstention при сдвиге домена.",
+      "kind": "observation",
+      "assessment": "supported",
+      "confidence": "high",
+      "evidence": [
+        {
+          "source_id": "S-305",
+          "relation": "supports",
+          "locator": "§3, абзац о risk-coverage curve; Abstract"
+        }
+      ]
+    },
+    {
+      "id": "C-306",
+      "text": "Авторы описывают indirect prompt injection через данные, которые система получает при retrieval.",
+      "kind": "observation",
+      "assessment": "supported",
+      "confidence": "high",
+      "evidence": [
+        {
+          "source_id": "S-306",
+          "relation": "supports",
+          "locator": "Abstract, абзац о данных, которые вероятно будут извлечены"
+        }
+      ]
+    },
+    {
+      "id": "C-307",
+      "text": "Разрешимость локатора и содержательная опора вывода поддаются раздельной проверке в пилоте Vanguard.",
+      "kind": "interpretation",
+      "assessment": "supported",
+      "confidence": "medium",
+      "evidence": [
+        {
+          "source_id": "S-301",
+          "relation": "supports",
+          "locator": "§§4.2.4–4.2.5, селекторы текста"
+        },
+        {
+          "source_id": "S-302",
+          "relation": "supports",
+          "locator": "§3.3, Figure 3"
+        },
+        {
+          "source_id": "S-303",
+          "relation": "context",
+          "locator": "Пример об актуальности атрибуции перед Ablating agreement model (PDF, 8-я страница)"
+        }
+      ]
+    }
+  ],
+  "alternatives": [
+    {
+      "claim_id": "C-307",
+      "explanation": "Высокое качество локаторов может совпадать с высокой опорой на узком корпусе прямых наблюдений.",
+      "discriminator": "Сравнить корректный локатор с тематически близким фрагментом, где меняется период или субъект. Измерить разрешимость и корректность связи отдельно."
+    },
+    {
+      "claim_id": "C-307",
+      "explanation": "Расхождение свидетельств может объясняться разными версиями или охватом корпуса.",
+      "discriminator": "Сопоставить версии, период, единицы и предмет утверждения. Проверить, остаются ли взаимоисключающие выводы после выравнивания."
+    }
+  ]
+}

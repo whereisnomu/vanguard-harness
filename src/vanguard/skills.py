@@ -174,14 +174,27 @@ def _copy_replace(source, target):
     target = Path(target)
     target.parent.mkdir(parents=True, exist_ok=True)
     temporary = Path(tempfile.mkdtemp(prefix=f".{target.name}.", dir=target.parent))
+    backup_dir = None
     try:
         shutil.copytree(source, temporary, dirs_exist_ok=True)
         if target.exists():
-            shutil.rmtree(target)
-        os.replace(temporary, target)
-    except Exception:
+            backup_dir = Path(tempfile.mkdtemp(prefix=f".{target.name}.backup.", dir=target.parent))
+            os.replace(target, backup_dir / "original")
+        try:
+            os.replace(temporary, target)
+        except Exception:
+            if backup_dir and (backup_dir / "original").exists():
+                try:
+                    os.replace(backup_dir / "original", target)
+                except OSError as error:
+                    raise OSError(f"Could not restore the previous skill; preserved at {backup_dir}") from error
+            raise
+    finally:
         shutil.rmtree(temporary, ignore_errors=True)
-        raise
+        if backup_dir and not (backup_dir / "original").exists():
+            shutil.rmtree(backup_dir, ignore_errors=True)
+    if backup_dir:
+        shutil.rmtree(backup_dir, ignore_errors=True)
 
 
 def install(source_dir, names=None, *, targets, replace=False):

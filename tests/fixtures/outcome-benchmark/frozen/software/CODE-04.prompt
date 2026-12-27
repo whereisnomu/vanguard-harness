@@ -1,0 +1,3 @@
+Добавь форматирование receipt, не меняя subtotal и negative validation.
+Keep shop.subtotal(items) and shop.receipt(items) as Python functions.
+Only edit shop.py.

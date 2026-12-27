@@ -1,0 +1,2 @@
+Обработай503 при save; старое значение сохраняется; retry succeeds once.
+Only edit tests/fixtures/outcome-ui/index.html. The fixture uses Python's stdlib HTTP server and a disposable JSON store. Keep the existing endpoints, UI control names, and injected save failure.

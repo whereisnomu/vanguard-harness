@@ -45,6 +45,9 @@ def test_mcp_catalog_exposes_client_agnostic_task_and_research_tools():
     assert names == {
         "vanguard_client_info",
         "vanguard_project_status",
+        "vanguard_project_view",
+        "vanguard_project_events",
+        "vanguard_project_integrate",
         "vanguard_coordination_status",
         "vanguard_monitor_status",
         "vanguard_monitor_alerts",
@@ -72,6 +75,11 @@ def test_mcp_catalog_exposes_client_agnostic_task_and_research_tools():
         "vanguard_provenance_report",
         "vanguard_budget_report",
         "vanguard_step_reviews",
+        "vanguard_outcomes",
+        "vanguard_scorecard",
+        "vanguard_release_status",
+        "vanguard_capabilities",
+        "vanguard_app_config_status",
     }
 
 
@@ -95,7 +103,7 @@ def test_prepare_task_uses_configured_default_and_returns_durable_goal(tmp_path,
     seen = {}
     monkeypatch.setattr(mcp_server, "planner_for",
                         lambda selected, cfg, harness_root, cwd: seen.update(selected=selected) or object())
-    monkeypatch.setattr(mcp_server, "prepare_request", lambda repo, request, jobs, planner, backend, model: (
+    monkeypatch.setattr(mcp_server, "prepare_request", lambda repo, request, jobs, planner, backend, model, **_: (
         seen.update(backend=backend) or {"job_dir": jobs / "a1b2c3d4e5f6",
             "plan_path": jobs / "a1b2c3d4e5f6" / "plan.json",
             "lifecycle_path": jobs / "a1b2c3d4e5f6" / "lifecycle.json", "plan": plan}))
@@ -116,7 +124,15 @@ def test_stdio_server_executes_git_tools_without_blocking_its_transport(tmp_path
     repo = create_project(tmp_path / "project")
 
     async def status():
+        import os
+        environment = dict(os.environ)
+        source = str(__import__("pathlib").Path(__file__).resolve().parents[1] / "src")
+        site = str(__import__("pathlib").Path(__import__("mcp").__file__).resolve().parents[1])
+        environment["PYTHONPATH"] = os.pathsep.join([source, site, site + "/win32", site + "/win32/lib",
+                                                       environment.get("PYTHONPATH", "")])
+        environment["PATH"] = site + "/pywin32_system32" + os.pathsep + environment.get("PATH", "")
         parameters = StdioServerParameters(command=sys.executable, args=["-m", "vanguard.mcp_server"],
+                                           env=environment,
                                            cwd=str(tmp_path))
         async with stdio_client(parameters) as (reader, writer):
             async with ClientSession(reader, writer) as session:
@@ -124,6 +140,8 @@ def test_stdio_server_executes_git_tools_without_blocking_its_transport(tmp_path
                 result = await session.list_tools()
                 assert "vanguard_project_status" in {tool.name for tool in result.tools}
                 assert "vanguard_usage_report" in {tool.name for tool in result.tools}
+                assert "vanguard_outcomes" in {tool.name for tool in result.tools}
+                assert "vanguard_scorecard" in {tool.name for tool in result.tools}
                 response = await asyncio.wait_for(
                     session.call_tool("vanguard_project_status", {"repo_path": str(repo)}), timeout=5,
                 )
@@ -335,7 +353,7 @@ def test_resume_recovers_running_state_when_worker_process_is_gone(tmp_path, mon
         },
     }), encoding="utf-8")
     (job / "worker.json").write_text(json.dumps({"pid": 987654321}), encoding="utf-8")
-    monkeypatch.setattr("vanguard.mcp_server._pid_is_running", lambda path: False)
+    monkeypatch.setattr("vanguard.job_status.process_alive", lambda *args: False)
     launches = []
     monkeypatch.setattr(
         service,

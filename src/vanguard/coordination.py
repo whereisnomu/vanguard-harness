@@ -25,19 +25,21 @@ class CoordinationError(RuntimeError):
 class CoordinationConflict(CoordinationError):
     """Raised when another live run owns an overlapping path set."""
 
-    def __init__(self, conflicts, waited_seconds=0):
+    def __init__(self, conflicts, waited_seconds=0, *, reason=None):
         self.conflicts = conflicts
         self.waited_seconds = waited_seconds
+        self.reason = reason
         owners = ", ".join(f"{row['run_id']} ({', '.join(row['paths'])})" for row in conflicts)
-        super().__init__(f"Project paths are reserved by another run: {owners}")
+        super().__init__(reason or f"Project paths are reserved by another run: {owners}")
 
 
 class FileLock:
     """A short OS lock whose ownership is released by the operating system on crash."""
 
-    def __init__(self, path, *, blocking=False):
+    def __init__(self, path, *, blocking=False, retry=None):
         self.path = Path(path)
         self.blocking = blocking
+        self.retry = retry
 
     def __enter__(self):
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -50,18 +52,28 @@ class FileLock:
             self.file.flush()
         self.file.seek(0)
         try:
-            if os.name == "nt":
-                import msvcrt
-                mode = msvcrt.LK_LOCK if self.blocking else msvcrt.LK_NBLCK
-                msvcrt.locking(self.file.fileno(), mode, 1)
-            else:
-                import fcntl
-                mode = fcntl.LOCK_EX if self.blocking else fcntl.LOCK_EX | fcntl.LOCK_NB
-                fcntl.flock(self.file, mode)
-        except OSError:
+            while True:
+                try:
+                    self._acquire()
+                    break
+                except OSError:
+                    if self.retry is None:
+                        raise RuntimeError(f"Lock is already held: {self.path}") from None
+                    self.retry()
+        except BaseException:
             self.file.close()
-            raise RuntimeError(f"Lock is already held: {self.path}") from None
+            raise
         return self
+
+    def _acquire(self):
+        if os.name == "nt":
+            import msvcrt
+            mode = msvcrt.LK_LOCK if self.blocking else msvcrt.LK_NBLCK
+            msvcrt.locking(self.file.fileno(), mode, 1)
+        else:
+            import fcntl
+            mode = fcntl.LOCK_EX if self.blocking else fcntl.LOCK_EX | fcntl.LOCK_NB
+            fcntl.flock(self.file, mode)
 
     def __exit__(self, *args):
         self.file.seek(0)
@@ -99,6 +111,20 @@ def repo_identity(repo):
         common_path = path / common_path
     return str(common_path.resolve())
 
+
+def project_metadata_dir(repo):
+    """Return storage shared by all clients and linked worktrees of this Git project."""
+    path = Path(repo).expanduser().resolve()
+    try:
+        common = git(path, "rev-parse", "--git-common-dir")
+    except (OSError, RuntimeError):
+        return None
+    if not common:
+        return None
+    common_path = Path(common)
+    if not common_path.is_absolute():
+        common_path = path / common_path
+    return common_path.resolve() / "vanguard"
 
 def _repo_key(identity):
     return hashlib.sha256(str(identity).casefold().encode("utf-8")).hexdigest()[:16]
@@ -189,7 +215,9 @@ class ProjectCoordinator:
         self.storage_root = Path(storage_root).resolve()
         self.repo = Path(repo).resolve()
         self.identity = repo_identity(self.repo)
-        self.directory = self.storage_root / "coordination" / _repo_key(self.identity)
+        metadata = project_metadata_dir(self.repo)
+        self.directory = (metadata / "coordination" if metadata is not None
+                          else self.storage_root / "coordination" / _repo_key(self.identity))
         self.registry_path = self.directory / "claims.json"
         self.lock_path = self.directory / "claims.lock"
         self.lease_seconds = lease_seconds
@@ -208,7 +236,8 @@ class ProjectCoordinator:
                 save_json(self.registry_path, state)
             return [dict(claim) for claim in state["claims"]]
 
-    def acquire(self, run_id, run_dir, paths, *, wait_seconds=0, on_wait=None):
+    def acquire(self, run_id, run_dir, paths, *, wait_seconds=0, on_wait=None,
+                deadline=None, cancel_event=None):
         if not isinstance(run_id, str) or not run_id.strip():
             raise CoordinationError("run_id is required for coordination")
         if type(self.lease_seconds) is not int or self.lease_seconds < 5:
@@ -218,11 +247,37 @@ class ProjectCoordinator:
         paths = _validate_paths(paths)
         started = time.monotonic()
         owner = self.owner
+        deadline = None if deadline is None else float(deadline)
+
+        def check_wait():
+            now = time.monotonic()
+            if cancel_event is not None and cancel_event.is_set():
+                raise CoordinationConflict([], now - started, reason="Project lease wait cancelled")
+            if deadline is not None and now >= deadline:
+                raise CoordinationConflict([], now - started, reason="Run deadline expired waiting for project lease")
+
+        def pause(seconds):
+            if cancel_event is None:
+                time.sleep(seconds)
+            else:
+                cancel_event.wait(seconds)
+
+        def retry_lock():
+            check_wait()
+            waited = time.monotonic() - started
+            if wait_seconds is not None and waited >= wait_seconds:
+                raise CoordinationConflict([], waited, reason="Project coordination lock is busy")
+            delay = 0.05 if deadline is None else min(0.05, max(0, deadline - time.monotonic()))
+            pause(delay)
+
+        bounded = deadline is not None or cancel_event is not None
         while True:
+            check_wait()
             conflicts = []
-            with FileLock(self.lock_path, blocking=True):
+            with FileLock(self.lock_path, blocking=not bounded, retry=retry_lock if bounded else None):
                 state = _read_registry(self.registry_path, self.identity)
                 state, changed = self._prune(state)
+                check_wait()
                 current = next((claim for claim in state["claims"] if claim["run_id"] == run_id), None)
                 if current is not None and current["owner"] == owner:
                     current["heartbeat_at"] = _utc_now()
@@ -250,8 +305,12 @@ class ProjectCoordinator:
                 on_wait([dict(claim) for claim in conflicts], waited)
             if wait_seconds is not None and waited >= wait_seconds:
                 raise CoordinationConflict(conflicts, waited)
-            time.sleep(min(self.poll_seconds, max(0.1, wait_seconds - waited)
-                           if wait_seconds is not None else self.poll_seconds))
+            delays = [self.poll_seconds]
+            if wait_seconds is not None:
+                delays.append(max(0.0, wait_seconds - waited))
+            if deadline is not None:
+                delays.append(max(0.0, deadline - time.monotonic()))
+            pause(max(0.001, min(delays)))
 
     def heartbeat(self, run_id, owner, lease_seconds=None):
         with FileLock(self.lock_path, blocking=True):

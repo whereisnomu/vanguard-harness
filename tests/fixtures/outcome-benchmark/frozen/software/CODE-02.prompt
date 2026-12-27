@@ -1,0 +1,3 @@
+Сохрани новое значение atomically; failed replace оставляет прежний JSON.
+Keep settings.save(path, value). Use os.replace or Path.replace for the final atomic replacement. Let the original replacement error reach the caller.
+Only edit settings.py.

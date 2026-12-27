@@ -16,6 +16,9 @@ def entry(tmp_path, monkeypatch, capsys):
         def complete(self, messages):
             plan = {"version": 1, "name": "Fixture", "spec": "A model-authored draft.",
                     "tasks": [{"id": "fixture", "title": "Fixture", "prompt": "Implement the slice",
+                               "classification": {"intent": "implement", "domain": "software",
+                                                  "rationale": "Fixture", "confidence": 1,
+                                                  "tools": [], "unavailable": []},
                                "paths": ["result.txt"], "checks": [["{python}", "-V"]]}],
                     "integration_checks": [["{python}", "-V"]]}
             return {"content": json.dumps(plan)}, {}
@@ -69,7 +72,8 @@ def test_plan_waits_and_resumes_with_only_unanswered_questions(tmp_path, entry):
 
     worker = messages_for(saved["tasks"][0], tmp_path, {"spec": saved["spec"], "goal": saved["goal"]},
                           backend="codex")
-    spec = json.loads(worker[1]["content"])["spec"]
+    _, marker, spec = worker[1]["content"].partition("\n\nFull controller specification:\n")
+    assert marker and spec.endswith("\nEnd of controller specification.")
     assert "Задержка p95" in spec and "На одинаковых данных" in spec
     assert "A model-authored draft." in spec
 

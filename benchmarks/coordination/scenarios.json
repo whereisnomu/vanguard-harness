@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "scenarios": [
+    {"name": "single", "workers": 1, "expected": "complete"},
+    {"name": "disjoint", "workers": 2, "expected": "complete"},
+    {"name": "overlap", "workers": 2, "expected": "complete"},
+    {"name": "semantic", "workers": 2, "expected": "failed"},
+    {"name": "external_edit", "workers": 2, "expected": "failed"},
+    {"name": "dependency", "workers": 2, "expected": "complete"}
+  ]
+}

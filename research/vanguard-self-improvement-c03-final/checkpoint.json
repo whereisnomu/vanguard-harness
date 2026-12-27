@@ -1,0 +1,132 @@
+{
+  "task_id": "c03-red-green-handoff",
+  "base_sha": "44d081f0561b0616a1d7a9c479a58931b097071d",
+  "outcome": "fixed",
+  "commands": [
+    {
+      "phase": "baseline_head_and_root",
+      "argv": ["git", "rev-parse", "--show-toplevel", "HEAD"],
+      "cwd": "C:\\Users\\admin\\Desktop\\projects\\vanguard-harness\\.vanguard\\runs\\0b5020e64c56\\workers\\c03-red-green-handoff-1",
+      "returncode": 0,
+      "observed": "Root matched cwd; HEAD matched base_sha."
+    },
+    {
+      "phase": "baseline_status",
+      "argv": ["git", "status", "--porcelain=v1", "--untracked-files=all"],
+      "cwd": "C:\\Users\\admin\\Desktop\\projects\\vanguard-harness\\.vanguard\\runs\\0b5020e64c56\\workers\\c03-red-green-handoff-1",
+      "returncode": 0,
+      "stdout": ""
+    },
+    {
+      "phase": "runner_baseline",
+      "argv": ["git", "diff", "--exit-code", "44d081f0561b0616a1d7a9c479a58931b097071d", "--", "src/vanguard/runner.py"],
+      "cwd": "C:\\Users\\admin\\Desktop\\projects\\vanguard-harness\\.vanguard\\runs\\0b5020e64c56\\workers\\c03-red-green-handoff-1",
+      "returncode": 0,
+      "stdout": ""
+    },
+    {
+      "phase": "red",
+      "argv": ["C:\\Users\\admin\\Desktop\\projects\\vanguard-harness\\.venv\\Scripts\\python.exe", "-m", "pytest", "-q", "tests/test_runner.py", "-k", "test_c03_goal_update_on_task_failure"],
+      "cwd": "C:\\Users\\admin\\Desktop\\projects\\vanguard-harness\\.vanguard\\runs\\0b5020e64c56\\workers\\c03-red-green-handoff-1",
+      "returncode": 1,
+      "observed": "1 failed, 21 deselected; AssertionError at tests/test_runner.py:148 comparing failure_events; index 0 had event=task_failed and no reason, instead of event=goal_updated and reason=task_failed."
+    },
+    {
+      "phase": "green",
+      "argv": ["C:\\Users\\admin\\Desktop\\projects\\vanguard-harness\\.venv\\Scripts\\python.exe", "-m", "pytest", "-q", "tests/test_runner.py", "-k", "test_c03_goal_update_on_task_failure"],
+      "cwd": "C:\\Users\\admin\\Desktop\\projects\\vanguard-harness\\.vanguard\\runs\\0b5020e64c56\\workers\\c03-red-green-handoff-1",
+      "returncode": 0,
+      "observed": "1 passed, 21 deselected"
+    },
+    {
+      "phase": "runner_suite",
+      "argv": ["C:\\Users\\admin\\Desktop\\projects\\vanguard-harness\\.venv\\Scripts\\python.exe", "-m", "pytest", "-q", "tests/test_runner.py"],
+      "cwd": "C:\\Users\\admin\\Desktop\\projects\\vanguard-harness\\.vanguard\\runs\\0b5020e64c56\\workers\\c03-red-green-handoff-1",
+      "returncode": 0,
+      "observed": "22 passed"
+    },
+    {
+      "phase": "scenario_replay",
+      "argv": ["C:\\Users\\admin\\Desktop\\projects\\vanguard-harness\\.venv\\Scripts\\python.exe", "-m", "pytest", "-q", "tests/test_runner.py", "-k", "test_c03_goal_update_on_task_failure"],
+      "cwd": "C:\\Users\\admin\\Desktop\\projects\\vanguard-harness\\.vanguard\\runs\\0b5020e64c56\\workers\\c03-red-green-handoff-1",
+      "returncode": 0,
+      "observed": "1 passed, 21 deselected"
+    },
+    {
+      "phase": "diff_check",
+      "argv": ["git", "diff", "--check"],
+      "cwd": "C:\\Users\\admin\\Desktop\\projects\\vanguard-harness\\.vanguard\\runs\\0b5020e64c56\\workers\\c03-red-green-handoff-1",
+      "returncode": 0,
+      "stdout": ""
+    },
+    {
+      "phase": "status_before_checkpoint",
+      "argv": ["git", "status", "--porcelain=v1", "--untracked-files=all"],
+      "cwd": "C:\\Users\\admin\\Desktop\\projects\\vanguard-harness\\.vanguard\\runs\\0b5020e64c56\\workers\\c03-red-green-handoff-1",
+      "returncode": 0,
+      "stdout": " M src/vanguard/runner.py\n M tests/test_runner.py\n"
+    },
+    {
+      "phase": "diff_review",
+      "argv": ["git", "--no-pager", "diff", "--no-ext-diff", "HEAD", "--", "src/vanguard/runner.py", "tests/test_runner.py"],
+      "cwd": "C:\\Users\\admin\\Desktop\\projects\\vanguard-harness\\.vanguard\\runs\\0b5020e64c56\\workers\\c03-red-green-handoff-1",
+      "returncode": 0,
+      "observed": "runner.py replaces only event=event with reason=event in transition_goal. tests/test_runner.py only adds the C03 test."
+    },
+    {
+      "phase": "final_status",
+      "argv": ["git", "status", "--porcelain=v1", "--untracked-files=all"],
+      "cwd": "C:\\Users\\admin\\Desktop\\projects\\vanguard-harness\\.vanguard\\runs\\0b5020e64c56\\workers\\c03-red-green-handoff-1",
+      "returncode": 0,
+      "stdout": " M src/vanguard/runner.py\n M tests/test_runner.py\n?? research/vanguard-self-improvement-c03-final/checkpoint.json\n"
+    }
+  ],
+  "scenario": {
+    "fixture": "Local worker raises RuntimeError('C03 fixture failure'); real runner uses pytest disposable repositories and run directories.",
+    "red_events_file": "C:/Users/admin/AppData/Local/Temp/pytest-of-admin/pytest-301/test_c03_goal_update_on_task_f0/run/events.jsonl",
+    "replay_events_file": "C:/Users/admin/AppData/Local/Temp/pytest-of-admin/pytest-304/test_c03_goal_update_on_task_f0/run/events.jsonl",
+    "replay_state_file": "C:/Users/admin/AppData/Local/Temp/pytest-of-admin/pytest-304/test_c03_goal_update_on_task_f0/run/state.json",
+    "assertions": [
+      {
+        "expected": "Every events.jsonl line parses as JSON.",
+        "observed": "Parsing succeeded on RED, GREEN and replay."
+      },
+      {
+        "expected": "Ordered failure records: goal_updated(reason=task_failed, active, inspect:one, r1); task_failed(task=one, error=C03 fixture failure); goal_updated(reason=run_finished, failed, inspect-run, r2); run_finished(status=failed).",
+        "observed_red": "Readback: task_failed transition, task_failed lifecycle, run_finished transition, run_finished lifecycle; neither transition had reason. Equality assertion failed at the first record.",
+        "observed_green_and_replay": "Equality assertion passed for all four records. Replay events.jsonl readback confirmed the two goal_updated reasons and both separate lifecycle records in order."
+      },
+      {
+        "expected": "Task one=failed; run=failed; goal=(failed, inspect-run, revision 2).",
+        "observed_green_and_replay": "Assertions passed; replay state.json matched all values."
+      },
+      {
+        "expected": "Ordered goal.history entries: (run_started, active, one, 0), (task_failed, active, inspect:one, 1), (run_finished, failed, inspect-run, 2).",
+        "observed_green_and_replay": "Exact history assertion (excluding timestamps) passed; replay state.json matched the ordered entries."
+      }
+    ],
+    "red_assertions_not_reached": "Task/run/goal status and goal.history assertions follow the failing events equality assertion. All were reached on GREEN and replay."
+  },
+  "skipped_checks": [],
+  "diff_paths": [
+    "src/vanguard/runner.py",
+    "tests/test_runner.py",
+    "research/vanguard-self-improvement-c03-final/checkpoint.json"
+  ],
+  "source_unchanged": {
+    "meaning": "runner.py matched the base when RED ran; there are no final worktree changes outside the three allowed paths.",
+    "runner_matches_base_on_red": true,
+    "runner_evidence": "Clean initial status, exact HEAD, empty git diff --exit-code for runner.py, and only the test added before RED.",
+    "outside_allowed_paths_unchanged": true,
+    "scope_evidence": "Initial status was clean; final porcelain status including untracked files listed exactly diff_paths."
+  },
+  "rollback": {
+    "performed": false,
+    "requires_human_approval": true,
+    "steps": [
+      "Revert only reason=event to event=event in the transition_goal call to self.event.",
+      "Remove only test_c03_goal_update_on_task_failure from tests/test_runner.py.",
+      "Delete only this newly added checkpoint.json."
+    ]
+  }
+}

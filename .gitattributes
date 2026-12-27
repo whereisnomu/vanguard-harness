@@ -1,2 +1,4 @@
 * text=auto eol=lf
 *.pdf binary
+tests/fixtures/outcome-benchmark/frozen/software/manifest.json -text whitespace=cr-at-eol
+tests/fixtures/outcome-benchmark/frozen/ui/manifest.json -text whitespace=cr-at-eol

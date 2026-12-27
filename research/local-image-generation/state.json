@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "id": "local-image-generation",
+  "repo": "C:\\Users\\admin\\Desktop\\projects\\vanguard-harness",
+  "question": "Как построить в Vanguard устойчивый локальный image-generation pipeline для ComfyUI и других локальных backends: выбор Stable Diffusion/SDXL/Flux, inpaint/reference/ControlNet/IP-Adapter/LoRA, до пяти итераций с самопроверкой, агентская верификация, критерии приёмки и безопасное сохранение артефактов?",
+  "phase": "review",
+  "created_at": "2026-11-29T22:16:56.548765+00:00",
+  "updated_at": "2026-11-29T22:28:44.676817+00:00",
+  "next_action": "Use the local-image-generation skill on the next real image request; if a request fails the native route, add a compatibility-checked backend/adapter experiment as a new labeled five-candidate sweep.",
+  "done": [
+    "Scoped six branches; integrated three independent agent memos; recorded 21 primary/local sources and 18 claims; created and validated the local-image-generation skill, quality-gate script, model/control routing, and a real ComfyUI run with independent visual acceptance."
+  ],
+  "open_questions": [
+    "Flux, IP-Adapter, Qwen and other weights are researched but not installed; installation remains a separate local compatibility/VRAM decision."
+  ],
+  "budget": {
+    "max_sessions": null,
+    "max_minutes": null,
+    "max_model_calls": null
+  }
+}

@@ -19,6 +19,9 @@ def test_mcp_pending_is_project_and_request_bound(tmp_path, monkeypatch):
     planner.complete.return_value = ({"content": json.dumps({
         "version": 1, "name": "fixture", "spec": "Compare files.",
         "tasks": [{"id": "read", "title": "Read", "prompt": "Read files",
+                   "classification": {"intent": "inspect", "domain": "software",
+                                      "rationale": "Read files", "confidence": 1,
+                                      "tools": [], "unavailable": []},
                    "paths": ["report.md"], "checks": [["{python}", "-V"]]}],
         "integration_checks": [["{python}", "-V"]]
     })}, {})
