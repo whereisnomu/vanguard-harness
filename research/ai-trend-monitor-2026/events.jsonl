@@ -1,0 +1,2 @@
+{"at": "2026-12-27T11:25:03.291764+00:00", "event": "research_initialized", "phase": "chartered"}
+{"at": "2026-12-27T11:26:49.565710+00:00", "event": "checkpoint", "phase": "review", "done": ["Проверены источники и создан heartbeat каждые 3 часа"], "next_action": "Проверить первую доставку и свежесть источников", "open_questions": []}

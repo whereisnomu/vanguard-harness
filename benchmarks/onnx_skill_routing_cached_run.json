@@ -1,0 +1,601 @@
+{
+  "summary": {
+    "cases": 18,
+    "macro_recall_at_5": 0.6388888888888888,
+    "all_skills_hit": 8,
+    "first_ms": 1344.012,
+    "median_ms": 21.057000000000002,
+    "p95_ms": 1344.012,
+    "warm_median_ms": 21.005,
+    "warm_p95_ms": 23.853,
+    "query_inference_median_ms": 3.2995
+  },
+  "cases": [
+    {
+      "language": "ru",
+      "request": "Найди причину падения теста при пустом списке и добавь регрессионную проверку.",
+      "expected": [
+        "diagnosing-bugs",
+        "tdd"
+      ],
+      "top5": [
+        {
+          "skill": "wait-what",
+          "score": 0.8256879524548721
+        },
+        {
+          "skill": "tdd",
+          "score": 0.8187018320394329
+        },
+        {
+          "skill": "diagnosing-bugs",
+          "score": 0.8131990647996449
+        },
+        {
+          "skill": "to-questionnaire",
+          "score": 0.8127886174076269
+        },
+        {
+          "skill": "to-spec",
+          "score": 0.811257569060965
+        }
+      ],
+      "recall_at_5": 1.0,
+      "onnx_ms": 1344.012,
+      "inference_ms": 8.125
+    },
+    {
+      "language": "ru",
+      "request": "Перепроектируй форму регистрации с понятными состояниями ошибок и клавиатурной навигацией.",
+      "expected": [
+        "frontend-design",
+        "product-design-and-ux",
+        "web-accessibility"
+      ],
+      "top5": [
+        {
+          "skill": "web-accessibility",
+          "score": 0.8158480167475716
+        },
+        {
+          "skill": "implement-spec",
+          "score": 0.8130954124597677
+        },
+        {
+          "skill": "implement",
+          "score": 0.8113556636131785
+        },
+        {
+          "skill": "improve-codebase-architecture",
+          "score": 0.8065390703016833
+        },
+        {
+          "skill": "to-spec",
+          "score": 0.8048464309384462
+        }
+      ],
+      "recall_at_5": 0.3333333333333333,
+      "onnx_ms": 21.15,
+      "inference_ms": 3.307
+    },
+    {
+      "language": "ru",
+      "request": "Исследуй первичные источники о локальных embedding-моделях и сохрани доказательства.",
+      "expected": [
+        "vanguard-research"
+      ],
+      "top5": [
+        {
+          "skill": "implement-spec",
+          "score": 0.8135472743100226
+        },
+        {
+          "skill": "research",
+          "score": 0.8117733869098858
+        },
+        {
+          "skill": "domain-modeling",
+          "score": 0.8075170506346852
+        },
+        {
+          "skill": "implement",
+          "score": 0.806674355236105
+        },
+        {
+          "skill": "retro",
+          "score": 0.8060211553668699
+        }
+      ],
+      "recall_at_5": 0.0,
+      "onnx_ms": 21.005,
+      "inference_ms": 3.292
+    },
+    {
+      "language": "ru",
+      "request": "Опиши границы доменной модели заказов и уточни термины в глоссарии.",
+      "expected": [
+        "domain-modeling"
+      ],
+      "top5": [
+        {
+          "skill": "domain-modeling",
+          "score": 0.8476678702148477
+        },
+        {
+          "skill": "grill-with-docs",
+          "score": 0.8235544383143825
+        },
+        {
+          "skill": "implement-spec",
+          "score": 0.8207816403406106
+        },
+        {
+          "skill": "handoff",
+          "score": 0.8204372453914142
+        },
+        {
+          "skill": "improve-codebase-architecture",
+          "score": 0.8170959891542015
+        }
+      ],
+      "recall_at_5": 1.0,
+      "onnx_ms": 20.37,
+      "inference_ms": 2.985
+    },
+    {
+      "language": "ru",
+      "request": "Реализуй небольшую функцию импорта по спецификации через Vanguard с проверками.",
+      "expected": [
+        "vanguard-build"
+      ],
+      "top5": [
+        {
+          "skill": "vanguard-fast-browser",
+          "score": 0.8410759339849584
+        },
+        {
+          "skill": "vanguard-build",
+          "score": 0.836246428435531
+        },
+        {
+          "skill": "vanguard-orchestrator",
+          "score": 0.8232761073242147
+        },
+        {
+          "skill": "implement-spec",
+          "score": 0.8209166176064707
+        },
+        {
+          "skill": "vg",
+          "score": 0.8200785993404924
+        }
+      ],
+      "recall_at_5": 1.0,
+      "onnx_ms": 21.109,
+      "inference_ms": 3.428
+    },
+    {
+      "language": "ru",
+      "request": "Проведи ревью изменений в обработке прав доступа и найди дефекты.",
+      "expected": [
+        "code-review"
+      ],
+      "top5": [
+        {
+          "skill": "tdd",
+          "score": 0.8143833339716118
+        },
+        {
+          "skill": "improve-codebase-architecture",
+          "score": 0.8131004977985863
+        },
+        {
+          "skill": "implement-spec",
+          "score": 0.8122442392366288
+        },
+        {
+          "skill": "research",
+          "score": 0.8116624163045025
+        },
+        {
+          "skill": "implement",
+          "score": 0.8098936702274597
+        }
+      ],
+      "recall_at_5": 0.0,
+      "onnx_ms": 20.812,
+      "inference_ms": 2.961
+    },
+    {
+      "language": "en",
+      "request": "Diagnose why the retry test fails intermittently and reproduce the failure.",
+      "expected": [
+        "diagnosing-bugs"
+      ],
+      "top5": [
+        {
+          "skill": "wait-what",
+          "score": 0.8257183739727588
+        },
+        {
+          "skill": "diagnosing-bugs",
+          "score": 0.8078643173685403
+        },
+        {
+          "skill": "to-questionnaire",
+          "score": 0.8040277567915483
+        },
+        {
+          "skill": "tdd",
+          "score": 0.7981430274248544
+        },
+        {
+          "skill": "research",
+          "score": 0.7961533051496997
+        }
+      ],
+      "recall_at_5": 1.0,
+      "onnx_ms": 20.683,
+      "inference_ms": 3.105
+    },
+    {
+      "language": "en",
+      "request": "Design a clickable prototype of the onboarding flow to resolve interaction uncertainty.",
+      "expected": [
+        "product-design-and-ux",
+        "prototype"
+      ],
+      "top5": [
+        {
+          "skill": "prototype",
+          "score": 0.8171879627517981
+        },
+        {
+          "skill": "wayfinder",
+          "score": 0.8137055247690901
+        },
+        {
+          "skill": "to-tickets",
+          "score": 0.806353310999001
+        },
+        {
+          "skill": "implement",
+          "score": 0.8051790456766237
+        },
+        {
+          "skill": "to-spec",
+          "score": 0.8016284326006321
+        }
+      ],
+      "recall_at_5": 0.5,
+      "onnx_ms": 19.89,
+      "inference_ms": 2.807
+    },
+    {
+      "language": "en",
+      "request": "Implement a responsive HTML form using current CSS browser guidance.",
+      "expected": [
+        "frontend-design",
+        "modern-web-guidance"
+      ],
+      "top5": [
+        {
+          "skill": "modern-web-guidance",
+          "score": 0.8446852306576944
+        },
+        {
+          "skill": "implement-spec",
+          "score": 0.8244162784577262
+        },
+        {
+          "skill": "web-accessibility",
+          "score": 0.8204304438011352
+        },
+        {
+          "skill": "improve-codebase-architecture",
+          "score": 0.8177096189773732
+        },
+        {
+          "skill": "implement",
+          "score": 0.8168394825553315
+        }
+      ],
+      "recall_at_5": 0.5,
+      "onnx_ms": 19.909,
+      "inference_ms": 2.952
+    },
+    {
+      "language": "en",
+      "request": "Review the pull request and prepare its description for the maintainer.",
+      "expected": [
+        "code-review",
+        "pr"
+      ],
+      "top5": [
+        {
+          "skill": "implement-spec",
+          "score": 0.8215418855149708
+        },
+        {
+          "skill": "to-spec",
+          "score": 0.8208173850320283
+        },
+        {
+          "skill": "code-review",
+          "score": 0.8202645529500617
+        },
+        {
+          "skill": "handoff",
+          "score": 0.8155457652709489
+        },
+        {
+          "skill": "implement",
+          "score": 0.813174949090653
+        }
+      ],
+      "recall_at_5": 0.5,
+      "onnx_ms": 20.219,
+      "inference_ms": 2.993
+    },
+    {
+      "language": "en",
+      "request": "Prioritize the product backlog using validated customer evidence.",
+      "expected": [
+        "product-methodology"
+      ],
+      "top5": [
+        {
+          "skill": "product-methodology",
+          "score": 0.8537852581324882
+        },
+        {
+          "skill": "product-discovery",
+          "score": 0.8214774371007931
+        },
+        {
+          "skill": "product-design-and-ux",
+          "score": 0.8213504520908346
+        },
+        {
+          "skill": "research",
+          "score": 0.8091652614389595
+        },
+        {
+          "skill": "handoff",
+          "score": 0.8071022706780923
+        }
+      ],
+      "recall_at_5": 1.0,
+      "onnx_ms": 23.853,
+      "inference_ms": 3.743
+    },
+    {
+      "language": "en",
+      "request": "Write a behavior test first, then implement the CSV parser using red green TDD.",
+      "expected": [
+        "tdd"
+      ],
+      "top5": [
+        {
+          "skill": "tdd",
+          "score": 0.8789202872559427
+        },
+        {
+          "skill": "implement-spec",
+          "score": 0.8293870156223783
+        },
+        {
+          "skill": "implement",
+          "score": 0.827418667523356
+        },
+        {
+          "skill": "diagnosing-bugs",
+          "score": 0.8100005254457198
+        },
+        {
+          "skill": "research",
+          "score": 0.8097305554622661
+        }
+      ],
+      "recall_at_5": 1.0,
+      "onnx_ms": 21.513,
+      "inference_ms": 3.091
+    },
+    {
+      "language": "mixed",
+      "request": "Проверь keyboard focus и screen reader labels в модальном окне.",
+      "expected": [
+        "frontend-design",
+        "web-accessibility"
+      ],
+      "top5": [
+        {
+          "skill": "wait-what",
+          "score": 0.8127602965179472
+        },
+        {
+          "skill": "web-accessibility",
+          "score": 0.8080226271543908
+        },
+        {
+          "skill": "retro",
+          "score": 0.8059608696642035
+        },
+        {
+          "skill": "implement-spec",
+          "score": 0.8047469768762201
+        },
+        {
+          "skill": "pr",
+          "score": 0.8033129653626878
+        }
+      ],
+      "recall_at_5": 0.5,
+      "onnx_ms": 20.967,
+      "inference_ms": 3.314
+    },
+    {
+      "language": "mixed",
+      "request": "Investigate race condition при параллельной записи в SQLite, reproduce and fix.",
+      "expected": [
+        "diagnosing-bugs"
+      ],
+      "top5": [
+        {
+          "skill": "implement-spec",
+          "score": 0.8440532541334014
+        },
+        {
+          "skill": "implement",
+          "score": 0.8324223291210598
+        },
+        {
+          "skill": "diagnosing-bugs",
+          "score": 0.8281037125649765
+        },
+        {
+          "skill": "improve-codebase-architecture",
+          "score": 0.8277249798996047
+        },
+        {
+          "skill": "code-review",
+          "score": 0.8271470708318934
+        }
+      ],
+      "recall_at_5": 1.0,
+      "onnx_ms": 23.315,
+      "inference_ms": 3.404
+    },
+    {
+      "language": "mixed",
+      "request": "Собери source-grounded research по ONNX Runtime с citations и локальным synthesis.",
+      "expected": [
+        "vanguard-research"
+      ],
+      "top5": [
+        {
+          "skill": "implement-spec",
+          "score": 0.853441729474096
+        },
+        {
+          "skill": "implement",
+          "score": 0.8417403211316083
+        },
+        {
+          "skill": "retro",
+          "score": 0.8402964961734934
+        },
+        {
+          "skill": "research",
+          "score": 0.8223001274897157
+        },
+        {
+          "skill": "pr",
+          "score": 0.8208661386953109
+        }
+      ],
+      "recall_at_5": 0.0,
+      "onnx_ms": 20.859,
+      "inference_ms": 3.568
+    },
+    {
+      "language": "mixed",
+      "request": "Refactor architecture модуля хранения, clarify domain boundaries and terminology.",
+      "expected": [
+        "codebase-design",
+        "domain-modeling"
+      ],
+      "top5": [
+        {
+          "skill": "domain-modeling",
+          "score": 0.8470814388508293
+        },
+        {
+          "skill": "implement-spec",
+          "score": 0.8404740072383649
+        },
+        {
+          "skill": "implement",
+          "score": 0.8331444913055293
+        },
+        {
+          "skill": "retro",
+          "score": 0.8262048447871876
+        },
+        {
+          "skill": "improve-codebase-architecture",
+          "score": 0.8229960365308118
+        }
+      ],
+      "recall_at_5": 0.5,
+      "onnx_ms": 21.291,
+      "inference_ms": 3.495
+    },
+    {
+      "language": "mixed",
+      "request": "Use the local browser to inspect running localhost UI after updating the CSS layout.",
+      "expected": [
+        "frontend-design",
+        "modern-web-guidance",
+        "vanguard-fast-browser"
+      ],
+      "top5": [
+        {
+          "skill": "vanguard-fast-browser",
+          "score": 0.8413587863387121
+        },
+        {
+          "skill": "improve-codebase-architecture",
+          "score": 0.8162257629776778
+        },
+        {
+          "skill": "to-spec",
+          "score": 0.8086801874718927
+        },
+        {
+          "skill": "modern-web-guidance",
+          "score": 0.8075732990663252
+        },
+        {
+          "skill": "implement-spec",
+          "score": 0.8059734724170342
+        }
+      ],
+      "recall_at_5": 0.6666666666666666,
+      "onnx_ms": 22.485,
+      "inference_ms": 3.663
+    },
+    {
+      "language": "mixed",
+      "request": "Составь учебный план по SQL с retrieval practice и проверкой понимания.",
+      "expected": [
+        "evidence-based-study-plan"
+      ],
+      "top5": [
+        {
+          "skill": "evidence-based-study-plan",
+          "score": 0.8489014819399804
+        },
+        {
+          "skill": "retro",
+          "score": 0.8325196173991113
+        },
+        {
+          "skill": "implement-spec",
+          "score": 0.8240260678555339
+        },
+        {
+          "skill": "teach",
+          "score": 0.822991703403413
+        },
+        {
+          "skill": "implement",
+          "score": 0.8222050293712132
+        }
+      ],
+      "recall_at_5": 1.0,
+      "onnx_ms": 21.769,
+      "inference_ms": 3.169
+    }
+  ]
+}

@@ -1,6 +1,19 @@
 # Установка и проверка
 
-Актуальная версия: **0.9.3**, 28.11.2026. Среда: Windows x64.
+## Обычная установка
+
+Из папки Vanguard выполните `.\tools\bootstrap.ps1`, затем подключите уже установленный
+клиент через `Connect Vanguard to Client.cmd`. Обычная установка не устанавливает Hermes,
+Ouroboros или standalone Codex. Для проверки команд без сетевых обращений добавьте `-WhatIf`.
+
+Отдельные опции `-WithHermes`, `-WithOuroboros` и `-WithCodex` устанавливают соответствующий
+компонент. Ouroboros остаётся экспериментальным альтернативным workflow. Опции `-Dev`,
+`-WithVoice` и `-WithHoncho` добавляют зависимости разработки, голоса и памяти. Старый
+`-WithAgents` сохраняет установку полного набора, включая плагин Hermes Honcho.
+
+Далее приведена история проверок и инструкции для дополнительных интеграций.
+
+Исторический срез **0.9.3**, 28.11.2026. Среда: Windows x64.
 Каталог: `C:/Users/admin/Desktop/projects/vanguard-harness`.
 
 ## Установлено локально
@@ -265,7 +278,7 @@ Meta API не входит в конфигурацию рабочего марш
 
 Для подключения к MCP-клиенту используйте [mcp.servers.json](../integrations/mcp.servers.json).
 Это сгенерированный файл для текущего пути. После переноса каталога выполните
-`python tools/configure-integrations.py`. Файл не активирует сервер глобально во всех клиентах.
+`python tools/configure-integrations.py --ouroboros`. Файл не активирует сервер глобально во всех клиентах.
 Наличие MCP handshake не устраняет ограничения shell у выбранного Codex runtime.
 
 ## Локальный браузер для Codex
@@ -308,7 +321,10 @@ Benchmark сравнивает несколько screenshot-per-action вызо
 
 ```powershell
 ./tools/bootstrap.ps1
-./tools/bootstrap.ps1 -WithAgents
+./tools/bootstrap.ps1 -Dev
+# При необходимости выберите отдельную интеграцию
+./tools/bootstrap.ps1 -WithHermes
+./tools/bootstrap.ps1 -WithOuroboros
 ```
 
 Нужны Git, uv, а для опционального standalone Codex — Node/npm. Основной набор фиксируется

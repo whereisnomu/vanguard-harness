@@ -1,0 +1,18 @@
+{"language":"ru","request":"Найди причину падения теста при пустом списке и добавь регрессионную проверку.","skills":["diagnosing-bugs","tdd"]}
+{"language":"ru","request":"Перепроектируй форму регистрации с понятными состояниями ошибок и клавиатурной навигацией.","skills":["frontend-design","web-accessibility","product-design-and-ux"]}
+{"language":"ru","request":"Исследуй первичные источники о локальных embedding-моделях и сохрани доказательства.","skills":["vanguard-research"]}
+{"language":"ru","request":"Опиши границы доменной модели заказов и уточни термины в глоссарии.","skills":["domain-modeling"]}
+{"language":"ru","request":"Реализуй небольшую функцию импорта по спецификации через Vanguard с проверками.","skills":["vanguard-build"]}
+{"language":"ru","request":"Проведи ревью изменений в обработке прав доступа и найди дефекты.","skills":["code-review"]}
+{"language":"en","request":"Diagnose why the retry test fails intermittently and reproduce the failure.","skills":["diagnosing-bugs"]}
+{"language":"en","request":"Design a clickable prototype of the onboarding flow to resolve interaction uncertainty.","skills":["prototype","product-design-and-ux"]}
+{"language":"en","request":"Implement a responsive HTML form using current CSS browser guidance.","skills":["frontend-design","modern-web-guidance"]}
+{"language":"en","request":"Review the pull request and prepare its description for the maintainer.","skills":["code-review","pr"]}
+{"language":"en","request":"Prioritize the product backlog using validated customer evidence.","skills":["product-methodology"]}
+{"language":"en","request":"Write a behavior test first, then implement the CSV parser using red green TDD.","skills":["tdd"]}
+{"language":"mixed","request":"Проверь keyboard focus и screen reader labels в модальном окне.","skills":["web-accessibility","frontend-design"]}
+{"language":"mixed","request":"Investigate race condition при параллельной записи в SQLite, reproduce and fix.","skills":["diagnosing-bugs"]}
+{"language":"mixed","request":"Собери source-grounded research по ONNX Runtime с citations и локальным synthesis.","skills":["vanguard-research"]}
+{"language":"mixed","request":"Refactor architecture модуля хранения, clarify domain boundaries and terminology.","skills":["codebase-design","domain-modeling"]}
+{"language":"mixed","request":"Use the local browser to inspect running localhost UI after updating the CSS layout.","skills":["vanguard-fast-browser","modern-web-guidance","frontend-design"]}
+{"language":"mixed","request":"Составь учебный план по SQL с retrieval practice и проверкой понимания.","skills":["evidence-based-study-plan"]}

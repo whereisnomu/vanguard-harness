@@ -4,6 +4,7 @@ import json
 import uuid
 from pathlib import Path
 
+from vanguard.budget import request_stop
 from vanguard.cli import config, worker_for
 from vanguard.process import git
 from vanguard.runner import Orchestrator, save_json
@@ -32,6 +33,34 @@ def fixture_worker(task, directory, context):
     return {"summary": "Deterministic fixture, no model invoked", "backend": "fixture"}
 
 
+def report(runner, state, backend):
+    result = {"status": state["status"], "backend": backend,
+              "project": str(runner.repo), "integration": state["integration_path"],
+              "run_dir": str(runner.root), "branch": state["integration_branch"],
+              "tasks": {k: v["status"] for k, v in state["tasks"].items()}}
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+    return 0 if state["status"] == "complete" else 75 if state["status"] == "paused" else 1
+
+
+def resume_fixture(run_dir):
+    run_dir = Path(run_dir).resolve()
+    if run_dir.parent != (ROOT / ".vanguard/runs").resolve() or not run_dir.name.startswith("demo-"):
+        raise ValueError("Resume requires a demo run directory from this checkout")
+    marker = run_dir / "fixture-demo.json"
+    if not marker.is_file() or json.loads(marker.read_text(encoding="utf-8")) != {"backend": "fixture"}:
+        raise ValueError("Resume requires a fixture demo run")
+    state = json.loads((run_dir / "state.json").read_text(encoding="utf-8"))
+    if state["status"] != "paused":
+        raise ValueError("Only a paused fixture demo can be resumed")
+    repo = Path(state["repo"]).resolve()
+    if repo != (ROOT / ".vanguard/demo" / run_dir.name.removeprefix("demo-") / "project").resolve():
+        raise ValueError("Demo repository does not match the run")
+    plan = json.loads((run_dir / "plan.json").read_text(encoding="utf-8"))
+    runner = Orchestrator(repo, plan, run_dir, worker=fixture_worker, resume=True,
+                          skills_root=ROOT / ".agents/skills")
+    return report(runner, runner.execute(), "fixture (NO AI)")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--profile", help="Use a real configured worker instead of deterministic fixtures")
@@ -39,7 +68,17 @@ def main():
     parser.add_argument("--max-turns", type=int)
     parser.add_argument("--max-sessions", type=int)
     parser.add_argument("--context-tokens", type=int)
+    parser.add_argument("--pause-after-first", action="store_true", help="Pause the fixture after the first merge")
+    parser.add_argument("--resume", metavar="RUN_DIR", help="Resume a paused fixture demo")
     args = parser.parse_args()
+    if (args.pause_after_first or args.resume) and any(
+        (args.profile, args.model, args.max_turns, args.max_sessions, args.context_tokens)
+    ):
+        parser.error("Pause/resume demonstration uses the fixture without model options")
+    if args.resume:
+        if args.pause_after_first:
+            parser.error("Choose either --resume or --pause-after-first")
+        return resume_fixture(args.resume)
     root = ROOT / ".vanguard/demo" / uuid.uuid4().hex[:10]
     repo = root / "project"
     repo.mkdir(parents=True)
@@ -100,17 +139,19 @@ class ReceiptTests(unittest.TestCase):
         continuation["context_tokens"] = args.context_tokens
     runtime = {"selected": selected, "routes": {r: selected for r in ("implementer", "reviewer", "researcher")},
                "continuation": continuation} if args.profile else None
+    def on_event(event, fields):
+        print(event, fields.get("task", ""), fields.get("session", ""), flush=True)
+        if args.pause_after_first and event == "task_merged" and fields.get("task") == "subtotal":
+            request_stop(runner.root)
+
     runner = Orchestrator(repo, plan, ROOT / ".vanguard/runs" / ("demo-" + root.name),
                           worker=worker, max_workers=2, skills_root=ROOT / ".agents/skills", runtime=runtime,
-                          on_event=lambda event, fields: print(event, fields.get("task", ""),
-                                                               fields.get("session", ""), flush=True))
+                          on_event=on_event)
+    if args.pause_after_first:
+        runner.root.mkdir(parents=True, exist_ok=True)
+        (runner.root / "fixture-demo.json").write_text('{"backend": "fixture"}\n', encoding="utf-8")
     state = runner.execute()
-    result = {"status": state["status"], "backend": args.profile or "fixture (NO AI)",
-              "project": str(repo), "integration": state["integration_path"],
-              "run_dir": str(runner.root), "branch": state["integration_branch"],
-              "tasks": {k: v["status"] for k, v in state["tasks"].items()}}
-    print(json.dumps(result, ensure_ascii=False, indent=2))
-    return 0 if state["status"] == "complete" else 75 if state["status"] == "paused" else 1
+    return report(runner, state, args.profile or "fixture (NO AI)")
 
 
 if __name__ == "__main__":

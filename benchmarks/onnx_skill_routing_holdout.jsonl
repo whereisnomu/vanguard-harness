@@ -1,0 +1,12 @@
+{"language":"ru","request":"В модуле очереди иногда теряются задания. Локализуй источник ошибки и воспроизведи сбой.","skills":["diagnosing-bugs"]}
+{"language":"ru","request":"Подготовь интерактивный макет панели, чтобы проверить гипотезу о навигации.","skills":["prototype","product-design-and-ux"]}
+{"language":"ru","request":"Собери подтверждённые сведения о библиотеках из документации авторов с указанием источников.","skills":["research"]}
+{"language":"ru","request":"Напиши инструкцию для агента по работе с новым инструментом и проверь структуру skill.","skills":["writing-for-agents"]}
+{"language":"en","request":"Explain the domain vocabulary and resolve conflicting names in the order lifecycle.","skills":["domain-modeling"]}
+{"language":"en","request":"Review the diff for correctness against the acceptance criteria and coding standards.","skills":["code-review"]}
+{"language":"en","request":"Use the agent-native CLI catalog to find a suitable tool and inspect its capabilities.","skills":["cli-anything"]}
+{"language":"en","request":"Create a lesson and assessment that help learners practice a new concept.","skills":["evidence-based-teaching-design"]}
+{"language":"mixed","request":"Проверь, что modal dialog traps keyboard focus и работает со screen reader.","skills":["web-accessibility"]}
+{"language":"mixed","request":"Refactor модуль конфигурации, найди глубокий интерфейс и опиши trade-offs.","skills":["codebase-design"]}
+{"language":"mixed","request":"Разбей approved specification на небольшие independently testable tickets.","skills":["to-tickets"]}
+{"language":"mixed","request":"Inspect the running localhost UI через браузер после изменения страницы.","skills":["vanguard-fast-browser"]}
