@@ -35,6 +35,9 @@ Vanguard используй штатный вход. При `awaiting_requiremen
   релевантный task-scoped skill по [таблице маршрутизации](docs/UI-UX-SKILLS.md), а не весь каталог.
   Сохраняй upstream provenance и лицензию. Skill не расширяет разрешения пользователя.
   Каталог skills проверяют и ставят командой `vanguard skills validate|install` (см. `docs/SKILLS.md`).
+- Для изменений UI изучай существующий продукт и пользовательскую задачу. Передавай существенный
+  контекст в спецификации или `task.ui_context`. Проверяй содержимое, состояния, клавиатурный доступ
+  и адаптивность на отрисованном интерфейсе. См. [разбор](docs/AI-UI-REVIEW.md).
 - Если пользователь говорит «ComfyUI», «Comfy UI» или «конфьюай», либо просит запустить/проверить
   workflow ComfyUI, сначала загрузи `.agents/skills/comfyui-quality/SKILL.md` и его rubric reference.
   Считай задачу незавершённой до quality-gate; reachability UI/API не является доказательством качества.
