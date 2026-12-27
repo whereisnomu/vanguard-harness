@@ -852,7 +852,13 @@ def _research_workspace(repo_path, slug):
     if not workspace.is_relative_to(repo / "research") or not workspace.is_dir():
         raise FileNotFoundError(f"Research workspace not found: {slug}")
     state = _read_json(workspace / "state.json")
-    if Path(state.get("repo", "")).resolve() != repo:
+    stored_repo = state.get("repo")
+    if not isinstance(stored_repo, str) or not stored_repo.strip():
+        raise ValueError("Research workspace belongs to another Git project.")
+    stored_repo_path = Path(stored_repo)
+    if not stored_repo_path.is_absolute():
+        stored_repo_path = repo / stored_repo_path
+    if stored_repo_path.resolve() != repo:
         raise ValueError("Research workspace belongs to another Git project.")
     return workspace
 

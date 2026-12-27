@@ -83,6 +83,46 @@ def test_mcp_catalog_exposes_client_agnostic_task_and_research_tools():
     }
 
 
+def test_research_validate_resolves_portable_repo_path_from_selected_project(tmp_path, monkeypatch):
+    root = tmp_path / "vanguard"
+    root.mkdir()
+    (root / "harness.toml").write_text("", encoding="utf-8")
+    repo = create_project(tmp_path / "project")
+    service = VanguardMCPService(root=root)
+    slug = "portable-workspace"
+    service.research_init(repo, slug, "Validate a portable workspace")
+
+    state_path = repo / "research" / slug / "state.json"
+    state = json.loads(state_path.read_text(encoding="utf-8"))
+    state["repo"] = "."
+    state_path.write_text(json.dumps(state), encoding="utf-8")
+    monkeypatch.chdir(root)
+
+    result = service.research_validate(repo, slug)
+
+    assert result["valid"] is True
+    assert result["id"] == slug
+
+
+def test_research_validate_rejects_workspace_bound_to_another_absolute_repo(tmp_path):
+    root = tmp_path / "vanguard"
+    root.mkdir()
+    (root / "harness.toml").write_text("", encoding="utf-8")
+    repo = create_project(tmp_path / "project")
+    other_repo = create_project(tmp_path / "other-project")
+    service = VanguardMCPService(root=root)
+    slug = "foreign-workspace"
+    service.research_init(repo, slug, "Validate a foreign workspace binding")
+
+    state_path = repo / "research" / slug / "state.json"
+    state = json.loads(state_path.read_text(encoding="utf-8"))
+    state["repo"] = str(other_repo.resolve())
+    state_path.write_text(json.dumps(state), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="belongs to another Git project"):
+        service.research_validate(repo, slug)
+
+
 @pytest.mark.parametrize("default", ["hermes", "lmstudio"])
 def test_prepare_task_uses_configured_default_and_returns_durable_goal(tmp_path, monkeypatch, default):
     import vanguard.mcp_server as mcp_server
