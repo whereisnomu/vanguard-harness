@@ -15,7 +15,7 @@ import uuid
 from pathlib import Path
 
 from . import __version__, approvals, paths, requirements_intake
-from .agents import (ChatClient, CodexClient, CodexWorker, HermesClient, HermesWorker, LocalWorker,
+from .agents import (CodexClient, CodexWorker, HermesClient, HermesWorker, LocalWorker,
                      hermes_config_preflight, make_plan, read_bounded)
 from .contracts import load
 from .capabilities import capability_report
@@ -114,8 +114,10 @@ def profile(args, cfg):
 
 
 def client_for(p, cfg, *, local_only=False):
+    from .context_client import BudgetedChatClient
+
     compatible = p.get("backend") == "openai-compatible"
-    return ChatClient(base_url=p.get("base_url", "http://127.0.0.1:1234/v1"), model=p.get("model"),
+    return BudgetedChatClient(base_url=p.get("base_url", "http://127.0.0.1:1234/v1"), model=p.get("model"),
                       key_env=p.get("key_env", None if compatible else "LM_STUDIO_API_TOKEN"),
                       require_key=compatible and bool(p.get("key_env")),
                       max_tokens_field=p.get("max_tokens_field", "max_tokens"),
@@ -194,6 +196,9 @@ def worker_for(selected, cfg, root, max_turns=None, max_sessions=None, context_t
                            selected.get("worker_timeout", 900), selected.get("windows_sandbox"),
                            selected.get("reasoning_effort"))
     continuation = cfg.get("continuation", {})
+    from .intake_workflow import context_limit
+
+    requested_context = context_tokens if context_tokens is not None else continuation.get("context_tokens")
     show_budget_signal = continuation.get("show_budget_signal", False)
     if not isinstance(show_budget_signal, bool):
         raise ValueError("[continuation].show_budget_signal must be a boolean")
@@ -204,8 +209,7 @@ def worker_for(selected, cfg, root, max_turns=None, max_sessions=None, context_t
     return LocalWorker(client_for(selected, cfg),
                        max_turns=max_turns if max_turns is not None else cfg.get("max_turns", 24),
                        max_sessions=max_sessions if max_sessions is not None else continuation.get("max_sessions", 8),
-                       context_tokens=(context_tokens if context_tokens is not None
-                                       else continuation.get("context_tokens")),
+                       context_tokens=context_limit(requested_context) if requested_context is not None else None,
                        web_search_enabled=search.get("enabled", False),
                        web_search_endpoint=endpoint,
                        fallback_client=client_for(fallback, cfg, local_only=True) if fallback else None,
@@ -773,6 +777,9 @@ def parser():
         ("pi", "Configure Pi and the shared Vanguard skill"),
     ):
         client_parser = connect_sub.add_parser(client, help=help_text)
+        if client == "codex":
+            client_parser.add_argument("--auto-route", action="store_true",
+                                       help="Install global Codex guidance for automatic Vanguard routing")
         client_parser.add_argument("--auto-context", action="store_true", help="Manage a project-local hook")
         client_parser.add_argument("--auto-goal", action="store_true", help="Manage a project-local goal hook")
         client_parser.add_argument("--repo", help="Explicit project root for a project-local adapter")
@@ -841,6 +848,29 @@ def parser():
     intake.add_argument("--request-file", required=True, help="UTF-8 request")
     intake.add_argument("--kind", choices=("task", "research"), default="task")
     intake.add_argument("--answers-file", help="UTF-8 JSON object keyed by question ID")
+    intake.add_argument("--format", choices=("json", "xml"), default="json")
+    knowledge = sub.add_parser("knowledge", help="Export and inspect agent-oriented XML knowledge")
+    knowledge_actions = knowledge.add_subparsers(dest="knowledge_action", required=True)
+    export = knowledge_actions.add_parser("export", help="Convert one UTF-8 Markdown file to XML")
+    export.add_argument("--input", required=True)
+    export.add_argument("--id", required=True)
+    export.add_argument("--output", help="New output file, or stdout when omitted")
+    export.add_argument("--routing", help="Optional UTF-8 JSON specification routing")
+    export.add_argument("--task-id", action="append", default=[], help="Valid task ID for routing")
+    for action in ("validate", "select"):
+        operation = knowledge_actions.add_parser(action)
+        operation.add_argument("--input", required=True)
+        if action == "select":
+            operation.add_argument("--task", required=True)
+    read = knowledge_actions.add_parser("read", help="Read individual sections by ID")
+    read.add_argument("--input", required=True)
+    read.add_argument("--section", action="append", required=True, help="Section ID; repeat to read more")
+    for action in ("build", "check"):
+        operation = knowledge_actions.add_parser(action)
+        operation.add_argument("--source", required=True)
+        operation.add_argument("--output", required=True)
+    practice = knowledge_actions.add_parser("practices", help="List guidance for selected skills")
+    practice.add_argument("--skill", action="append", required=True)
     goal = sub.add_parser("goal", help="Create or inspect a client-independent Vanguard goal")
     goal_actions = goal.add_subparsers(dest="goal_action", required=True)
     goal_start = goal_actions.add_parser("start", help="Save a goal before routing a request")
@@ -1047,6 +1077,27 @@ def parser():
     h.add_argument("--session", required=True)
     research = sub.add_parser("research", help="Create and maintain durable research workspaces")
     research_sub = research.add_subparsers(dest="research_command", required=True)
+    research_web = research_sub.add_parser("web", help="Search and read public sources with optional browsers")
+    research_web.add_argument("--repo", default=".")
+    web_sub = research_web.add_subparsers(dest="web_command", required=True)
+    web_install = web_sub.add_parser("install", help="Install the pinned Blood Browser release")
+    web_install.add_argument("--scope", choices=("project", "user"), default="project")
+    web_sub.add_parser("doctor", help="Report available research browser dependencies")
+    web_search = web_sub.add_parser("search", help="Search the web or scholarly indexes")
+    web_search.add_argument("--query", required=True)
+    web_search.add_argument("--backend", choices=("auto", "blood", "edge", "http"), default="auto")
+    web_search.add_argument("--provider", choices=("web", "duckduckgo", "wikipedia", "openalex", "crossref"),
+                            default="web")
+    web_search.add_argument("--limit", type=int, default=10)
+    web_read = web_sub.add_parser("read", help="Read a public page")
+    web_read.add_argument("--url", required=True)
+    web_read.add_argument("--backend", choices=("auto", "blood", "edge", "http"), default="auto")
+    web_read.add_argument("--max-chars", type=int, default=12000)
+    web_crawl = web_sub.add_parser("crawl", help="Read a bounded set of public pages")
+    web_crawl.add_argument("--url", action="append", required=True)
+    web_crawl.add_argument("--backend", choices=("auto", "blood", "edge", "http"), default="auto")
+    web_crawl.add_argument("--limit", type=int, default=10)
+    web_crawl.add_argument("--depth", type=int, default=0)
     perspective = research_sub.add_parser("perspective", help="Build a local report for review")
     perspective.add_argument("--repo", required=True)
     perspective.add_argument("--input", required=True)
@@ -1061,6 +1112,10 @@ def parser():
     research_state.add_argument("--workspace", required=True)
     research_validate = research_sub.add_parser("validate", help="Validate source and claim provenance")
     research_validate.add_argument("--workspace", required=True)
+    research_export = research_sub.add_parser("export-xml", help="Export selected claims with their source evidence")
+    research_export.add_argument("--workspace", required=True)
+    research_export.add_argument("--claim", action="append", default=[], help="Claim ID; repeat to select multiple")
+    research_export.add_argument("--output", help="New output file, or stdout when omitted")
     research_save = research_sub.add_parser("checkpoint", help="Save the next durable research handoff")
     research_save.add_argument("--workspace", required=True)
     research_save.add_argument("--done", required=True)
@@ -1243,6 +1298,36 @@ def main(argv=None):
     try:
         args = parser().parse_args(argv)
         command = args.command
+        if command == "knowledge":
+            from .knowledge import knowledge_xml, read_knowledge, read_sections, select_sections
+            from .knowledge_catalog import build_catalog, read_document
+
+            action = args.knowledge_action
+            if action == "export":
+                routing = json.loads(read_document(args.routing).decode("utf-8")) if args.routing else None
+                xml = knowledge_xml(read_document(args.input).decode("utf-8"), args.id, routing, args.task_id)
+                if args.output:
+                    with Path(args.output).open("xb") as stream:
+                        stream.write(xml.encode("utf-8"))
+                else:
+                    print(xml)
+                return 0
+            if action in ("validate", "select", "read"):
+                document = read_knowledge(read_document(args.input, 4 * 1024 * 1024))
+                if action == "validate":
+                    result = {key: document[key] for key in ("id", "sha256", "task_ids")}
+                elif action == "read":
+                    result = read_sections(document, args.section)
+                else:
+                    result = select_sections(document["text"], document["routing"], args.task, document["task_ids"])
+            elif action == "practices":
+                from .practices import practice_entries
+
+                result = practice_entries(args.skill)
+            else:
+                result = build_catalog(args.source, args.output, check=action == "check")
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+            return 0
         if command == "app-config":
             from .app_adapters import VSCodeSettingsAdapter
             from .app_transactions import AppTransactionJournal
@@ -1313,7 +1398,12 @@ def main(argv=None):
                 if not isinstance(answers, dict):
                     raise ValueError("Expected an object keyed by question ID")
             result = formalize(read_bounded(args.request_file), kind=args.kind, answers=answers)
-            print(json.dumps(result, ensure_ascii=False, indent=2))
+            if args.format == "xml":
+                from .xml_context import intake_xml
+
+                print(intake_xml(result))
+            else:
+                print(json.dumps(result, ensure_ascii=False, indent=2))
             return 2 if result["gaps"] or result["answer_errors"] else 0
         if command == "templates":
             from .task_templates import templates
@@ -1427,7 +1517,7 @@ def main(argv=None):
             print(render_capsule(args.repo, args.format), end="")
             return 0
         if command == "connect" and args.client != "check":
-            if sum(bool(getattr(args, name, False)) for name in ("auto_context", "auto_goal")) > 1:
+            if sum(bool(getattr(args, name, False)) for name in ("auto_route", "auto_context", "auto_goal")) > 1:
                 raise ValueError("Choose only one connection operation")
             if args.auto_goal:
                 from .auto_goal import configure_adapter
@@ -1496,6 +1586,12 @@ def main(argv=None):
             else:
                 connect = {"codex": connect_codex, "opencode": connect_opencode, "pi": connect_pi}[args.client]
                 result = connect(root, config_file=pinned) if pinned else connect(root)
+                if getattr(args, "auto_route", False):
+                    from .codex_routing import install_context_policy, install_routing
+
+                    codex_home = os.environ.get("CODEX_HOME") or Path.home() / ".codex"
+                    result["automatic_routing"] = install_routing(codex_home)
+                    result["context_policy"] = install_context_policy(codex_home)
         elif command == "approve":
             task_id = args.task_id
             if not approvals.TASK_ID_RE.fullmatch(task_id):
@@ -1706,7 +1802,7 @@ def main(argv=None):
                 elif event == "tool_completed":
                     message = f"{tid}: {fields['tool']}" + (" — ошибка" if fields["error"] else "")
                 elif event == "verification_repair_started":
-                    message = f"{tid}: acceptance-check упал; запускаю один ремонтный проход"
+                    message = f"{tid}: проверка приёмки не прошла, запускаю доработку {fields['repair']}"
                 else:
                     message = f"{tid}: {event}"
                 print(message, file=sys.stderr, flush=True)
@@ -1926,11 +2022,26 @@ def main(argv=None):
             from .cli_anything import run_cli_anything
             return run_cli_anything(args.repo, root, args.hub_args, args.approve)
         elif command == "research":
-            if args.research_command == "perspective":
+            if args.research_command == "web":
+                from . import research_web
+
+                if args.web_command == "install":
+                    result = research_web.install(args.repo, args.scope)
+                elif args.web_command == "doctor":
+                    result = research_web.doctor(args.repo)
+                elif args.web_command == "search":
+                    result = research_web.search(args.repo, args.query, args.backend, args.provider, args.limit)
+                elif args.web_command == "read":
+                    result = research_web.compact_page(
+                        research_web.read_page(args.repo, args.url, args.backend), args.max_chars)
+                else:
+                    result = research_web.compact_crawl(
+                        research_web.crawl(args.repo, args.url, args.backend, args.limit, args.depth))
+            elif args.research_command == "perspective":
                 from .philosophical_perspective import run_perspective
 
                 return run_perspective(args.repo, args.input, enable=args.enable, promote=args.promote)
-            if args.research_command == "init":
+            elif args.research_command == "init":
                 from .research import validate_workspace_request
 
                 repo, _ = validate_workspace_request(args.repo, args.slug, args.question)
@@ -1940,6 +2051,16 @@ def main(argv=None):
                 result = research_status(args.workspace)
             elif args.research_command == "validate":
                 result = validate_research_workspace(args.workspace)
+            elif args.research_command == "export-xml":
+                from .research_xml import research_xml
+
+                content = research_xml(args.workspace, args.claim)
+                if args.output:
+                    with Path(args.output).open("xb") as stream:
+                        stream.write(content.encode("utf-8"))
+                else:
+                    print(content)
+                return 0
             elif args.research_command == "checkpoint":
                 result = research_checkpoint(args.workspace, args.done, args.next_action,
                                              args.phase, args.open_question)

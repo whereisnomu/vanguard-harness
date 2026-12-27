@@ -254,8 +254,8 @@ class _Scanner:
         self.directories = []
 
     def check_directories(self):
-        for path, parent, fd in self.directories:
-            validate_directory(path, parent, fd)
+        for path, parent, fd, identity in self.directories:
+            validate_directory(path, parent, fd, identity)
 
     @staticmethod
     def directory_device(path, fd):
@@ -264,8 +264,8 @@ class _Scanner:
     @contextmanager
     def pin_directory(self, path, parent=None, expected=None):
         self.check_directories()
-        with directory_handle(path, parent, expected, pin=True) as fd:
-            self.directories.append((path, parent, fd))
+        with directory_handle(path, parent, expected, pin=True, retain=True) as (fd, identity):
+            self.directories.append((path, parent, fd, identity))
             try:
                 self.check_directories()
                 yield fd

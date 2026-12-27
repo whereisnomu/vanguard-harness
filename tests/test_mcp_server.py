@@ -8,6 +8,7 @@ from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 from mcp.types import Implementation
 
+from vanguard.analyzer import analyze_project
 from vanguard.mcp_server import VanguardMCPService, create_server, job_directory, requires_user_approval
 from vanguard.launcher import create_project
 from vanguard.process import git
@@ -44,9 +45,13 @@ def test_mcp_catalog_exposes_client_agnostic_task_and_research_tools():
     names = {tool.name for tool in catalog}
     assert names == {
         "vanguard_client_info",
+        "vanguard_analyze_project",
+        "vanguard_workflows",
+        "vanguard_formalize",
         "vanguard_goal_start",
         "vanguard_goal_show",
         "vanguard_goal_report",
+        "vanguard_document_render",
         "vanguard_build_prepare",
         "vanguard_project_status",
         "vanguard_project_view",
@@ -73,6 +78,7 @@ def test_mcp_catalog_exposes_client_agnostic_task_and_research_tools():
         "vanguard_research_init",
         "vanguard_research_status",
         "vanguard_research_validate",
+        "vanguard_research_web",
         "vanguard_usage_report",
         "vanguard_trace_report",
         "vanguard_diff_review",
@@ -85,6 +91,46 @@ def test_mcp_catalog_exposes_client_agnostic_task_and_research_tools():
         "vanguard_capabilities",
         "vanguard_app_config_status",
     }
+
+
+def test_research_validate_resolves_portable_repo_path_from_selected_project(tmp_path, monkeypatch):
+    root = tmp_path / "vanguard"
+    root.mkdir()
+    (root / "harness.toml").write_text("", encoding="utf-8")
+    repo = create_project(tmp_path / "project")
+    service = VanguardMCPService(root=root)
+    slug = "portable-workspace"
+    service.research_init(repo, slug, "Validate a portable workspace")
+
+    state_path = repo / "research" / slug / "state.json"
+    state = json.loads(state_path.read_text(encoding="utf-8"))
+    state["repo"] = "."
+    state_path.write_text(json.dumps(state), encoding="utf-8")
+    monkeypatch.chdir(root)
+
+    result = service.research_validate(repo, slug)
+
+    assert result["valid"] is True
+    assert result["id"] == slug
+
+
+def test_research_validate_rejects_workspace_bound_to_another_absolute_repo(tmp_path):
+    root = tmp_path / "vanguard"
+    root.mkdir()
+    (root / "harness.toml").write_text("", encoding="utf-8")
+    repo = create_project(tmp_path / "project")
+    other_repo = create_project(tmp_path / "other-project")
+    service = VanguardMCPService(root=root)
+    slug = "foreign-workspace"
+    service.research_init(repo, slug, "Validate a foreign workspace binding")
+
+    state_path = repo / "research" / slug / "state.json"
+    state = json.loads(state_path.read_text(encoding="utf-8"))
+    state["repo"] = str(other_repo.resolve())
+    state_path.write_text(json.dumps(state), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="belongs to another Git project"):
+        service.research_validate(repo, slug)
 
 
 @pytest.mark.parametrize("default", ["hermes", "lmstudio"])
@@ -123,6 +169,7 @@ def test_prepare_task_uses_configured_default_and_returns_durable_goal(tmp_path,
     assert seen["selected"]["backend"] == {"hermes": "hermes", "lmstudio": "local"}[default]
     assert result["goal_id"] == goal["id"]
     assert result["profile"] == default
+    assert result["goal_id"] == goal["id"]
     assert result["plan"]["goal"]["objective"] == "Create greeting"
     assert result["client_identity"] == identity
     saved = root / ".vanguard" / "jobs" / "a1b2c3d4e5f6" / "client-identity.json"
@@ -151,6 +198,19 @@ def test_stdio_server_executes_git_tools_without_blocking_its_transport(tmp_path
                 assert "vanguard_usage_report" in {tool.name for tool in result.tools}
                 assert "vanguard_outcomes" in {tool.name for tool in result.tools}
                 assert "vanguard_scorecard" in {tool.name for tool in result.tools}
+                assert {"vanguard_workflows", "vanguard_build_prepare", "vanguard_research_init",
+                        "vanguard_analyze_project", "vanguard_document_render"} <= {tool.name for tool in result.tools}
+                workflows = await session.call_tool("vanguard_workflows", {})
+                assert "build" in json.loads(workflows.content[0].text)
+                analyzer_tool = next(tool for tool in result.tools if tool.name == "vanguard_analyze_project")
+                assert analyzer_tool.annotations.readOnlyHint is True
+                analysis = await asyncio.wait_for(
+                    session.call_tool("vanguard_analyze_project", {"repo_path": str(repo)}), timeout=15,
+                )
+                report = json.loads(analysis.content[0].text)
+                assert report["rubric_version"] == "vanguard-ai-analyzer/1.0.0"
+                assert report["findings"]
+                assert report == analyze_project(str(repo))
                 response = await asyncio.wait_for(
                     session.call_tool("vanguard_project_status", {"repo_path": str(repo)}), timeout=5,
                 )

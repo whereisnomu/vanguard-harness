@@ -1,4 +1,5 @@
 import json
+from xml.etree import ElementTree as ET
 
 import pytest
 
@@ -58,22 +59,30 @@ def test_external_worker_delivers_verbatim_spec_on_stdin(external_worker, checks
         assert argv[:4] == ["hermes-fixture", "chat", "--query-file", "-"]
         assert argv[argv.index("--in") + 1] == str(directory)
     assert len(FULL_SPEC) > 4000
-    _, _, spec_section = stdin.partition("\n\nFull controller specification:\n")
-    delivered, _, _ = spec_section.partition("\nEnd of controller specification.")
+    if backend == "codex":
+        xml = stdin[stdin.index("<vanguard_context "):stdin.index("</vanguard_context>") + len("</vanguard_context>")]
+        delivered = ET.fromstring(xml).findtext("specification")
+    else:
+        _, _, spec_section = stdin.partition("\n\nFull controller specification:\n")
+        delivered, _, _ = spec_section.partition("\nEnd of controller specification.")
     assert delivered == FULL_SPEC
     assert "read_context" not in stdin
 
 
 def test_external_worker_delivers_exact_resolved_check_argv(external_worker, checks_task, monkeypatch):
-    worker, directory, run_dir, calls, _ = external_worker
+    worker, directory, run_dir, calls, backend = external_worker
     python = str(directory / "Python install" / "python.exe")
     monkeypatch.setattr(agents, "python_executable", lambda: python)
     worker(checks_task, directory, {"run_dir": run_dir, "spec": "Valid controller spec"})
 
     (stdin,) = [stdin for _, _, stdin in calls if stdin is not None]
-    _, marker, following = stdin.partition("with these resolved argv arrays: ")
-    assert marker, "stdin did not identify the resolved acceptance checks"
-    resolved, _ = json.JSONDecoder().raw_decode(following)
+    if backend == "codex":
+        xml = stdin[stdin.index("<vanguard_context "):stdin.index("</vanguard_context>") + len("</vanguard_context>")]
+        resolved = [[arg.text or "" for arg in command] for command in ET.fromstring(xml).find("controller_checks")]
+    else:
+        _, marker, following = stdin.partition("with these resolved argv arrays: ")
+        assert marker, "stdin did not identify the resolved acceptance checks"
+        resolved, _ = json.JSONDecoder().raw_decode(following)
     assert resolved == [
         [python, "-m", "pytest", "tests/test with spaces.py", "-k", "one or two"],
         ["tool with spaces", "--literal", 'a "quoted" value', ""],

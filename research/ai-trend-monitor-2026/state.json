@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "id": "ai-trend-monitor-2026",
+  "repo": "C:\\Users\\admin\\Desktop\\projects\\vanguard-harness",
+  "question": "Какие действующие сайты, GitHub-репозитории и API отслеживают актуальные тренды ИИ (модели, исследования, инструменты и агенты), каковы их покрытие, ограничения и доступность? Проверить официальные источники на дату исследования, сравнить по свежести, доступу и пригодности для проверки каждые 3 часа, предложить доставку краткой сводки в текущий чат ChatGPT/Codex. Без изменения кода проекта и платных сервисов; отдельно настроить запрошенную регулярную доставку при доступности.",
+  "phase": "review",
+  "created_at": "2026-12-27T11:25:03.291764+00:00",
+  "updated_at": "2026-12-27T11:52:02.611592+00:00",
+  "next_action": "Verify next scheduled report",
+  "done": [
+    "Reviewed public X curators and updated heartbeat"
+  ],
+  "open_questions": [],
+  "budget": {
+    "max_sessions": null,
+    "max_minutes": null,
+    "max_model_calls": null
+  }
+}

@@ -8,12 +8,19 @@ not a sandbox or a proof that a skill is safe.
 from __future__ import annotations
 
 import hashlib
+import os
 import re
+import stat
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
+from .code_search import Skipped, directory_handle, entry_stat, file_handle, fingerprint, validate_directory
+
 
 MAX_FILE_BYTES = 256 * 1024
+MAX_BUNDLE_BYTES = 8 * 1024 * 1024
+MAX_BUNDLE_ENTRIES = 4096
+MAX_BUNDLE_DEPTH = 32
 _SKILL_NAME = re.compile(r"[a-z0-9][a-z0-9-]*\Z")
 _BIDI = re.compile(r"[\u202a-\u202e\u2066-\u2069\u200b\u200c\u200d\ufeff]")
 
@@ -188,32 +195,90 @@ def scan_skill(skill_dir, *, root=None, max_file_bytes=MAX_FILE_BYTES, strict=Fa
                                 "Selected skill directory does not exist."))
         return _empty_report(name, display_path, findings)
 
-    def visit(directory):
-        nonlocal files_scanned, files_skipped
-        for entry in sorted(directory.iterdir(), key=lambda item: item.name.casefold()):
+    ancestry = []
+    entries_seen = total_bytes = 0
+    entrypoint_seen = False
+
+    def check_ancestry():
+        for path, parent, fd, identity in ancestry:
+            validate_directory(path, parent, fd, identity)
+
+    def visit(directory, fd, depth):
+        nonlocal files_scanned, files_skipped, entries_seen, total_bytes, entrypoint_seen
+        check_ancestry()
+        if depth > MAX_BUNDLE_DEPTH or entries_seen >= MAX_BUNDLE_ENTRIES:
+            findings.append(Finding(_relative(directory, root), 1, "bundle-limit", "critical", 1.0,
+                                    "Skill bundle exceeds the audit limits."))
+            return
+        names = []
+        with os.scandir(directory if os.name == "nt" else fd) as children:
+            for child in children:
+                if len(names) >= MAX_BUNDLE_ENTRIES - entries_seen:
+                    findings.append(Finding(_relative(directory, root), 1, "bundle-limit", "critical", 1.0,
+                                            "Skill bundle exceeds the audit limits."))
+                    entries_seen = MAX_BUNDLE_ENTRIES
+                    return
+                names.append(child.name)
+        for child_name in sorted(names, key=lambda value: (value.casefold(), value)):
+            entry = directory / child_name
             relative = _relative(entry, root)
-            if entry.is_symlink():
-                findings.append(Finding(relative, 1, "symlink", "critical", 1.0,
-                                        "Symlinked skill content is not scanned or followed."))
-                continue
-            if entry.is_dir():
-                visit(entry)
-                continue
-            if not entry.is_file():
-                continue
+            entries_seen += 1
+            if entries_seen > MAX_BUNDLE_ENTRIES or depth > MAX_BUNDLE_DEPTH:
+                findings.append(Finding(relative, 1, "bundle-limit", "critical", 1.0,
+                                        "Skill bundle exceeds the audit limits."))
+                return
             try:
-                raw = entry.read_bytes()
+                check_ancestry()
+                info = entry_stat(entry, fd)
+                if stat.S_ISDIR(info.st_mode):
+                    with directory_handle(entry, fd, expected=info, pin=True, retain=True) as (child_fd, identity):
+                        ancestry.append((entry, fd, child_fd, identity))
+                        try:
+                            visit(entry, child_fd, depth + 1)
+                        finally:
+                            ancestry.pop()
+                    continue
+                if not stat.S_ISREG(info.st_mode):
+                    continue
+                if info.st_nlink != 1:
+                    raise Skipped("hardlinked_file")
+                if info.st_size > max_file_bytes or total_bytes + info.st_size > MAX_BUNDLE_BYTES:
+                    findings.append(Finding(relative, 1, "oversized-file", "critical", 1.0,
+                                            "Skill file or bundle exceeds the bounded audit size."))
+                    continue
+                with file_handle(entry, fd, info) as file_fd:
+                    check_ancestry()
+                    opened = os.fstat(file_fd)
+                    opened_fp, path_fp = fingerprint(opened), fingerprint(info)
+                    # Windows fstat reports the modification time as ctime, while
+                    # lstat reports creation time. The path is checked in full after reading.
+                    if os.name == "nt":
+                        opened_fp, path_fp = opened_fp[:-1], path_fp[:-1]
+                    if opened.st_nlink != 1 or opened_fp != path_fp:
+                        raise Skipped("changed_file")
+                    raw = bytearray()
+                    while len(raw) <= info.st_size:
+                        block = os.read(file_fd, min(65536, info.st_size + 1 - len(raw)))
+                        total_bytes += len(block)
+                        if not block:
+                            break
+                        raw.extend(block)
+                    check_ancestry()
+                    if len(raw) != info.st_size or fingerprint(entry_stat(entry, fd)) != fingerprint(info):
+                        raise Skipped("changed_file")
+                files.append((relative, raw))
+                if entry == skill_dir / "SKILL.md":
+                    entrypoint_seen = True
+            except Skipped:
+                findings.append(Finding(relative, 1, "symlink", "critical", 1.0,
+                                        "Linked or changed skill content is not scanned or followed."))
+                continue
             except OSError:
                 findings.append(Finding(relative, 1, "unreadable-file", "high", 1.0,
                                         "Skill content could not be read for review."))
                 continue
-            files.append((relative, raw))
-            if len(raw) > max_file_bytes:
-                findings.append(Finding(relative, 1, "oversized-file", "critical", 1.0,
-                                        "Skill file exceeds the bounded audit size."))
-                continue
             try:
-                text = raw.decode("utf-8-sig")
+                text = bytes(raw).decode("utf-8-sig")
             except UnicodeDecodeError:
                 files_skipped += 1
                 continue
@@ -227,8 +292,15 @@ def scan_skill(skill_dir, *, root=None, max_file_bytes=MAX_FILE_BYTES, strict=Fa
                         findings.append(_finding(relative, line_number, rule,
                                                  defensive=bool(_DEFENSIVE_MARKERS.search(line))))
 
-    visit(skill_dir)
-    if not (skill_dir / "SKILL.md").is_file():
+    try:
+        with directory_handle(skill_dir, pin=True, retain=True) as (fd, identity):
+            ancestry.append((skill_dir, None, fd, identity))
+            visit(skill_dir, fd, 0)
+            check_ancestry()
+    except (Skipped, OSError):
+        findings.append(Finding(display_path, 1, "symlink", "critical", 1.0,
+                                "Skill directory is linked, changed or inaccessible."))
+    if not entrypoint_seen:
         findings.append(Finding(display_path, 1, "missing-entrypoint", "critical", 1.0,
                                 "Every installed skill must contain SKILL.md."))
     findings = _dedupe(findings)

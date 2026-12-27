@@ -110,11 +110,11 @@ def test_preview_neutralizes_terminal_sequences_and_redacts_secrets(tmp_path, mo
 
 def test_cli_import_calls_prepare_task_once_without_run_route(tmp_path, monkeypatch, capsys):
     calls = []
-    monkeypatch.setattr(cli, "config", lambda _: ({}, client_sessions.ROOT))
+    monkeypatch.setattr(cli, "config", lambda _: ({}, tmp_path / "harness"))
 
     def prepare(service, repo_path, request, profile=None, goal_id=None):
-        assert goal_id
         calls.append((repo_path, request, profile))
+        assert goal_id
         return {"task_id": "planned-once", "status": "planned"}
 
     monkeypatch.setattr(mcp_server.VanguardMCPService, "prepare_task", prepare)

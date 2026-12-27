@@ -224,3 +224,30 @@ def generate_document(input_path, output_stem, formats, font=None, fetch=False):
                 destination.unlink(missing_ok=True)
             raise
     return {fmt: str(path) for fmt, path in outputs.items()}
+
+
+def generate_project_document(repo_path, input_path, output_stem, formats, font_path=None):
+    """Render explicit project-relative paths without fetching or replacing files."""
+    from .prompt_context import _root
+
+    root = _root(repo_path, require_absolute=True).resolve(strict=True)
+    if not root.is_dir():
+        raise ValueError("Expected a local project directory")
+
+    def project_path(value):
+        if not isinstance(value, str) or not value.strip() or len(value) > 4096:
+            raise ValueError("Expected a project-relative path")
+        path = Path(value)
+        if path.anchor or ".." in path.parts or any(ord(char) < 32 for char in value):
+            raise ValueError("Expected a project-relative path without traversal")
+        resolved = (root / path).resolve()
+        if not resolved.is_relative_to(root):
+            raise ValueError("Document path escapes the selected project")
+        return resolved
+
+    source = project_path(input_path)
+    destination = project_path(output_stem)
+    if destination == root:
+        raise ValueError("Output stem must be a name inside the selected project")
+    font = project_path(font_path) if font_path is not None else None
+    return generate_document(source, destination, formats, font=font, fetch=False)

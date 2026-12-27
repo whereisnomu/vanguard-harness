@@ -238,6 +238,13 @@ def validate(plan):
             raise ContractError(f"{tid}.deduplicable_checks must contain unique valid check indices")
         if strict_outcomes:
             _validate_outcomes_task(t, tid)
+    if plan.get("spec_routing") is not None:
+        from .knowledge import validate_routing
+
+        try:
+            validate_routing(plan["spec"], plan["spec_routing"], ids)
+        except ValueError as error:
+            raise ContractError(f"Invalid spec_routing: {error}") from error
         if "red" in t:
             r = t["red"]
             if (not isinstance(r, dict) or type(r.get("check")) is not int

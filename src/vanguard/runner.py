@@ -38,7 +38,7 @@ from .memory import Memory
 from .process import git, git_snapshot, run
 from .quality import changed_coverage, changed_lines, compare_benchmarks, git_document, load_evals, validate_quality
 from .redact import redact, secrets_from_environ
-from .storage import save_json
+from .storage import save_json, write_bytes
 from .sessions import WorkPaused, checkpoint_path
 from .scorecard import build_scorecard
 from .stop_reasons import (ObservedFailure, append_best_effort, classify_check,
@@ -645,6 +645,13 @@ class Orchestrator:
         self.envelopes.initialize(self.state, resume=False)
         save_json(self.root / "plan.json", self.plan)
         (self.root / "SPEC.md").write_text(self.plan["spec"] + "\n", encoding="utf-8")
+        if self.plan.get("spec_routing") is not None:
+            from .knowledge import knowledge_xml
+
+            write_bytes(self.root / "specification.md", self.plan["spec"].encode("utf-8"))
+            write_bytes(self.root / "knowledge.xml", knowledge_xml(
+                self.plan["spec"], "specification", self.plan["spec_routing"],
+                [item["id"] for item in self.plan["tasks"]]).encode("utf-8"))
         self.write_goal()
         self.persist()
         self._ensure_control_plane(run_id, base)
@@ -1066,6 +1073,15 @@ class Orchestrator:
                    "skills_root": str(skills_root) if skills_root else None,
                    "timeout": self.timeout, "run_check": self.run_check_command,
                    "memory": recall["facts"]}
+        if self.plan.get("spec_routing") is not None:
+            from .knowledge import verify_scoped_artifacts
+
+            spec_path = self.root / "specification.md"
+            verify_scoped_artifacts(self.root, self.plan)
+            context.update(spec_routing=self.plan["spec_routing"], spec_path=str(spec_path),
+                           task_ids=[item["id"] for item in self.plan["tasks"]])
+        if self.plan.get("intake"):
+            context["intake"] = self.plan["intake"]
         if self.deadline_budget is not None:
             context.update(deadline=self.deadline, cancellation_grace=self.cancellation_grace)
         if self.resume:
@@ -1109,17 +1125,24 @@ class Orchestrator:
         role = task.get("role", "implementer")
         route = self.worker_routes.get(role, {})
         repair_budget = route.get("verified_repair_attempts", 0)
-        if type(repair_budget) is not int or repair_budget not in (0, 1):
-            raise ValueError("verified_repair_attempts must be 0 or 1")
-        if repair_budget and route.get("backend") != "codex":
-            raise ValueError("Verified repair is currently supported only by the Codex worker")
+        if type(repair_budget) is not int or not 0 <= repair_budget <= 3:
+            raise ValueError("verified_repair_attempts must be an integer from 0 to 3")
+        if repair_budget and route.get("backend") not in ("codex", "hermes", "opencode", "claude"):
+            raise ValueError("Verified repair requires an external worker that accepts controller feedback")
         repair_count = handoff["repair_count"] if handoff else 0
+        check_checkpoint = bool(handoff and handoff.get("phase") == "checks")
+        if handoff:
+            if type(repair_count) is not int or not 0 <= repair_count <= repair_budget:
+                raise ValueError("Saved repair count exceeds the configured budget")
+            if repair_count and not check_checkpoint:
+                context["verification_feedback"] = handoff["evidence"]["repairs"][-1]["feedback"]
+                context["repair_index"] = repair_count
         while True:
             if handoff:
                 evidence = handoff["evidence"]
                 handoff = None
                 repair_record = evidence.get("repairs", [])[-1] if repair_count else None
-            else:
+            if not check_checkpoint:
                 self.budget.take("worker", role)
                 phase = "worker" if repair_count == 0 else "verification_repair"
                 result = self.evaluation.observe(self.attempt_key(task["id"]), phase, "invoke", directory,
@@ -1131,6 +1154,7 @@ class Orchestrator:
                 else:
                     repair_record["worker"] = result
                     repair_record["git_after_worker"] = git_snapshot(directory)
+            check_checkpoint = False
             self._check_deadline()
             self.observe_scope(task, directory, base, "post_worker")
             if changed_paths(directory):
@@ -1139,7 +1163,8 @@ class Orchestrator:
             git(directory, "diff", "--cached", "--check")
             candidate = revision(directory)
             tree = git(directory, "write-tree")
-            save_json(handoff_path, {"candidate": candidate, "evidence": evidence, "repair_count": repair_count})
+            save_json(handoff_path, {"candidate": candidate, "evidence": evidence,
+                                     "repair_count": repair_count, "phase": "checks"})
             checks = [self.observe_check(self.attempt_key(task["id"]), "acceptance", index, argv, directory,
                                          expected=candidate)
                       for index, argv in enumerate(task["checks"])]
@@ -1177,6 +1202,9 @@ class Orchestrator:
                                                            "git_before": git_snapshot(directory)})
                 save_json(evidence_path, evidence)
                 context["verification_feedback"] = feedback
+                context["repair_index"] = repair_count
+                save_json(handoff_path, {"candidate": candidate, "evidence": evidence,
+                                         "repair_count": repair_count, "phase": "worker"})
                 self.event("verification_repair_started", task=task["id"],
                            attempt=self.state["tasks"][task["id"]]["attempt"],
                            repair=repair_count, failed_check_indexes=failures)
@@ -1586,8 +1614,10 @@ class Orchestrator:
             role = task.get("role", "implementer")
             route = (self.worker_routes.get(role) or runtime.get("routes", {}).get(role)
                      or runtime.get("selected"))
+            browser_skill = (isinstance(route, dict) and route.get("backend") == "codex"
+                             and "vanguard-fast-browser" in task.get("skills", []))
             report = capability_report(
-                route, local_browser=bool(route.get("local_browser", False))
+                route, local_browser=bool(route.get("local_browser", False) or browser_skill)
                 if isinstance(route, dict) else False,
             )
             requirements = {name: report["capabilities"][name] for name in task["requires"]}

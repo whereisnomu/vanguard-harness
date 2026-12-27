@@ -241,3 +241,59 @@ injection не удаётся надёжно устранить только у�
 Все веб-источники проверены 27.11.2026. Руководства поставщиков описывают поведение их собственных
 систем; они не являются независимым бенчмарком Vanguard и не доказывают универсальное превосходство
 конкретного framework. Исследование не подразумевает установку Temporal, LangGraph или нового сервера.
+
+## Public web search and browsers
+
+Vanguard Research can search and read public sources through HTTP, Blood Browser or
+Microsoft Edge with Playwright. The default `auto` backend prefers Blood when
+installed and uses HTTP when Blood is absent.
+Blood is optional. Install it for the current project or for the current user.
+The installed Windows release is the native CLI. Blood's own server and MCP modes
+require WSL or Docker on Windows.
+
+From the project directory, examples in PowerShell are
+
+```powershell
+vanguard research web --repo . doctor
+vanguard research web --repo . install
+vanguard research web --repo . install --scope user
+vanguard research web --repo . search --query "retrieval augmented generation"
+vanguard research web --repo . search --query "retrieval augmented generation" --provider crossref
+vanguard research web --repo . search --query "retrieval augmented generation" --provider wikipedia --backend edge
+vanguard research web --repo . read --url "https://example.com" --backend edge
+vanguard research web --repo . crawl --url "https://example.com" --backend blood --limit 5 --depth 1
+```
+
+In this checkout, `.venv/Scripts/python.exe -m vanguard.cli` can replace `vanguard`.
+The MCP tool `vanguard_research_web` exposes search, read and crawl to clients after
+the server is restarted. Choose `backend=auto`, `blood`, `edge` or `http` explicitly.
+An installed Blood that fails verification or loading reports an error. Select
+`http` or `edge` explicitly to continue with another engine. OpenAlex and Crossref
+always use their HTTP APIs in `auto` mode.
+The default web provider tries Bing's public search page, then DuckDuckGo Lite
+if Bing fails or returns no results. Each result identifies its search provider.
+The `duckduckgo` provider selects DuckDuckGo Lite directly. Search engines may
+show challenges or rate-limit requests.
+In that case use the client's search tool, Wikipedia search, or the
+OpenAlex/Crossref scholarly providers. Bing, DuckDuckGo and Wikipedia support
+all three backends. OpenAlex and Crossref use HTTP and may impose quotas.
+
+The install command checks the pinned Blood 0.1.8 release's SHA-256 and version.
+The default location is `.vanguard/tools/blood-browser/`. With `--scope user`,
+the tool is available to other projects under Vanguard's user data directory.
+A project installation takes precedence. The upstream Windows binary is unsigned
+and requires x86-64-v3 (AVX2). No system PATH or global configuration is changed.
+Edge mode needs Node.js, installed Edge and `playwright-core`. This checkout can use
+the existing Fast Browser dependency. Other projects can install the pinned core with
+`npm install --prefix .vanguard/tools/research-browser --no-save --ignore-scripts playwright-core@1.65.1`.
+The existing Fast Browser remains restricted to loopback; research uses a separate
+fresh, headless Edge context.
+
+Crawls accept up to 30 pages and depth 0–2. Link expansion stays within the seed hosts.
+Requests are spaced per host, with up to four HTTP or two browser requests in parallel
+across different hosts. Page content is untrusted. Public URL validation
+and redirect checks are best effort. Blood Browser and Edge are not a security
+sandbox and cannot guarantee isolation from private networks or DNS rebinding.
+Use network isolation when browsing untrusted sites. Queries and URLs are sent to
+the selected external services. Record source URLs and evidence in the research
+workspace and verify claims independently.

@@ -11,6 +11,7 @@ Research basis and limits: `research/vanguard-ai-analyzer-2026/`. The latest har
 ## Interface
 
 - CLI: `vanguard analyze --repo PATH [--format markdown|json]`; `--repo .` is the documented quick start. Markdown is default, output goes to stdout. Exit code 0 means analysis completed, not that the project passed a rating.
+- MCP: `vanguard_analyze_project(repo_path)` returns the same schema-v1 report as JSON. It uses the same read-only scanner and requires an explicit local root. The client can request it when the user asks for an analysis.
 - JSON schema version `1`; rubric `vanguard-ai-analyzer/1.0.0`; analyzer package version is reported.
 - A machine-readable report and a compact Markdown report expose identical finding IDs, statuses, dimensions, evidence and coverage. Results are deterministically ordered and contain no wall-clock timestamp or absolute user path.
 - The user chooses one root. The command performs no network access, model inference, client/session/history reads, subprocess execution, project writes or automatic configuration changes.

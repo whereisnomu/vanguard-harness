@@ -60,6 +60,7 @@ def prepare_request(repo, request, jobs_dir, planner, backend=DEFAULT_PROFILE, m
     if not request.strip():
         raise ValueError("Describe the desired result first")
     from .requirements_formalizer import require_ready
+    from .intake_workflow import planning_request, write_workflow
     if requirements is None:
         requirements = require_ready(request)
     if requirements["gaps"]:
@@ -79,7 +80,8 @@ def prepare_request(repo, request, jobs_dir, planner, backend=DEFAULT_PROFILE, m
     request_path, plan_path = job / "request.md", job / "plan.json"
     write_bytes(request_path, request.encode())
     files = [f for f in git(repo, "ls-files").splitlines() if not private(f)]
-    original_request = request
+    original_request = planning_request(repo, request)
+    request = original_request
     for attempt in range(2):
         try:
             plan = make_plan(planner, request, files, requirements=requirements,
@@ -93,6 +95,8 @@ def prepare_request(repo, request, jobs_dir, planner, backend=DEFAULT_PROFILE, m
             request = original_request + "\nYour previous plan was invalid. Fix this schema error: " + str(error)[:1000]
     plan = goal_store.bind_plan(goal_id, repo, plan)
     save_json(plan_path, plan)
+    plan_sha256 = hashlib.sha256(plan_path.read_bytes()).hexdigest()
+    write_workflow(job, plan, requirements, plan_sha256)
     prototype = plan.get("prototype") or {}
     lifecycle = {
         "version": 1,
@@ -100,7 +104,8 @@ def prepare_request(repo, request, jobs_dir, planner, backend=DEFAULT_PROFILE, m
         "repo": str(repo),
         "goal": plan["goal"],
         "base_head": base_head,
-        "plan_sha256": hashlib.sha256(plan_path.read_bytes()).hexdigest(),
+        "plan_sha256": plan_sha256,
+        "workflow": "workflow.json",
         "backend": backend,
         "model": model,
         "phase": "planned",
@@ -139,6 +144,12 @@ def execute_prepared_plan(job_dir, worker_profile, model=None, config_file=None,
     lifecycle = json.loads(manifest_path.read_text(encoding="utf-8"))
     if hashlib.sha256(plan_path.read_bytes()).hexdigest() != lifecycle.get("plan_sha256"):
         raise ValueError("Saved plan changed after review; prepare and review a fresh plan")
+    if lifecycle.get("workflow"):
+        from .intake_workflow import verify_workflow
+
+        if lifecycle["workflow"] != "workflow.json":
+            raise ValueError("Invalid workflow reference")
+        verify_workflow(job, json.loads(plan_path.read_text(encoding="utf-8")), lifecycle["plan_sha256"])
     repo = Path(lifecycle["repo"]).resolve()
     current_head = git(repo, "rev-parse", "HEAD")
     if current_head != lifecycle["base_head"] or git(repo, "status", "--porcelain"):

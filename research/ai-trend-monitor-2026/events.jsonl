@@ -1,0 +1,5 @@
+{"at": "2026-12-27T11:25:03.291764+00:00", "event": "research_initialized", "phase": "chartered"}
+{"at": "2026-12-27T11:26:49.565710+00:00", "event": "checkpoint", "phase": "review", "done": ["Проверены источники и создан heartbeat каждые 3 часа"], "next_action": "Проверить первую доставку и свежесть источников", "open_questions": []}
+{"at": "2026-12-27T11:30:19.136060+00:00", "event": "checkpoint", "phase": "review", "done": ["Added X YouTube and media sources; updated existing heartbeat"], "next_action": "Verify next scheduled report and public media coverage", "open_questions": []}
+{"at": "2026-12-27T11:32:41.650309+00:00", "event": "checkpoint", "phase": "review", "done": ["Checked public feeds without credentials and updated heartbeat"], "next_action": "Verify next scheduled report", "open_questions": []}
+{"at": "2026-12-27T11:52:02.611592+00:00", "event": "checkpoint", "phase": "review", "done": ["Reviewed public X curators and updated heartbeat"], "next_action": "Verify next scheduled report", "open_questions": []}
