@@ -76,6 +76,68 @@ def test_empty_complete_and_missing_incomplete(tmp_path):
     assert (incomplete["matches"], incomplete["complete"], incomplete["reasons"]) == ([], False, ["missing_path"])
 
 
+def test_search_does_not_follow_a_replaced_parent_between_owned_files(tmp_path):
+    put(tmp_path, "src/a.txt", "needle original")
+    put(tmp_path, "src/b.txt", "needle original second")
+    put(tmp_path, "decoy/b.txt", "needle private replacement")
+    replaced = False
+
+    def replace_parent(path, observation):
+        nonlocal replaced
+        if path != "src/a.txt":
+            return
+        try:
+            (tmp_path / "src").rename(tmp_path / "old-src")
+        except PermissionError:
+            # Windows may prevent renaming a pinned directory.
+            return
+        (tmp_path / "decoy").rename(tmp_path / "src")
+        replaced = True
+
+    result = search(tmp_path, ["src/a.txt", "src/b.txt"], observe=replace_parent)
+    assert "private replacement" not in json.dumps(result)
+    if replaced:
+        assert "changed_directory" in result["reasons"]
+
+
+def test_search_discards_data_when_parent_changes_during_read(tmp_path, monkeypatch):
+    put(tmp_path, "src/a.txt", "needle original")
+    put(tmp_path, "decoy/a.txt", "needle private replacement")
+    read = code_search.read_file_bytes
+
+    def replace_after_read(*args):
+        data = read(*args)
+        try:
+            (tmp_path / "src").rename(tmp_path / "old-src")
+        except PermissionError:
+            pytest.skip("directory renaming is blocked while pinned")
+        (tmp_path / "decoy").rename(tmp_path / "src")
+        return data
+
+    monkeypatch.setattr(code_search, "read_file_bytes", replace_after_read)
+    observations = []
+    result = search(tmp_path, ["src/a.txt"], observe=lambda *args: observations.append(args))
+    assert result["matches"] == []
+    assert result["reasons"] == ["changed_directory"]
+    assert observations == []
+
+
+def test_reused_ancestry_preserves_search_results_and_limits(tmp_path):
+    for path in ("src/a.txt", "src/b.txt", "src/nested/c.txt", "other/d.txt"):
+        put(tmp_path, path, "needle\nneedle")
+    scopes = ["src/a.txt", "src/b.txt", "src/nested/", "other/d.txt", "src/missing.txt"]
+    for limit in (1, 3, 20):
+        original = code_search._search_code(tmp_path, scopes, "needle", private=private,
+                                            max_results=limit, reuse_directories=False)
+        assert search(tmp_path, scopes, max_results=limit) == original
+
+
+def test_search_cannot_disable_directory_checks_from_tool_arguments(tmp_path):
+    put(tmp_path, "src/a.txt")
+    with pytest.raises(TypeError):
+        search(tmp_path, ["src/a.txt"], reuse_directories=False)
+
+
 def test_scope_intersection_without_enumerating_siblings(tmp_path, monkeypatch):
     put(tmp_path, "src/a/owned")
     put(tmp_path, "src/a/outside")

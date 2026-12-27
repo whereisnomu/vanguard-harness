@@ -30,7 +30,9 @@ path = "src/vanguard/__init__.py"
 packages = ["src/vanguard"]
 
 [tool.hatch.build.targets.sdist]
-include = ["src/vanguard", "tests", "harness.toml", "README.md", "docs"]
+include = ["src/vanguard", "tests", "harness.toml", "README.md", "docs",
+    "native/search/Cargo.toml", "native/search/Cargo.lock", "native/search/src/lib.rs",
+    "tools/build_native_search.py", "tools/benchmark_native_search.py"]
 
 [tool.pytest.ini_options]
 pythonpath = [".", "src"]

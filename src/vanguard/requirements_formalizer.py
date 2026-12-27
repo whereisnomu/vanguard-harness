@@ -303,9 +303,13 @@ def formalize(request: str, *, kind: str = "task", confirmed_answers: Mapping | 
         lines = [f"- {_FIELDS[field][0]}: {json.dumps(value, ensure_ascii=False)}"
                  for field, value in requirements.items()]
         spec_block = "## Подтверждённые требования\n\n" + "\n".join(lines)
+    from .intake_workflow import STAGES, STAGE_SKILLS
+
+    stages = STAGES if kind == "task" else ("formalize",)
     return {"status": "awaiting_requirements" if gaps else "ready", "objective": request,
             "requirements": requirements, "gaps": gaps,
-            "confirmed_answers": confirmed, "answer_errors": errors, "spec_block": spec_block}
+            "confirmed_answers": confirmed, "answer_errors": errors, "spec_block": spec_block,
+            "workflow": [{"id": stage, "skills": STAGE_SKILLS[stage]} for stage in stages]}
 
 
 def require_ready(request, *, kind="task"):

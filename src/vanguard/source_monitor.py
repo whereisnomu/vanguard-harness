@@ -12,6 +12,8 @@ from typing import Any, Mapping
 from urllib.parse import urlsplit
 from xml.etree import ElementTree
 
+from .xml_safety import UnsafeXML, parse_xml
+
 
 class FeedParseError(ValueError):
     """The source payload cannot be safely parsed within the monitor limits."""
@@ -118,13 +120,10 @@ def parse_feed(payload: bytes, source: SourceDefinition, max_bytes: int = 1024 *
     _validate_source(source)
     if not isinstance(payload, bytes) or len(payload) > max_bytes:
         raise FeedParseError("source payload exceeds the configured byte limit")
-    upper = payload.upper()
-    if b"<!DOCTYPE" in upper or b"<!ENTITY" in upper:
-        raise FeedParseError("DTD and entity declarations are not accepted")
     try:
-        root = ElementTree.fromstring(payload)
-    except (ElementTree.ParseError, ValueError) as exc:
-        raise FeedParseError("source payload is not valid XML") from exc
+        root = parse_xml(payload, max_bytes=max_bytes)
+    except UnsafeXML as exc:
+        raise FeedParseError(str(exc)) from exc
 
     nodes = [node for node in root.iter() if _local_name(node.tag) in ("item", "entry")]
     result = []

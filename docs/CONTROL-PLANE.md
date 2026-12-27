@@ -1,5 +1,8 @@
 # Vanguard control plane: durable launch and dispatch evidence
 
+Размер задач и результаты сравнения времени и токенов описаны в
+[заметке о производительности](PERFORMANCE.md).
+
 Every run keeps the existing P0 `run-envelope.json` and `control-plane.jsonl` metadata contract.
 Set `VANGUARD_CONTROL_PLANE=1` in the environment of an ordinary `vanguard run` or launcher
 process to enable the stricter P1 task envelope and dispatch journal described below. New runs

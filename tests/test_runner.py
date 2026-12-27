@@ -135,6 +135,23 @@ def test_goal_is_persisted_and_reaches_each_worker(repo, tmp_path):
     assert "Status: completed" in goal_text
 
 
+def test_controller_updates_the_original_project_goal(repo, tmp_path):
+    from vanguard.goals import GoalStore
+
+    store = GoalStore(tmp_path / "goals")
+    goal = store.create(repo, "Finish the fixture task")
+    plan = contract([task("one")])
+    plan["goal"] = {"objective": "planner", "success_criteria": ["one.txt is valid"],
+                    "status": "active", "next_action": "one", "source": "planner"}
+    plan = store.bind_plan(goal["id"], repo, plan)
+    result = Orchestrator(repo, plan, tmp_path / "run", worker=worker, goal_store=store).execute()
+    saved = store.get(goal["id"], repo)
+    assert result["status"] == "complete"
+    assert saved["status"] == "completed"
+    assert saved["run_id"] == result["run_id"]
+    assert saved["history"][-1]["event"] == "run_update"
+
+
 def test_c03_goal_update_on_task_failure(repo, tmp_path):
     def broken(t, directory, context):
         raise RuntimeError("C03 fixture failure")

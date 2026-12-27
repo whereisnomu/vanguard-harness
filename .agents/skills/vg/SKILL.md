@@ -1,7 +1,15 @@
 ---
 name: vg
-description: Short Vanguard alias. Use when the user mentions @vg instead of @vanguard-orchestrator, @vanguard-build, @vanguard-research or @vanguard-fast-browser; choose the matching Vanguard workflow automatically.
+description: Route multi-step software work and long-running source-grounded research through Vanguard. Select the appropriate workflow from the user's goal without requiring an @vg mention.
 ---
+
+## First step
+
+Formalize every new request using vanguard-intake before routing. For substantive
+software work follow grill-with-docs (domain-modeling and grilling), to-spec,
+to-tickets, implement in a fresh session per ticket, and implement-spec.
+Use saved state for status or resume. Preserve acceptance criteria and checkpoint
+before context rollover.
 
 # @vg — Vanguard alias
 
@@ -26,9 +34,14 @@ measurement, adoption threshold, and the target stage and component.
    durable `research/<slug>/` workspace. Follow `../vanguard-research/SKILL.md`.
 3. **Build harness.** Use only when the user explicitly requests the Vanguard build harness, a
    validated JSON plan/DAG, isolated worker tasks, or `vanguard run`/task graph controls.
-   Follow `../vanguard-build/SKILL.md`.
+   Follow `../vanguard-build/SKILL.md` and use `vanguard_build_prepare` for MCP preparation.
 4. **Fast browser.** Use only for inspecting or operating a running localhost web application in
    an opted-in Codex worker task. Follow `../vanguard-fast-browser/SKILL.md`.
+5. **AI Analyzer.** For a static project evidence report, follow
+   `../vanguard-ai-analyzer/SKILL.md` and call `vanguard_analyze_project`.
+6. **Documents.** For requested document files, follow
+   `../vanguard-document/SKILL.md` and call `vanguard_document_render`.
+   Use `vanguard_workflows` to discover available entry points.
 
 Read the selected sibling skill file when file access is available. If it is unavailable, use the
 core rules below and say which skill file could not be read.

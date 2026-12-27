@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "id": "liquid-glass-ui-design",
+  "repo": "C:\\Users\\admin\\Desktop\\projects\\vanguard-harness",
+  "question": "Научиться создавать выразительные качественные UI в стиле Liquid Glass с учетом Apple и Windows 11 Fluent, исследовать актуальные библиотеки, плагины и практики и закрепить применимые рекомендации и проверяемый пример для будущих интерфейсов.",
+  "phase": "review",
+  "created_at": "2026-12-27T15:35:18.261397+00:00",
+  "updated_at": "2026-12-27T15:52:40.807365+00:00",
+  "next_action": "Review the design in the target product and validate native material performance when integrating WinUI or SwiftUI.",
+  "done": [
+    "Reviewed platform documentation, recorded 22 sources and 22 claims, created reusable skill and browser example, and ran targeted checks.",
+    "Styled the existing Tk desktop with rounded gradient controls and tabs; verified the desktop and 26 targeted tests."
+  ],
+  "open_questions": [],
+  "budget": {
+    "max_sessions": null,
+    "max_minutes": null,
+    "max_model_calls": null
+  },
+  "goal_id": "15b1be97f36c"
+}

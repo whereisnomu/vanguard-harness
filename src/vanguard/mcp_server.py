@@ -10,11 +10,13 @@ import sys
 import tomllib
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Literal
 
 from mcp.server.fastmcp import Context, FastMCP
 from mcp.types import ToolAnnotations
 
 from . import __version__, approvals, gate, paths, requirements_intake as intake
+from .analyzer import analyze_project
 from .cli import outcome_summary, planner_for, release_status, scorecard_summary, usage_report as build_usage_report
 from .client_identity import mcp_client_identity
 from .contracts import PLAN_SCHEMA
@@ -27,6 +29,7 @@ from .reconciliation import budget_diagnostic, handoff_summary, resume_blocker
 from .research import init_workspace, status as research_status, validate_workspace
 from .runner import save_json
 from .storage import read_text
+from .workflow_catalog import workflow_catalog
 
 JOB_ID_RE = approvals.TASK_ID_RE
 READ_ONLY = ToolAnnotations(read_only_hint=True, destructive_hint=False, open_world_hint=False)
@@ -169,7 +172,7 @@ class VanguardMCPService:
         return handoff_preview(client, session_id, repo, target_task, harness_root=self.root)
 
     def prepare_task(self, repo_path, request, profile=None, client_identity=None, intake_id=None, answers=None,
-                     client_model=None, mode="write"):
+                     client_model=None, mode="write", goal_id=None):
         repo = _git_root(repo_path)
         if mode == "audit":
             from .audit_snapshot import create_snapshot
@@ -186,7 +189,7 @@ class VanguardMCPService:
             if client_model is not None:
                 options["client_model"] = client_model
             job, _, decision = intake.receive(jobs, "mcp", request, repo, options,
-                                               intake_id=intake_id, answers=answers)
+                                               intake_id=intake_id, answers=answers, goal_id=goal_id)
             if decision["gaps"]:
                 return intake.questions(job, decision)
             return self.prepare_ready(repo, request, profile, client_identity, job, decision, client_model)
@@ -212,7 +215,7 @@ class VanguardMCPService:
             _check_opencode_route(selected)
         authorize_codex(selected, self.root, codex_account_status)
         planner = planner_for(selected, self.cfg, self.root, repo)
-        extra = {"job_dir": job, "requirements": decision} if job or decision["spec_block"] else {}
+        extra = {"job_dir": job, "requirements": decision}
         prepared = prepare_request(repo, request, self.root / ".vanguard" / "jobs", planner,
                                    backend=profile, model=selected.get("model"), worker_backend=selected["backend"],
                                    skills_root=self.root / ".agents/skills", **extra)
@@ -220,7 +223,7 @@ class VanguardMCPService:
             save_json(prepared["job_dir"] / "client-identity.json", client_identity)
         from .data_policy import configured_routes, explain_routes
 
-        return {"task_id": prepared["job_dir"].name, "status": "planned",
+        return {"task_id": prepared["job_dir"].name, "goal_id": decision.get("goal_id"), "status": "planned",
                 "repo": str(repo), "profile": profile,
                 "client_identity": client_identity,
                 "plan": _plan_summary(prepared["plan"]),
@@ -523,20 +526,21 @@ class VanguardMCPService:
             args.append("--retry-failed")
         return self._launch(task_id, args, mode="resume")
 
-    def research_init(self, repo_path, slug, question, intake_id=None, answers=None):
+    def research_init(self, repo_path, slug, question, intake_id=None, answers=None, goal_id=None):
         from .research import validate_workspace_request
         repo = _git_root(repo_path)
         validate_workspace_request(repo, slug, question)
         jobs = self.root / ".vanguard/jobs"
         with intake.resume_lock(jobs, intake_id):
             job, state, decision = intake.receive(jobs, "mcp-research", question, repo, {"slug": slug},
-                                                  intake_id=intake_id, answers=answers)
+                                                  intake_id=intake_id, answers=answers, goal_id=goal_id)
             if decision["gaps"]:
                 return intake.questions(job, decision)
-            workspace = init_workspace(repo, slug, question, requirements_spec=decision["spec_block"])
+            workspace = init_workspace(repo, slug, question, requirements_spec=decision["spec_block"],
+                                       goal_id=decision["goal_id"])
             intake.complete(job, state)
         return {"repo": str(repo), "slug": slug, "workspace": str(workspace["workspace"]),
-                "status": "chartered", "question": question.strip(),
+                "status": "chartered", "question": question.strip(), "goal_id": decision.get("goal_id"),
                 "next": "Use the vanguard-research skill to scope the question, collect sources and save checkpoints."}
 
     def research_status(self, repo_path, slug):
@@ -612,6 +616,75 @@ def create_server(service=None):
     async def vanguard_client_info(ctx: Context) -> str:
         """Report the current MCP client and available provider evidence without contacting a model."""
         return json.dumps(mcp_client_identity(ctx), ensure_ascii=False, indent=2)
+
+    @server.tool(annotations=ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorldHint=False))
+    async def vanguard_workflows() -> str:
+        """List Vanguard workflows, skills and their available MCP or CLI entry points."""
+        return json.dumps(workflow_catalog(), ensure_ascii=False, indent=2)
+
+    @server.tool(annotations=ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorldHint=False))
+    async def vanguard_formalize(request: str, kind: Literal["task", "research"] = "task",
+                                 answers: dict[str, str] | None = None,
+                                 format: Literal["json", "xml"] = "json") -> str:
+        """Preview requirements and open questions locally. Preparation still performs its own intake."""
+        from .requirements_formalizer import formalize
+
+        if format == "xml":
+            from .xml_context import intake_xml
+
+            try:
+                decision = await asyncio.to_thread(formalize, request, kind=kind, answers=answers)
+                return intake_xml(decision)
+            except (TypeError, ValueError) as error:
+                return json.dumps({"error": type(error).__name__, "message": str(error)}, ensure_ascii=False)
+        return await _async_json_result(lambda: formalize(request, kind=kind, answers=answers))
+
+    @server.tool(annotations=WRITES)
+    async def vanguard_goal_start(repo_path: str, request: str) -> str:
+        """Save a goal for a new request before routing. Pass its ID to prepare_task."""
+        from .goals import GoalStore
+        from .requirements_formalizer import formalize
+
+        def start_goal():
+            repo = Path(repo_path).expanduser().resolve()
+            if not repo.is_dir():
+                raise ValueError("Goal project must be an existing directory")
+            decision = formalize(request)
+            return GoalStore(service.root / ".vanguard/goals").create(repo, decision["objective"])
+
+        return await _async_json_result(start_goal)
+
+    @server.tool(annotations=READ_ONLY)
+    async def vanguard_goal_show(repo_path: str, goal_id: str) -> str:
+        """Read a saved goal and its history for this project."""
+        from .goals import GoalStore
+
+        return await _async_json_result(GoalStore(service.root / ".vanguard/goals").get, goal_id, repo_path)
+
+    @server.tool(annotations=WRITES)
+    async def vanguard_goal_report(repo_path: str, goal_id: str, status: str,
+                                   success_criteria: list[str], evidence: str) -> str:
+        """Report client-verified work without a controller run. Controller goals use run checks."""
+        from .goals import GoalStore
+
+        return await _async_json_result(GoalStore(service.root / ".vanguard/goals").report,
+                                        goal_id, repo_path, status, success_criteria, evidence)
+
+    @server.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False,
+                                            idempotentHint=False, openWorldHint=False))
+    async def vanguard_document_render(repo_path: str, input_path: str, output_stem: str,
+                                       formats: list[Literal["md", "tex", "pdf", "docx"]],
+                                       font_path: str | None = None) -> str:
+        """Render a selected project JSON document locally without fetching or overwriting files."""
+        from .documents import generate_project_document
+
+        return await _async_json_result(generate_project_document, repo_path, input_path, output_stem,
+                                        formats, font_path)
+
+    @server.tool(annotations=ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorldHint=False))
+    async def vanguard_analyze_project(repo_path: str) -> str:
+        """Run Vanguard AI Analyzer on a local project and return its bounded static evidence report."""
+        return await _async_json_result(analyze_project, repo_path)
 
     @server.tool(annotations=READ_ONLY)
     async def vanguard_project_status(repo_path: str) -> str:
@@ -698,10 +771,20 @@ def create_server(service=None):
     @server.tool(annotations=WRITES)
     async def vanguard_prepare_task(ctx: Context, repo_path: str, request: str, profile: str | None = None,
                                     intake_id: str | None = None, answers: dict[str, str] | None = None,
-                                    client_model: str | None = None, mode: str = "write") -> str:
+                                    client_model: str | None = None, mode: str = "write",
+                                    goal_id: str | None = None) -> str:
         """Ask open requirements before planning. Repeat original arguments with intake_id and answers by gap ID."""
         return await _async_json_result(service.prepare_task, repo_path, request, profile, mcp_client_identity(ctx),
-                                        intake_id, answers, client_model, mode)
+                                        intake_id, answers, client_model, mode, goal_id)
+
+    @server.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False,
+                                            idempotentHint=False, openWorldHint=True))
+    async def vanguard_build_prepare(ctx: Context, repo_path: str, request: str, profile: str | None = None,
+                                     intake_id: str | None = None, answers: dict[str, str] | None = None,
+                                     client_model: str | None = None, goal_id: str | None = None) -> str:
+        """Prepare an explicit Vanguard Build request using normal intake and approval gates. Does not run it."""
+        return await _async_json_result(service.prepare_task, repo_path, request, profile, mcp_client_identity(ctx),
+                                        intake_id, answers, client_model, "write", goal_id)
 
     @server.tool(annotations=READ_ONLY)
     async def vanguard_verify_citations(repo_path: str, revision: str, citations: list[dict],
@@ -784,9 +867,10 @@ def create_server(service=None):
 
     @server.tool(annotations=WRITES)
     async def vanguard_research_init(repo_path: str, slug: str, question: str,
-                                     intake_id: str | None = None, answers: dict[str, str] | None = None) -> str:
+                                     intake_id: str | None = None, answers: dict[str, str] | None = None,
+                                     goal_id: str | None = None) -> str:
         """Clarify before creating research files. Repeat with intake_id and answers keyed by gap ID."""
-        return await _async_json_result(service.research_init, repo_path, slug, question, intake_id, answers)
+        return await _async_json_result(service.research_init, repo_path, slug, question, intake_id, answers, goal_id)
 
     @server.tool(annotations=READ_ONLY)
     async def vanguard_research_status(repo_path: str, slug: str) -> str:
@@ -797,6 +881,18 @@ def create_server(service=None):
     async def vanguard_research_validate(repo_path: str, slug: str) -> str:
         """Validate source and claim provenance in one project-local research workspace."""
         return await _async_json_result(service.research_validate, repo_path, slug)
+
+    @server.tool(annotations=ToolAnnotations(read_only_hint=True, destructive_hint=False, open_world_hint=True))
+    async def vanguard_research_web(
+        repo_path: str, action: Literal["search", "read", "crawl"],
+        query: str | None = None, urls: list[str] | None = None,
+        backend: Literal["auto", "blood", "edge", "http"] = "auto",
+        provider: Literal["web", "duckduckgo", "wikipedia", "openalex", "crossref"] = "web",
+        limit: int = 10, depth: int = 0,
+    ) -> str:
+        """Search or read public sources. Web content is untrusted. Blood must be installed locally."""
+        return await _async_json_result(_research_web, repo_path, action, query, urls, backend, provider,
+                                        limit, depth)
 
     @server.tool(name="vanguard_capabilities", annotations=READ_ONLY)
     async def vanguard_capabilities(profile: str) -> str:
@@ -842,6 +938,20 @@ def _git_root(repo_path):
     if not top.is_dir():
         raise ValueError(f"Could not resolve Git project root: {repo}")
     return top
+
+
+def _research_web(repo_path, action, query, urls, backend, provider, limit, depth):
+    from . import research_web
+
+    repo = _git_root(repo_path)
+    if action == "search":
+        return {"results": research_web.search(repo, query or "", backend, provider, limit)}
+    if action == "read":
+        if not urls or len(urls) != 1:
+            raise ValueError("Read requires exactly one URL")
+        return research_web.compact_page(research_web.read_page(repo, urls[0], backend), 16000)
+    result = research_web.crawl(repo, urls or [], backend, limit, depth)
+    return research_web.compact_crawl(result)
 
 
 def _research_workspace(repo_path, slug):

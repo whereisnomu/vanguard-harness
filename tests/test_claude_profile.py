@@ -9,6 +9,7 @@ import pytest
 
 from test_claude_sdk import offline_event_loop as offline_event_loop
 from vanguard import cli
+from vanguard.agents import ChatClient
 from vanguard.launcher import create_project
 
 
@@ -207,7 +208,7 @@ def test_doctor_reports_claude_setup_without_loading_sdk(tmp_path, monkeypatch, 
                       encoding="utf-8")
     monkeypatch.setitem(sys.modules, "claude_agent_sdk", None)
     monkeypatch.setenv(KEY_NAME, KEY)
-    monkeypatch.setattr(cli.ChatClient, "models", lambda self: [])
+    monkeypatch.setattr(ChatClient, "models", lambda self: [])
     monkeypatch.setattr(cli, "installed", lambda name: None)
     assert cli.main(["--config", str(config), "doctor"]) == 0
     displayed = capsys.readouterr()
@@ -222,7 +223,7 @@ def test_missing_sdk_only_affects_explicit_claude(tmp_path, monkeypatch, capsys)
     monkeypatch.setitem(sys.modules, "claude_agent_sdk", None)
     monkeypatch.setenv(KEY_NAME, KEY)
     monkeypatch.setattr(cli, "git", lambda *args: "")
-    monkeypatch.setattr(cli.ChatClient, "complete",
+    monkeypatch.setattr(ChatClient, "complete",
                         lambda self, messages: ({"content": json.dumps(PLAN)}, {}))
     request = tmp_path / "request.txt"
     request.write_text(PROMPT, encoding="utf-8")
