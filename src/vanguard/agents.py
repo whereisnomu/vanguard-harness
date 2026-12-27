@@ -490,6 +490,11 @@ def messages_for(task, directory, context, *, backend="local"):
         shared["verified_project_memory"] = context.get("memory", [])
         shared["task"] = task
         shared["full_spec"] = "Included verbatim after the task"
+    if backend != "local":
+        python_checks = [[python_executable() if arg == "{python}" else arg for arg in argv]
+                         for argv in task.get("checks", []) if "{python}" in argv]
+        if python_checks:
+            shared["controller_python_checks"] = python_checks
     content = json.dumps(shared, ensure_ascii=False)
     if backend != "local":
         content += "\n\nFull controller specification:\n" + context["spec"] + "\nEnd of controller specification."
