@@ -278,3 +278,36 @@ vanguard project-integrate --repo "C:\work\project" --runs <run-id-1> <run-id-2>
 При `stale_base` подготовьте задачу от новой базы. При `external_edit` сохраните и изучите внешнюю правку. При `acceptance_failed` изучите совместимость задач и исправьте план или код. Для продолжения приостановленного запуска используйте штатный resume и исходный план.
 
 Перед обновлением остановите старые клиенты Vanguard. Общая аренда хранится в Git common directory. Она координирует только клиентов, которые используют этот механизм. Отдельные клоны и другие машины не синхронизируются. Подробнее в [спецификации](specs/multi-client-coordination.md).
+
+## Автоматические цели
+
+Включите обработчик для выбранного Git-проекта. Команды используют конфигурацию
+Vanguard, найденную текущим CLI. При необходимости передайте `--config` перед
+`connect` и используйте ту же конфигурацию для MCP.
+
+```powershell
+vanguard connect codex --auto-goal --repo "C:\work\project" --preview
+vanguard connect codex --auto-goal --repo "C:\work\project" --install
+vanguard connect opencode --auto-goal --repo "C:\work\project" --install
+vanguard connect pi --auto-goal --repo "C:\work\project" --install
+vanguard connect codex --auto-goal --repo "C:\work\project" --status
+vanguard connect codex --auto-goal --repo "C:\work\project" --remove
+```
+
+Перезагрузите оболочку и проверьте её доверие к проектному обработчику.
+После отправки запроса найдите ID в контексте агента и проверьте его через
+`vanguard goal show <id> --repo <root>`. Установка сохраняет сторонние
+обработчики и отказывается перезаписывать изменённые файлы Vanguard.
+Для OpenCode 2 обработчик добавляет короткое указание в текст сообщения при
+приёме. Исходный запрос находится перед маркером Vanguard.
+
+Без обработчика вызовите `vanguard_goal_start(repo_path, request)`, затем
+передайте ID в `vanguard_prepare_task`, `vanguard_build_prepare` или
+`vanguard_research_init`. При уточнении передавайте только `intake_id` и
+`answers`. Для CLI используйте `vanguard goal start --repo <root> --request-file
+<file>` и `vanguard plan --goal-id <id> ...`. Для других оболочек эти команды
+можно вызвать из их обработчика отправки сообщения. Подробности и ограничения
+описаны в [жизненном цикле целей](specs/goal-lifecycle.md).
+Для произвольного CLI доступен `vanguard goal exec --repo <root> --request-file
+<file> --stdin-prompt -- <command>`, который передаёт цель через stdin и переменные
+окружения. Уберите `--stdin-prompt` для интерактивного ввода.

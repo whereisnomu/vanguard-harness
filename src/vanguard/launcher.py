@@ -51,7 +51,10 @@ def prepare_request(repo, request, jobs_dir, planner, backend=DEFAULT_PROFILE, m
     repo = Path(repo).resolve()
     if mode == "audit":
         from .audit_snapshot import create_snapshot
-        return create_snapshot(repo)
+        from .goals import audit_goal
+
+        goal_id = audit_goal(jobs_dir, repo, request, (requirements or {}).get("goal_id"))
+        return {**create_snapshot(repo), "goal_id": goal_id}
     if mode != "write":
         raise ValueError("Preparation mode must be write or audit")
     if not request.strip():
@@ -61,6 +64,9 @@ def prepare_request(repo, request, jobs_dir, planner, backend=DEFAULT_PROFILE, m
         requirements = require_ready(request)
     if requirements["gaps"]:
         raise ValueError("Unresolved requirements")
+    from .goals import ensure_goal
+
+    goal_store, goal_id = ensure_goal(jobs_dir, repo, request, requirements)
     base_head = git(repo, "rev-parse", "HEAD")
     if git(repo, "status", "--porcelain"):
         raise ValueError("Project must be clean; save existing user changes before starting")
@@ -85,6 +91,7 @@ def prepare_request(repo, request, jobs_dir, planner, backend=DEFAULT_PROFILE, m
             if attempt == 1:
                 raise
             request = original_request + "\nYour previous plan was invalid. Fix this schema error: " + str(error)[:1000]
+    plan = goal_store.bind_plan(goal_id, repo, plan)
     save_json(plan_path, plan)
     prototype = plan.get("prototype") or {}
     lifecycle = {

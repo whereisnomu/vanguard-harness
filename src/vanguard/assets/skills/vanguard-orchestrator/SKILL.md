@@ -3,6 +3,12 @@ name: vanguard-orchestrator
 description: Use for multi-step software design, implementation, repository research, long-running investigations, or resuming durable Vanguard work from any chat or coding client.
 ---
 
+Use the goal_id supplied by the Vanguard prompt hook. If there is no hook and
+Vanguard is connected, call vanguard_goal_start for each new request. Pass the
+same goal_id and original request to the selected prepare or research tool.
+For clarification use intake_id alone. Report results without a controller run
+with vanguard_goal_report and concrete evidence.
+
 # Vanguard orchestration
 
 Treat the active chat as the interface and the project files as the durable record. The user gives

@@ -7,6 +7,7 @@ import importlib.util
 import json
 import os
 import shutil
+import subprocess
 import sys
 import tomllib
 import traceback
@@ -773,7 +774,8 @@ def parser():
     ):
         client_parser = connect_sub.add_parser(client, help=help_text)
         client_parser.add_argument("--auto-context", action="store_true", help="Manage a project-local hook")
-        client_parser.add_argument("--repo", help="Explicit project root for --auto-context")
+        client_parser.add_argument("--auto-goal", action="store_true", help="Manage a project-local goal hook")
+        client_parser.add_argument("--repo", help="Explicit project root for a project-local adapter")
         operations = client_parser.add_mutually_exclusive_group()
         for operation in ("preview", "install", "status", "remove"):
             operations.add_argument(f"--{operation}", dest="auto_context_operation", action="store_const",
@@ -839,10 +841,28 @@ def parser():
     intake.add_argument("--request-file", required=True, help="UTF-8 request")
     intake.add_argument("--kind", choices=("task", "research"), default="task")
     intake.add_argument("--answers-file", help="UTF-8 JSON object keyed by question ID")
+    goal = sub.add_parser("goal", help="Create or inspect a client-independent Vanguard goal")
+    goal_actions = goal.add_subparsers(dest="goal_action", required=True)
+    goal_start = goal_actions.add_parser("start", help="Save a goal before routing a request")
+    goal_start.add_argument("--repo", required=True)
+    goal_start.add_argument("--request-file", required=True)
+    goal_show = goal_actions.add_parser("show", help="Read a goal in its project")
+    goal_show.add_argument("id")
+    goal_show.add_argument("--repo", required=True)
+    goal_report = goal_actions.add_parser("report", help="Record a client-reported result")
+    goal_report.add_argument("id")
+    goal_report.add_argument("--repo", required=True)
+    goal_report.add_argument("--report-file", required=True, help="JSON with status, success_criteria and evidence")
+    goal_exec = goal_actions.add_parser("exec", help="Save a goal and hand the request to any CLI")
+    goal_exec.add_argument("--repo", required=True)
+    goal_exec.add_argument("--request-file", required=True)
+    goal_exec.add_argument("--stdin-prompt", action="store_true", help="Send request and goal context on stdin")
+    goal_exec.add_argument("argv", nargs=argparse.REMAINDER, help="Client command after --")
     plan = sub.add_parser("plan", help="Draft and validate a JSON plan; does not execute it")
     plan.add_argument("--request-file")
     plan.add_argument("--repo", required=True)
     plan.add_argument("--out")
+    plan.add_argument("--goal-id", help="Reuse a matching goal created by the goal command")
     plan.add_argument("--mode", choices=("write", "audit"), default="write")
     capabilities = sub.add_parser("capabilities", help="Report safe capability knowledge for a selected route")
     capabilities.add_argument("--profile", required=True)
@@ -1036,6 +1056,7 @@ def parser():
     research_init.add_argument("--repo", required=True)
     research_init.add_argument("--slug", required=True)
     research_init.add_argument("--question", required=True)
+    research_init.add_argument("--goal-id", help="Reuse a matching saved goal")
     research_state = research_sub.add_parser("status", help="Show a research workspace checkpoint")
     research_state.add_argument("--workspace", required=True)
     research_validate = research_sub.add_parser("validate", help="Validate source and claim provenance")
@@ -1182,27 +1203,32 @@ def _finish_intake(job, state, decision, cfg, root, config_path):
         authorize_codex(selected, root, codex_account_status)
         plan = make_plan(planner_for(selected, cfg, root, repo), request, files, decision,
                          worker_backend=selected["backend"], skills_root=root / ".agents/skills")
+        from .goals import GoalStore
+
+        plan = GoalStore(root / ".vanguard/goals").bind_plan(decision["goal_id"], repo, plan)
         save_json(out, plan)
-        result = {"plan": str(out), "tasks": len(plan["tasks"]),
+        result = {"plan": str(out), "goal_id": decision["goal_id"], "tasks": len(plan["tasks"]),
                   "next": "Read the spec, scopes and executable check commands, then run this plan"}
     elif state["route"] == "import":
         from .mcp_server import VanguardMCPService
         service = VanguardMCPService(root, config_file=config_path)
         if job is None:
-            result = service.prepare_task(repo, request, options["profile"])
+            result = service.prepare_task(repo, request, options["profile"], goal_id=decision["goal_id"])
         else:
             result = service.prepare_ready(repo, request, options["profile"], None, job, decision)
     elif state["route"] == "research":
-        result = init_workspace(repo, options["slug"], request, requirements_spec=decision["spec_block"])
+        result = init_workspace(repo, options["slug"], request, requirements_spec=decision["spec_block"],
+                                goal_id=decision["goal_id"])
+        result["goal_id"] = decision["goal_id"]
     else:
         raise ValueError("Unknown requirements intake route")
     requirements_intake.complete(job, state)
     return result
 
 
-def _start_intake(route, request, repo, options, cfg, root, config_path):
+def _start_intake(route, request, repo, options, cfg, root, config_path, goal_id=None):
     job, state, decision = requirements_intake.start(
-        root / ".vanguard" / "jobs", route, request, repo, options)
+        root / ".vanguard" / "jobs", route, request, repo, options, goal_id=goal_id)
     if job is not None:
         decision = requirements_intake.collect(job, state, decision)
     return _finish_intake(job, state, decision, cfg, root, config_path)
@@ -1241,6 +1267,43 @@ def main(argv=None):
             result = run_red_team()
             print(json.dumps(result, ensure_ascii=False, indent=2))
             return 0 if result["ok"] else 1
+        if command == "goal":
+            from .goals import GoalStore
+            from .requirements_formalizer import formalize
+
+            _, root = config(args)
+            repo = Path(args.repo).expanduser().resolve()
+            if not repo.is_dir():
+                raise ValueError("Goal project must be an existing directory")
+            store = GoalStore(root / ".vanguard/goals")
+            if args.goal_action == "exec":
+                argv = args.argv[1:] if args.argv[:1] == ["--"] else args.argv
+                if not argv:
+                    raise ValueError("Supply the client command after --")
+                decision = formalize(read_bounded(args.request_file))
+                goal = store.create(repo, decision["objective"])
+                context = (f"Vanguard goal_id {goal['id']} is saved. Keep it active until acceptance checks pass. "
+                           "Report the result and evidence with vanguard_goal_report.")
+                env = {**os.environ, "VANGUARD_GOAL_ID": goal["id"],
+                       "VANGUARD_GOAL_FILE": str(store._path(goal["id"])), "VANGUARD_GOAL_CONTEXT": context}
+                print(f"Vanguard goal {goal['id']}", file=sys.stderr, flush=True)
+                try:
+                    payload = decision["objective"] + "\n\n" + context if args.stdin_prompt else None
+                    return subprocess.run(argv, cwd=repo, env=env, input=payload, text=True, check=False).returncode
+                finally:
+                    store.finish_handoff(goal["id"], repo)
+            if args.goal_action == "start":
+                decision = formalize(read_bounded(args.request_file))
+                result = store.create(repo, decision["objective"])
+            elif args.goal_action == "report":
+                report = json.loads(read_bounded(args.report_file))
+                if not isinstance(report, dict) or set(report) != {"status", "success_criteria", "evidence"}:
+                    raise ValueError("Expected status, success_criteria and evidence in the report")
+                result = store.report(args.id, repo, report["status"], report["success_criteria"], report["evidence"])
+            else:
+                result = store.get(args.id, repo)
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+            return 0
         if command == "formalize":
             from .requirements_formalizer import formalize
 
@@ -1364,6 +1427,18 @@ def main(argv=None):
             print(render_capsule(args.repo, args.format), end="")
             return 0
         if command == "connect" and args.client != "check":
+            if sum(bool(getattr(args, name, False)) for name in ("auto_context", "auto_goal")) > 1:
+                raise ValueError("Choose only one connection operation")
+            if args.auto_goal:
+                from .auto_goal import configure_adapter
+
+                if args.repo is None:
+                    raise ValueError("Pass --repo explicitly with --auto-goal")
+                _, root = config(args)
+                result = configure_adapter(args.client, args.repo, root / ".vanguard/goals",
+                                           args.auto_context_operation or "preview")
+                print(json.dumps(result, ensure_ascii=False, indent=2))
+                return int(result["status"] == "unknown")
             if args.auto_context:
                 from .auto_context import configure_adapter
 
@@ -1373,7 +1448,7 @@ def main(argv=None):
                 print(json.dumps(result, ensure_ascii=False, indent=2))
                 return int(result["status"] == "unknown")
             if args.repo is not None or args.auto_context_operation:
-                raise ValueError("--repo and adapter operations require --auto-context")
+                raise ValueError("--repo and adapter operations require --auto-context or --auto-goal")
         if command == "document":
             from .documents import generate_document
             result = generate_document(args.input, args.output, args.format, args.font, args.fetch)
@@ -1508,7 +1583,11 @@ def main(argv=None):
         elif command == "plan":
             if args.mode == "audit":
                 from .audit_snapshot import create_snapshot
-                result = create_snapshot(args.repo)
+                from .goals import audit_goal
+
+                request = read_bounded(args.request_file) if args.request_file else None
+                goal_id = audit_goal(root / ".vanguard/jobs", Path(args.repo).resolve(), request, args.goal_id)
+                result = {**create_snapshot(args.repo), "goal_id": goal_id}
             else:
                 if not args.request_file or not args.out:
                     raise ValueError("Write planning requires --request-file and --out")
@@ -1517,7 +1596,7 @@ def main(argv=None):
                 options = {key: getattr(args, key) for key in ("profile", "model", "base_url", "key_env")}
                 options["out"] = str(Path(args.out).resolve())
                 return _intake_exit(_start_intake("plan", read_bounded(args.request_file), args.repo,
-                                                  options, cfg, root, config_path))
+                                                  options, cfg, root, config_path, goal_id=args.goal_id))
         elif command in ("run", "resume"):
             from .launcher import codex_account_status
 
@@ -1631,7 +1710,10 @@ def main(argv=None):
                 else:
                     message = f"{tid}: {event}"
                 print(message, file=sys.stderr, flush=True)
+            from .goals import GoalStore
+
             runner = Orchestrator(repo, plan, run_dir, worker=worker,
+                                  goal_store=GoalStore(root / ".vanguard/goals"),
                                   max_workers=args.workers if args.workers is not None else cfg.get("max_workers", 1),
                                   timeout=cfg.get("check_timeout", 300), resume=resume,
                                   retry_failed=getattr(args, "retry_failed", False),
@@ -1853,7 +1935,7 @@ def main(argv=None):
 
                 repo, _ = validate_workspace_request(args.repo, args.slug, args.question)
                 return _intake_exit(_start_intake("research", args.question, repo, {"slug": args.slug},
-                                                  cfg, root, config_path))
+                                                  cfg, root, config_path, goal_id=args.goal_id))
             elif args.research_command == "status":
                 result = research_status(args.workspace)
             elif args.research_command == "validate":

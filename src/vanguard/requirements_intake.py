@@ -16,13 +16,24 @@ from .storage import read_json, save_json
 _FILENAME = "requirements.json"
 
 
-def start(jobs, route, request, repo, options):
+def start(jobs, route, request, repo, options, *, goal_id=None):
     state = {"version": 1, "route": route, "request": request.strip(),
              "repo": str(Path(repo).expanduser().resolve()), "options": options,
              "confirmed_answers": {}}
     if route == "import":
         state["payload_sha256"] = hashlib.sha256(request.encode()).hexdigest()
     decision = _decide(state)
+    from .goals import GoalStore
+
+    store = GoalStore(Path(jobs).parent / "goals")
+    objective = decision["objective"]
+    if goal_id is None:
+        goal = store.create(repo, objective)
+    else:
+        goal = store.get(goal_id, repo)
+        if not store.matches(goal, objective) or goal["status"] != "active" or goal["run_id"]:
+            raise ValueError("Goal does not match this new request")
+    state["goal_id"] = decision["goal_id"] = goal["id"]
     job = None
     if decision["gaps"]:
         job = Path(jobs) / uuid.uuid4().hex[:12]
@@ -63,12 +74,24 @@ def _decide(state, answers=None):
     if state["route"] == "import":
         if hashlib.sha256(subject.encode()).hexdigest() != state.get("payload_sha256"):
             raise ValueError("The reviewed session payload has changed")
-    return formalize(subject,
-                     kind="research" if state["route"] in ("research", "mcp-research", "desktop-research") else "task",
-                     confirmed_answers=state["confirmed_answers"], answers=answers)
+    decision = formalize(
+        subject, kind="research" if state["route"] in ("research", "mcp-research", "desktop-research") else "task",
+        confirmed_answers=state["confirmed_answers"], answers=answers)
+    if state.get("goal_id"):
+        decision["goal_id"] = state["goal_id"]
+    return decision
 
 
 def collect(job, state, decision=None, *, answers_file=None, answers=None, ask=None, interactive=True):
+    if not state.get("goal_id"):
+        # Older pending intakes acquire a goal once, without re-interviewing.
+        from .goals import GoalStore
+
+        initial = _decide(state)
+        goal = GoalStore(Path(job).parent.parent / "goals").create(state["repo"], initial["objective"])
+        state["goal_id"] = goal["id"]
+        save_json(job / _FILENAME, state)
+        decision = {**initial, "goal_id": goal["id"]}
     def apply(answers):
         updated = _decide(state, answers)
         if updated["confirmed_answers"] != state["confirmed_answers"]:
@@ -114,7 +137,8 @@ def waiting(job, decision, config_path):
     if config_path is not None:
         argv.extend(("--config", str(config_path)))
     argv.extend(("resume", str(job)))
-    return {"status": "awaiting_requirements", "intake_id": job.name, "job_dir": str(job), "gaps": decision["gaps"],
+    return {"status": "awaiting_requirements", "intake_id": job.name, "goal_id": decision.get("goal_id"),
+            "job_dir": str(job), "gaps": decision["gaps"],
             "answer_errors": decision["answer_errors"], "resume_argv": argv,
             "next": "Выполните resume_argv; без терминала добавьте --answers-file с JSON-объектом ответов по ID."}
 
@@ -124,13 +148,15 @@ def complete(job, state):
         save_json(job / _FILENAME, {**state, "completed": True})
 
 
-def receive(jobs, route, request, repo, options, *, intake_id=None, answers=None, ask=None):
+def receive(jobs, route, request, repo, options, *, intake_id=None, answers=None, ask=None, goal_id=None):
     """Continue only an unchanged request in the same project and channel."""
     if intake_id is None:
         if answers is not None:
             raise ValueError("Supply the intake_id for these answers")
-        job, state, decision = start(jobs, route, request, repo, options)
+        job, state, decision = start(jobs, route, request, repo, options, goal_id=goal_id)
     else:
+        if goal_id is not None:
+            raise ValueError("Use intake_id alone when resuming an intake")
         if not isinstance(intake_id, str) or not re.fullmatch(r"[0-9a-f]{12}", intake_id):
             raise ValueError("Invalid intake_id")
         job = Path(jobs) / intake_id
@@ -146,6 +172,7 @@ def receive(jobs, route, request, repo, options, *, intake_id=None, answers=None
 
 
 def questions(job, decision):
-    return {"status": "awaiting_requirements", "intake_id": job.name, "gaps": decision["gaps"],
+    return {"status": "awaiting_requirements", "intake_id": job.name, "goal_id": decision.get("goal_id"),
+            "gaps": decision["gaps"],
             "answer_errors": decision["answer_errors"],
             "next": "Повторите вызов с исходными параметрами, intake_id и answers по ID вопросов."}
