@@ -166,8 +166,8 @@ def _delete(text, members, index):
     return text[:begin] + text[end:]
 
 
-def _codex_plan(before, remove):
-    expected = _codex_group()
+def _codex_plan(before, remove, *, expected=None, module=CODEX_MODULE, label=LABEL):
+    expected = _codex_group() if expected is None else expected
     fresh = (_compact({"hooks": {EVENT: [expected]}}) + "\n").encode()
     if before is None:
         return False, None if remove else fresh
@@ -187,8 +187,8 @@ def _codex_plan(before, remove):
                     or not all(isinstance(item, dict) for item in group["hooks"])):
                 raise ValueError("Malformed Codex hook group")
             for item in group["hooks"]:
-                if (item.get("statusMessage") == LABEL or any(
-                    CODEX_MODULE in str(item.get(key, "")) for key in ("command", "commandWindows", "command_windows")
+                if (item.get("statusMessage") == label or any(
+                    module in str(item.get(key, "")) for key in ("command", "commandWindows", "command_windows")
                 )):
                     if event != EVENT or group != expected:
                         raise ValueError("A modified or ambiguous Vanguard Codex hook was preserved")

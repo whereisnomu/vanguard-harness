@@ -1,5 +1,11 @@
 # Vanguard Harness
 
+## Цели в оболочках
+
+Vanguard сохраняет цели независимо от клиента. Подключение проектных обработчиков
+Codex, OpenCode и Pi описано в [инструкции](docs/CLIENT-CONNECTIONS.md#автоматические-цели).
+Ограничения и продолжение описаны в [спецификации](docs/specs/goal-lifecycle.md).
+
 > Research fork: branch `research/0.12-hardening` carries configuration,
 > packaging, Windows and approval-gate fixes on top of 0.11.0.
 > See [docs/HARDENING.md](docs/HARDENING.md) for the change list and the

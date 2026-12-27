@@ -44,6 +44,10 @@ def test_mcp_catalog_exposes_client_agnostic_task_and_research_tools():
     names = {tool.name for tool in catalog}
     assert names == {
         "vanguard_client_info",
+        "vanguard_goal_start",
+        "vanguard_goal_show",
+        "vanguard_goal_report",
+        "vanguard_build_prepare",
         "vanguard_project_status",
         "vanguard_project_view",
         "vanguard_project_events",
@@ -109,10 +113,15 @@ def test_prepare_task_uses_configured_default_and_returns_durable_goal(tmp_path,
             "lifecycle_path": jobs / "a1b2c3d4e5f6" / "lifecycle.json", "plan": plan}))
 
     identity = {"client": "pi", "source": "mcp-initialize"}
-    result = mcp_server.VanguardMCPService(root=root).prepare_task(repo, "Create greeting", client_identity=identity)
+    from vanguard.goals import GoalStore
+
+    goal = GoalStore(root / ".vanguard/goals").create(repo, "Create greeting")
+    result = mcp_server.VanguardMCPService(root=root).prepare_task(
+        repo, "Create greeting", client_identity=identity, goal_id=goal["id"])
 
     assert seen["backend"] == default
     assert seen["selected"]["backend"] == {"hermes": "hermes", "lmstudio": "local"}[default]
+    assert result["goal_id"] == goal["id"]
     assert result["profile"] == default
     assert result["plan"]["goal"]["objective"] == "Create greeting"
     assert result["client_identity"] == identity
@@ -397,3 +406,31 @@ def _saved_job(root, *, risk, spawn=None):
         "phase": "planned",
     }), encoding="utf-8")
     return VanguardMCPService(root=root, popen_factory=spawn), job
+
+def test_stdio_goal_tools_share_the_same_project_record(tmp_path):
+    import os
+
+    repo = create_project(tmp_path / "project")
+    config = tmp_path / "harness.toml"
+    config.write_text("", encoding="utf-8")
+    environment = {**os.environ, "VANGUARD_CONFIG": str(config)}
+
+    async def exercise():
+        parameters = StdioServerParameters(command=sys.executable, args=["-m", "vanguard.mcp_server"],
+                                           env=environment, cwd=str(tmp_path))
+        async with stdio_client(parameters) as (reader, writer):
+            async with ClientSession(reader, writer) as session:
+                await session.initialize()
+                async def call(name, arguments):
+                    response = await session.call_tool(name, arguments)
+                    return json.loads(response.content[0].text)
+
+                goal = await call("vanguard_goal_start", {"repo_path": str(repo), "request": "Inspect project"})
+                args = {"repo_path": str(repo), "goal_id": goal["id"]}
+                assert (await call("vanguard_goal_show", args))["objective"] == "Inspect project"
+                result = await call("vanguard_goal_report", {**args, "status": "completed",
+                    "success_criteria": ["Inspection delivered"], "evidence": "Report sent to user"})
+                assert result["status"] == "completed"
+                assert result["verification"] == "client-reported"
+
+    asyncio.run(exercise())

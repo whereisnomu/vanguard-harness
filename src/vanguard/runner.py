@@ -123,10 +123,11 @@ class Orchestrator:
                  web_search_enabled=False, checks_inherit_env=False, checks_redact_output=True,
                  check_settings=None, budget_settings=None, quality_settings=None,
                  evidence_class="unknown", deduplicable_integration_checks=(),
-                 check_oracle_version=None, check_toolchain_fingerprint=None):
+                 check_oracle_version=None, check_toolchain_fingerprint=None, goal_store=None):
         self.repo = Path(repo).resolve()
         self.plan = validate(plan)
         self.root = Path(run_dir).resolve()
+        self.goal_store = goal_store
         self.worker = worker
         if type(max_workers) is not int or not 1 <= max_workers <= 8:
             raise ValueError("max_workers must be 1..8 (start at 1 for a local model)")
@@ -340,6 +341,8 @@ class Orchestrator:
 
     def write_goal(self):
         goal = self.state["goal"]
+        if self.goal_store is not None and goal.get("id"):
+            self.goal_store.record_run(self.repo, goal, self.state["run_id"])
         (self.root / "GOAL.md").write_text(
             "# Goal\n\n"
             f"Objective: {goal['objective']}\n\n"

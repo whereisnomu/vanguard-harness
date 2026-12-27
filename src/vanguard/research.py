@@ -41,8 +41,10 @@ def validate_workspace_request(repo, slug, question):
     return _workspace_path(repo, slug)
 
 
-def init_workspace(repo, slug, question, *, requirements_spec=None):
+def init_workspace(repo, slug, question, *, requirements_spec=None, goal_id=None):
     repo, target = validate_workspace_request(repo, slug, question)
+    if goal_id is not None and (not isinstance(goal_id, str) or not re.fullmatch(r"[0-9a-f]{12}", goal_id)):
+        raise ValueError("Invalid goal ID")
     if requirements_spec is None:
         from .requirements_formalizer import require_ready
         requirements_spec = require_ready(question, kind="research")["spec_block"]
@@ -61,6 +63,8 @@ def init_workspace(repo, slug, question, *, requirements_spec=None):
         "open_questions": [],
         "budget": {"max_sessions": None, "max_minutes": None, "max_model_calls": None},
     }
+    if goal_id is not None:
+        state["goal_id"] = goal_id
     files = {
         "README.md": f"""# Research: {slug}
 
@@ -204,6 +208,9 @@ def validate_workspace(workspace):
             or not isinstance(state.get("updated_at"), str) or not isinstance(state.get("next_action"), str)
             or not isinstance(state.get("done"), list) or not isinstance(state.get("open_questions"), list)):
         raise ValueError("Research state is missing required fields or contains an invalid phase")
+    if "goal_id" in state and (not isinstance(state["goal_id"], str)
+                               or not re.fullmatch(r"[0-9a-f]{12}", state["goal_id"])):
+        raise ValueError("Invalid research goal ID")
     events = _records(root / "events.jsonl")
     if not events or events[0].get("event") != "research_initialized":
         raise ValueError("Research event journal must start with research_initialized")
@@ -283,7 +290,8 @@ def validate_workspace(workspace):
 def status(workspace):
     result = validate_workspace(workspace)
     state = json.loads((Path(workspace) / "state.json").read_text(encoding="utf-8"))
-    return {**result, "question": state["question"], "updated_at": state["updated_at"],
+    return {**result, **({"goal_id": state["goal_id"]} if "goal_id" in state else {}),
+            "question": state["question"], "updated_at": state["updated_at"],
             "next_action": state["next_action"], "open_questions": state["open_questions"],
             "done": state["done"], "budget": state["budget"]}
 

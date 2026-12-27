@@ -112,7 +112,8 @@ def test_cli_import_calls_prepare_task_once_without_run_route(tmp_path, monkeypa
     calls = []
     monkeypatch.setattr(cli, "config", lambda _: ({}, client_sessions.ROOT))
 
-    def prepare(service, repo_path, request, profile=None):
+    def prepare(service, repo_path, request, profile=None, goal_id=None):
+        assert goal_id
         calls.append((repo_path, request, profile))
         return {"task_id": "planned-once", "status": "planned"}
 
