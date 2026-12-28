@@ -9,6 +9,7 @@ import re
 import statistics
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -17,6 +18,7 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from vanguard.agents import make_plan  # noqa: E402
 from vanguard.code_search import search_code  # noqa: E402
+from vanguard.sessions import Session  # noqa: E402
 from vanguard.xml_context import planner_xml  # noqa: E402
 
 DATA = ROOT / "benchmarks/agent-speed"
@@ -155,17 +157,62 @@ def compare_controller(scenario):
                 revision=subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip())
 
 
+def search_input(engine="python", query="queue", **options):
+    return search_code(DATA, ["scenarios.json"], query, private=lambda _: False,
+                       engine=engine, **options)
+
+
+def compare_reads(scenario):
+    rows = []
+    for _ in range(config()["repeats"]):
+        with tempfile.TemporaryDirectory() as run:
+            session = Session({"id": "fixture"}, DATA, {"spec": "queue", "run_dir": run}, [])
+            start = time.perf_counter()
+            original = search_input()
+            baseline_seconds = time.perf_counter() - start
+            start = time.perf_counter()
+            if scenario == "search":
+                result = search_input(mode="range", query="2-3", path="scenarios.json")
+                expected = [(m["line"], m["context"][m["line"] - m["context_start"]])
+                            for m in original["matches"]]
+                complete = result["complete"] and expected == [
+                    (m["line"] + i, line) for m in result["matches"] for i, line in enumerate(m["context"])]
+                full = len(json.dumps(original).encode())
+                sent = len(json.dumps(result).encode())
+                calls = 1
+            else:
+                calls = 3
+                for i in range(calls):
+                    result = search_input()
+                    session.finish_tool({"id": str(i), "function": {"name": "search_code"}},
+                                        result, args={"query": "queue"})
+                saved = json.loads(session.path.read_text(encoding="utf8"))
+                sent = sum(len(m["content"].encode()) for m in saved["messages"])
+                full = calls * len(json.dumps(original).encode())
+                complete = all(e["result"] == original for e in saved["events"])
+                baseline_seconds = None  # full payload size only, no historical session timing
+            if not complete or not original["complete"] or not original["matches"] or sent >= full:
+                raise ValueError("Incomplete or unreduced fixture response")
+            rows.append(dict(MISSING, seconds=time.perf_counter()-start, baseline_seconds=baseline_seconds,
+                             full_bytes=full, context_bytes=sent, complete=complete,
+                             tool_calls=calls, reads=calls*result["files"]))
+    elapsed = [r["seconds"] for r in rows]
+    return dict(scenario=scenario, config=config(), rows=rows, median_seconds=statistics.median(elapsed),
+                spread_seconds=max(elapsed)-min(elapsed))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("mode", choices=["baseline", "compare", "verify"])
     parser.add_argument("--baseline-only", action="store_true")
     parser.add_argument("--baseline", type=Path, default=BASE)
-    parser.add_argument("--scenario", choices=["checks", "scheduling"])
+    parser.add_argument("--scenario", choices=["checks", "scheduling", "search", "context"])
     args = parser.parse_args()
     if args.scenario:
         if args.mode != "compare":
             parser.error("--scenario requires compare")
-        print(json.dumps(compare_controller(args.scenario)))
+        compare = compare_reads if args.scenario in ("search", "context") else compare_controller
+        print(json.dumps(compare(args.scenario)))
         return
     if args.mode == "baseline":
         data = measure()
