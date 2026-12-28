@@ -881,8 +881,37 @@ class LocalWorker:
                                edited_bytes(target, args["old_text"], args["new_text"]))
                     after = hashlib.sha256(content).hexdigest()
                 session.start_tool(call, before, after)
-                value = ({"already_in_context": True, "tool_call_id": cached_call, "path": args["path"]}
-                         if cached_call else self.dispatch(name, args, task, directory, context))
+                try:
+                    value = ({"already_in_context": True, "tool_call_id": cached_call, "path": args["path"]}
+                             if cached_call else self.dispatch(name, args, task, directory, context))
+                except OSError:
+                    if not policy or name != "search_code":
+                        raise
+                    policy.finish(correlation, "error")
+                    correlation = None
+                    if ("list_files" not in policy.envelope["allowed_tools"]
+                            or not self.tool_in_scope("list_files", {}, task, directory)):
+                        raise DispatchStopped("Search unavailable; no authorized alternative") from None
+                    if context.get("cancel") is not None and context["cancel"].is_set():
+                        session.pause("Stopped before the alternative read route")
+                    if context.get("budget_step"):
+                        context["budget_step"]("tool")
+                    alternative = policy.begin("tool", tool="list_files",
+                                               scope_ok=self.tool_in_scope("list_files", {}, task, directory))
+                    try:
+                        listing = self.dispatch("list_files", {}, task, directory, context)
+                    except OSError as error:
+                        policy.finish(alternative, "error")
+                        raise DispatchStopped("Search and authorized alternative unavailable") from error
+                    except BaseException:
+                        policy.finish(alternative, "error")
+                        raise
+                    policy.finish(alternative, "returned")
+                    if "path" in args:
+                        prefix = args["path"].replace("\\", "/").rstrip("/")
+                        listing = {**listing, "files": [p for p in listing["files"]
+                                                       if p == prefix or p.startswith(prefix + "/")]}
+                    value = {**listing, "fallback_from": "search_code"}
                 if read_key is not None and not cached_call:
                     # Do not cache a window if the file changed during the read.
                     if cache.key(project_path(directory, args["path"]), args, data["session"]) != read_key:
