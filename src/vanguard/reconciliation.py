@@ -10,7 +10,7 @@ from pathlib import Path
 from .app_transactions import AppTransactionJournal
 from .contracts import validate
 from .control_plane import POLICY_VERSION, ControlPlaneLog, RunEnvelopes, digest, validate_run_envelope
-from .dispatch_evidence import (DispatchIdentityMismatch, dispatch_totals, read_dispatch_rows,
+from .dispatch_evidence import (DispatchIdentityMismatch, DispatchStopped, dispatch_totals, read_dispatch_rows,
                                 unfinished_dispatches)
 from .evaluation import Evaluation, is_link, revision
 from .handoffs import HandoffStore
@@ -437,9 +437,11 @@ def dispatch_resume_blocker(run_dir):
         rows = _dispatch_rows(path, state)
         if unfinished_dispatches(rows):
             return {"blocker": "dispatch_requires_reconcile",
+                    "diagnostic": "Unfinished dispatches require reconciliation before resuming.",
                     "next_action": "Inspect unfinished actions and reconcile their effects before resuming."}
-    except (OSError, ValueError, TypeError, KeyError):
+    except (OSError, ValueError, TypeError, KeyError) as error:
         return {"blocker": "dispatch_journal_invalid",
+                "diagnostic": str(error) if isinstance(error, DispatchStopped) else "Dispatch journal is invalid.",
                 "next_action": "Inspect the dispatch journal and run identity before resuming."}
     return None
 

@@ -6,6 +6,20 @@ from vanguard.dispatch_evidence import DispatchJournal, TaskDispatch
 import pytest
 
 from vanguard.reconciliation import _Report, _check_dispatch, candidate_dispatch, dispatch_resume_blocker
+from vanguard.sessions import Session, UncertainAction
+
+
+def test_uncommitted_redacted_reframe_remains_uncertain(tmp_path):
+    work = tmp_path / "work"
+    work.mkdir()
+    task = {"id": "task"}
+    context = {"run_dir": str(tmp_path / "run"), "spec": "fixture"}
+    session = Session(task, work, context, [])
+    session.start_tool({"id": "1", "function": {"name": "reframe", "arguments": '{"fact":"secret"}'}})
+    resumed = Session(task, work, context, [])
+    with pytest.raises(UncertainAction):
+        resumed.recover()
+    assert resumed.data["inflight"]["call"]["id"] == "1"
 
 
 def setup_journal(root):
