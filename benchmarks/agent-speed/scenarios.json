@@ -1,0 +1,5 @@
+{
+  "feature": [["filter", "Implement queue filter", "queue"], ["cli", "Expose filter via CLI", "queue"], ["tests", "Test queue filter and document CLI", "queue"]],
+  "independent": [["queue", "Implement queue", "queue"], ["ledger", "Implement ledger", "ledger"]],
+  "chain": [["schema", "Define schema", "schema"], ["reader", "Read schema", "reader"], ["report", "Render report", "report"]]
+}
