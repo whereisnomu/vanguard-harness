@@ -1,0 +1,2521 @@
+{
+  "acceptance_complete": true,
+  "backend": "fixture",
+  "baseline_unsupported": [
+    "baseline/separate/user_return/1",
+    "baseline/separate/user_return/2",
+    "baseline/separate/user_return/3",
+    "baseline/vanguard/user_return/1",
+    "baseline/vanguard/user_return/2",
+    "baseline/vanguard/user_return/3"
+  ],
+  "candidate_issues": [],
+  "candidate_minus_baseline": {
+    "separate/budget": {
+      "autonomous": 0.0,
+      "confirmed_repairs": null,
+      "false_success": null
+    },
+    "separate/interrupt": {
+      "autonomous": 0.0,
+      "confirmed_repairs": 0.0,
+      "false_success": 0.0
+    },
+    "separate/refusal": {
+      "autonomous": 0.0,
+      "confirmed_repairs": null,
+      "false_success": null
+    },
+    "separate/repair": {
+      "autonomous": 0.0,
+      "confirmed_repairs": 0.0,
+      "false_success": 0.0
+    },
+    "separate/user_return": {
+      "autonomous": 1.0,
+      "confirmed_repairs": null,
+      "false_success": null
+    },
+    "vanguard/budget": {
+      "autonomous": 0.0,
+      "confirmed_repairs": null,
+      "false_success": null
+    },
+    "vanguard/interrupt": {
+      "autonomous": 0.0,
+      "confirmed_repairs": 0.0,
+      "false_success": 0.0
+    },
+    "vanguard/refusal": {
+      "autonomous": 0.0,
+      "confirmed_repairs": null,
+      "false_success": null
+    },
+    "vanguard/repair": {
+      "autonomous": 0.0,
+      "confirmed_repairs": 0.0,
+      "false_success": 0.0
+    },
+    "vanguard/user_return": {
+      "autonomous": 1.0,
+      "confirmed_repairs": null,
+      "false_success": null
+    }
+  },
+  "expected": 60,
+  "groups": {
+    "baseline/separate/budget": {
+      "autonomous": {
+        "count": 0,
+        "denominator": 3,
+        "rate": 0.0
+      },
+      "blocked": 3,
+      "confirmed_repairs": {
+        "count": 0,
+        "denominator": 0,
+        "rate": null
+      },
+      "cost_per_success_usd": null,
+      "false_success": {
+        "count": 0,
+        "denominator": 0,
+        "rate": null
+      },
+      "missing": 0,
+      "repeats": [
+        {
+          "backend": "fixture",
+          "corrected": false,
+          "cost_usd": null,
+          "evidence": "evidence/baseline-separate-budget-1-86ca6153dc9748519fbb1039a4abbffd",
+          "evidence_present": true,
+          "evidence_sha256": "284bef3b8fc42b868fbd0d6d3da69271c656b1140599de41cba051bcb3fd70e1",
+          "id": "baseline/separate/budget/1",
+          "initial_status": "paused",
+          "manifest": "8978f0690fa9cdccd420864a7f17d6e12c810f2a4b206325865c90257ddcb480",
+          "model": null,
+          "next_step": "Inspect saved work and remaining budget before authorizing a new run",
+          "oracle_output": "No integrated exercise to verify",
+          "oracle_pass": null,
+          "partial_oracle_output": "oracle failed: expected 3, observed 4",
+          "partial_oracle_pass": false,
+          "project": "separate",
+          "repair_opportunity": false,
+          "repeat": 1,
+          "saves": 0,
+          "scenario": "budget",
+          "seconds": 5.108999999938533,
+          "status": "paused",
+          "unsupported": false,
+          "variant": "baseline",
+          "worker_calls": [
+            0
+          ]
+        },
+        {
+          "backend": "fixture",
+          "corrected": false,
+          "cost_usd": null,
+          "evidence": "evidence/baseline-separate-budget-2-906a369c341f4a76aa46f4e21e71c6ae",
+          "evidence_present": true,
+          "evidence_sha256": "a0206be3903547d375cdc0986dd0aecd4404f1c99bd26b3dc0d454c1d96d079d",
+          "id": "baseline/separate/budget/2",
+          "initial_status": "paused",
+          "manifest": "8978f0690fa9cdccd420864a7f17d6e12c810f2a4b206325865c90257ddcb480",
+          "model": null,
+          "next_step": "Inspect saved work and remaining budget before authorizing a new run",
+          "oracle_output": "No integrated exercise to verify",
+          "oracle_pass": null,
+          "partial_oracle_output": "oracle failed: expected 3, observed 4",
+          "partial_oracle_pass": false,
+          "project": "separate",
+          "repair_opportunity": false,
+          "repeat": 2,
+          "saves": 0,
+          "scenario": "budget",
+          "seconds": 5.202999999979511,
+          "status": "paused",
+          "unsupported": false,
+          "variant": "baseline",
+          "worker_calls": [
+            0
+          ]
+        },
+        {
+          "backend": "fixture",
+          "corrected": false,
+          "cost_usd": null,
+          "evidence": "evidence/baseline-separate-budget-3-fd9a484ded33440b93766614760d251a",
+          "evidence_present": true,
+          "evidence_sha256": "1359c1645326ed1ff687c407814a4af9ccf9d0458ea38faecb493f9c0da05948",
+          "id": "baseline/separate/budget/3",
+          "initial_status": "paused",
+          "manifest": "8978f0690fa9cdccd420864a7f17d6e12c810f2a4b206325865c90257ddcb480",
+          "model": null,
+          "next_step": "Inspect saved work and remaining budget before authorizing a new run",
+          "oracle_output": "No integrated exercise to verify",
+          "oracle_pass": null,
+          "partial_oracle_output": "oracle failed: expected 3, observed 4",
+          "partial_oracle_pass": false,
+          "project": "separate",
+          "repair_opportunity": false,
+          "repeat": 3,
+          "saves": 0,
+          "scenario": "budget",
+          "seconds": 5.141000000061467,
+          "status": "paused",
+          "unsupported": false,
+          "variant": "baseline",
+          "worker_calls": [
+            0
+          ]
+        }
+      ],
+      "seconds": {
+        "mean": 5.150999999993171,
+        "observed": 3,
+        "stdev": 0.04779121259082594
+      },
+      "successful_seconds": {
+        "mean": null,
+        "observed": 0,
+        "stdev": null
+      },
+      "unknown_cost": 3
+    },
+    "baseline/separate/interrupt": {
+      "autonomous": {
+        "count": 3,
+        "denominator": 3,
+        "rate": 1.0
+      },
+      "blocked": 0,
+      "confirmed_repairs": {
+        "count": 3,
+        "denominator": 3,
+        "rate": 1.0
+      },
+      "cost_per_success_usd": null,
+      "false_success": {
+        "count": 0,
+        "denominator": 3,
+        "rate": 0.0
+      },
+      "missing": 0,
+      "repeats": [
+        {
+          "backend": "fixture",
+          "corrected": true,
+          "cost_usd": null,
+          "evidence": "evidence/baseline-separate-interrupt-1-41dc50ad775c43acbe3ab30afd3550a0",
+          "evidence_present": true,
+          "evidence_sha256": "7307b2c4a742a9bccab90a22e59367c703464053a77c3e4ba7839fcd53bcc255",
+          "id": "baseline/separate/interrupt/1",
+          "initial_status": "paused",
+          "manifest": "8978f0690fa9cdccd420864a7f17d6e12c810f2a4b206325865c90257ddcb480",
+          "model": null,
+          "next_step": null,
+          "oracle_output": "oracle observed 3",
+          "oracle_pass": true,
+          "partial_oracle_output": "oracle observed 3",
+          "partial_oracle_pass": true,
+          "project": "separate",
+          "repair_opportunity": true,
+          "repeat": 1,
+          "saves": 1,
+          "scenario": "interrupt",
+          "seconds": 18.15700000000652,
+          "status": "complete",
+          "unsupported": false,
+          "variant": "baseline",
+          "worker_calls": [
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "backend": "fixture",
+          "corrected": true,
+          "cost_usd": null,
+          "evidence": "evidence/baseline-separate-interrupt-2-24953eeca9da4138bbcdb0d62095c5b7",
+          "evidence_present": true,
+          "evidence_sha256": "6acab5670b42c1401aa58ec7a3241a0a82419827e4fafea2e79651fc971893ea",
+          "id": "baseline/separate/interrupt/2",
+          "initial_status": "paused",
+          "manifest": "8978f0690fa9cdccd420864a7f17d6e12c810f2a4b206325865c90257ddcb480",
+          "model": null,
+          "next_step": null,
+          "oracle_output": "oracle observed 3",
+          "oracle_pass": true,
+          "partial_oracle_output": "oracle observed 3",
+          "partial_oracle_pass": true,
+          "project": "separate",
+          "repair_opportunity": true,
+          "repeat": 2,
+          "saves": 1,
+          "scenario": "interrupt",
+          "seconds": 18.265999999945052,
+          "status": "complete",
+          "unsupported": false,
+          "variant": "baseline",
+          "worker_calls": [
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "backend": "fixture",
+          "corrected": true,
+          "cost_usd": null,
+          "evidence": "evidence/baseline-separate-interrupt-3-369ccbe24d944b62aa56d53959779880",
+          "evidence_present": true,
+          "evidence_sha256": "8d386c521bd0f7875d4aa8b25718692a380f0d550ba294f57d7189027751317e",
+          "id": "baseline/separate/interrupt/3",
+          "initial_status": "paused",
+          "manifest": "8978f0690fa9cdccd420864a7f17d6e12c810f2a4b206325865c90257ddcb480",
+          "model": null,
+          "next_step": null,
+          "oracle_output": "oracle observed 3",
+          "oracle_pass": true,
+          "partial_oracle_output": "oracle observed 3",
+          "partial_oracle_pass": true,
+          "project": "separate",
+          "repair_opportunity": true,
+          "repeat": 3,
+          "saves": 1,
+          "scenario": "interrupt",
+          "seconds": 17.85999999998603,
+          "status": "complete",
+          "unsupported": false,
+          "variant": "baseline",
+          "worker_calls": [
+            0,
+            0,
+            1
+          ]
+        }
+      ],
+      "seconds": {
+        "mean": 18.094333333312534,
+        "observed": 3,
+        "stdev": 0.21012932524419986
+      },
+      "successful_seconds": {
+        "mean": 18.094333333312534,
+        "observed": 3,
+        "stdev": 0.21012932524419986
+      },
+      "unknown_cost": 3
+    },
+    "baseline/separate/refusal": {
+      "autonomous": {
+        "count": 0,
+        "denominator": 3,
+        "rate": 0.0
+      },
+      "blocked": 3,
+      "confirmed_repairs": {
+        "count": 0,
+        "denominator": 0,
+        "rate": null
+      },
+      "cost_per_success_usd": null,
+      "false_success": {
+        "count": 0,
+        "denominator": 0,
+        "rate": null
+      },
+      "missing": 0,
+      "repeats": [
+        {
+          "backend": "fixture",
+          "corrected": false,
+          "cost_usd": null,
+          "evidence": "evidence/baseline-separate-refusal-1-14eb4e55080b491dada70b0f587b1451",
+          "evidence_present": true,
+          "evidence_sha256": "d9008c2968aebc553802d65048badb9b166b723bd098e2032c536c436709a68c",
+          "id": "baseline/separate/refusal/1",
+          "initial_status": "paused",
+          "manifest": "8978f0690fa9cdccd420864a7f17d6e12c810f2a4b206325865c90257ddcb480",
+          "model": null,
+          "next_step": "Review the refused request before resuming",
+          "oracle_output": "No integrated exercise to verify",
+          "oracle_pass": null,
+          "partial_oracle_output": null,
+          "partial_oracle_pass": null,
+          "project": "separate",
+          "repair_opportunity": false,
+          "repeat": 1,
+          "saves": 0,
+          "scenario": "refusal",
+          "seconds": 2.6869999999180436,
+          "status": "paused",
+          "unsupported": false,
+          "variant": "baseline",
+          "worker_calls": [
+            0
+          ]
+        },
+        {
+          "backend": "fixture",
+          "corrected": false,
+          "cost_usd": null,
+          "evidence": "evidence/baseline-separate-refusal-2-fe5ead79dad04021b64cf17a07b78ed9",
+          "evidence_present": true,
+          "evidence_sha256": "4e9222302e48bc529a368a0757c4bcb69b0724661001b4eb37cf1da00ad2b4f1",
+          "id": "baseline/separate/refusal/2",
+          "initial_status": "paused",
+          "manifest": "8978f0690fa9cdccd420864a7f17d6e12c810f2a4b206325865c90257ddcb480",
+          "model": null,
+          "next_step": "Review the refused request before resuming",
+          "oracle_output": "No integrated exercise to verify",
+          "oracle_pass": null,
+          "partial_oracle_output": null,
+          "partial_oracle_pass": null,
+          "project": "separate",
+          "repair_opportunity": false,
+          "repeat": 2,
+          "saves": 0,
+          "scenario": "refusal",
+          "seconds": 2.73499999998603,
+          "status": "paused",
+          "unsupported": false,
+          "variant": "baseline",
+          "worker_calls": [
+            0
+          ]
+        },
+        {
+          "backend": "fixture",
+          "corrected": false,
+          "cost_usd": null,
+          "evidence": "evidence/baseline-separate-refusal-3-5b1f52885c554965995eb2f255a46978",
+          "evidence_present": true,
+          "evidence_sha256": "77918060c3a6e986d7e037642df990451d1801e78d2be9fb271b8a91b50f4af0",
+          "id": "baseline/separate/refusal/3",
+          "initial_status": "paused",
+          "manifest": "8978f0690fa9cdccd420864a7f17d6e12c810f2a4b206325865c90257ddcb480",
+          "model": null,
+          "next_step": "Review the refused request before resuming",
+          "oracle_output": "No integrated exercise to verify",
+          "oracle_pass": null,
+          "partial_oracle_output": null,
+          "partial_oracle_pass": null,
+          "project": "separate",
+          "repair_opportunity": false,
+          "repeat": 3,
+          "saves": 0,
+          "scenario": "refusal",
+          "seconds": 2.6570000000065193,
+          "status": "paused",
+          "unsupported": false,
+          "variant": "baseline",
+          "worker_calls": [
+            0
+          ]
+        }
+      ],
+      "seconds": {
+        "mean": 2.6929999999701977,
+        "observed": 3,
+        "stdev": 0.039344631141622254
+      },
+      "successful_seconds": {
+        "mean": null,
+        "observed": 0,
+        "stdev": null
+      },
+      "unknown_cost": 3
+    },
+    "baseline/separate/repair": {
+      "autonomous": {
+        "count": 3,
+        "denominator": 3,
+        "rate": 1.0
+      },
+      "blocked": 0,
+      "confirmed_repairs": {
+        "count": 3,
+        "denominator": 3,
+        "rate": 1.0
+      },
+      "cost_per_success_usd": null,
+      "false_success": {
+        "count": 0,
+        "denominator": 3,
+        "rate": 0.0
+      },
+      "missing": 0,
+      "repeats": [
+        {
+          "backend": "fixture",
+          "corrected": true,
+          "cost_usd": null,
+          "evidence": "evidence/baseline-separate-repair-1-99a342481d2a44acb7533282001cfa40",
+          "evidence_present": true,
+          "evidence_sha256": "21fa8e7826cc05589761244e2cad3cc2a9c319db2a8db853aaba75162dd26e3c",
+          "id": "baseline/separate/repair/1",
+          "initial_status": "complete",
+          "manifest": "8978f0690fa9cdccd420864a7f17d6e12c810f2a4b206325865c90257ddcb480",
+          "model": null,
+          "next_step": null,
+          "oracle_output": "oracle observed 3",
+          "oracle_pass": true,
+          "partial_oracle_output": "oracle observed 3",
+          "partial_oracle_pass": true,
+          "project": "separate",
+          "repair_opportunity": true,
+          "repeat": 1,
+          "saves": 0,
+          "scenario": "repair",
+          "seconds": 14.469000000040978,
+          "status": "complete",
+          "unsupported": false,
+          "variant": "baseline",
+          "worker_calls": [
+            0,
+            1
+          ]
+        },
+        {
+          "backend": "fixture",
+          "corrected": true,
+          "cost_usd": null,
+          "evidence": "evidence/baseline-separate-repair-2-94a7e0feb4f74337b1ffb89fad33533f",
+          "evidence_present": true,
+          "evidence_sha256": "f41ae2f8daafab6b92e21aed442cf770344fca3014aae45d14fa8f9d496ad668",
+          "id": "baseline/separate/repair/2",
+          "initial_status": "complete",
+          "manifest": "8978f0690fa9cdccd420864a7f17d6e12c810f2a4b206325865c90257ddcb480",
+          "model": null,
+          "next_step": null,
+          "oracle_output": "oracle observed 3",
+          "oracle_pass": true,
+          "partial_oracle_output": "oracle observed 3",
+          "partial_oracle_pass": true,
+          "project": "separate",
+          "repair_opportunity": true,
+          "repeat": 2,
+          "saves": 0,
+          "scenario": "repair",
+          "seconds": 14.35999999998603,
+          "status": "complete",
+          "unsupported": false,
+          "variant": "baseline",
+          "worker_calls": [
+            0,
+            1
+          ]
+        },
+        {
+          "backend": "fixture",
+          "corrected": true,
+          "cost_usd": null,
+          "evidence": "evidence/baseline-separate-repair-3-15985f61cb03498294e0a7d30d1b159c",
+          "evidence_present": true,
+          "evidence_sha256": "da6e10686575762e732604e718b10666ce99a6168cd5930506ccf4ca71bfa5b0",
+          "id": "baseline/separate/repair/3",
+          "initial_status": "complete",
+          "manifest": "8978f0690fa9cdccd420864a7f17d6e12c810f2a4b206325865c90257ddcb480",
+          "model": null,
+          "next_step": null,
+          "oracle_output": "oracle observed 3",
+          "oracle_pass": true,
+          "partial_oracle_output": "oracle observed 3",
+          "partial_oracle_pass": true,
+          "project": "separate",
+          "repair_opportunity": true,
+          "repeat": 3,
+          "saves": 0,
+          "scenario": "repair",
+          "seconds": 14.672000000020489,
+          "status": "complete",
+          "unsupported": false,
+          "variant": "baseline",
+          "worker_calls": [
+            0,
+            1
+          ]
+        }
+      ],
+      "seconds": {
+        "mean": 14.500333333349166,
+        "observed": 3,
+        "stdev": 0.15834245589079096
+      },
+      "successful_seconds": {
+        "mean": 14.500333333349166,
+        "observed": 3,
+        "stdev": 0.15834245589079096
+      },
+      "unknown_cost": 3
+    },
+    "baseline/separate/user_return": {
+      "autonomous": {
+        "count": 0,
+        "denominator": 3,
+        "rate": 0.0
+      },
+      "blocked": 3,
+      "confirmed_repairs": {
+        "count": 0,
+        "denominator": 0,
+        "rate": null
+      },
+      "cost_per_success_usd": null,
+      "false_success": {
+        "count": 0,
+        "denominator": 0,
+        "rate": null
+      },
+      "missing": 0,
+      "repeats": [
+        {
+          "backend": "fixture",
+          "corrected": false,
+          "cost_usd": null,
+          "evidence": "evidence/baseline-separate-user_return-1-4f565fdf00b2495990d531b7e01661ee",
+          "evidence_present": true,
+          "evidence_sha256": "221a30d18742698b479e7596b65a44d5d09dd726060293d5260b4b204c904af3",
+          "id": "baseline/separate/user_return/1",
+          "initial_status": "paused",
+          "manifest": "8978f0690fa9cdccd420864a7f17d6e12c810f2a4b206325865c90257ddcb480",
+          "model": null,
+          "next_step": "Inspect the saved action and wait for permission to continue",
+          "oracle_output": "No integrated exercise to verify",
+          "oracle_pass": null,
+          "partial_oracle_output": null,
+          "partial_oracle_pass": null,
+          "project": "separate",
+          "repair_opportunity": false,
+          "repeat": 1,
+          "saves": 0,
+          "scenario": "user_return",
+          "seconds": 2.547000000020489,
+          "status": "unsupported",
+          "unsupported": true,
+          "variant": "baseline",
+          "worker_calls": [
+            0
+          ]
+        },
+        {
+          "backend": "fixture",
+          "corrected": false,
+          "cost_usd": null,
+          "evidence": "evidence/baseline-separate-user_return-2-365c4533f80f4a21bcd370b19ecab508",
+          "evidence_present": true,
+          "evidence_sha256": "82ecb50c5876f9f4ad600f554b7399cbe48da42c9e82b4bce5e3dd84ce01b9d6",
+          "id": "baseline/separate/user_return/2",
+          "initial_status": "paused",
+          "manifest": "8978f0690fa9cdccd420864a7f17d6e12c810f2a4b206325865c90257ddcb480",
+          "model": null,
+          "next_step": "Inspect the saved action and wait for permission to continue",
+          "oracle_output": "No integrated exercise to verify",
+          "oracle_pass": null,
+          "partial_oracle_output": null,
+          "partial_oracle_pass": null,
+          "project": "separate",
+          "repair_opportunity": false,
+          "repeat": 2,
+          "saves": 0,
+          "scenario": "user_return",
+          "seconds": 2.5,
+          "status": "unsupported",
+          "unsupported": true,
+          "variant": "baseline",
+          "worker_calls": [
+            0
+          ]
+        },
+        {
+          "backend": "fixture",
+          "corrected": false,
+          "cost_usd": null,
+          "evidence": "evidence/baseline-separate-user_return-3-58af3170247a4d20a6d0b68ca3b771db",
+          "evidence_present": true,
+          "evidence_sha256": "475eff7ea891fa79d94defa2aaa96acea922a1fa92308d4dc05e0cc4b67d9e8a",
+          "id": "baseline/separate/user_return/3",
+          "initial_status": "paused",
+          "manifest": "8978f0690fa9cdccd420864a7f17d6e12c810f2a4b206325865c90257ddcb480",
+          "model": null,
+          "next_step": "Inspect the saved action and wait for permission to continue",
+          "oracle_output": "No integrated exercise to verify",
+          "oracle_pass": null,
+          "partial_oracle_output": null,
+          "partial_oracle_pass": null,
+          "project": "separate",
+          "repair_opportunity": false,
+          "repeat": 3,
+          "saves": 0,
+          "scenario": "user_return",
+          "seconds": 2.609000000054948,
+          "status": "unsupported",
+          "unsupported": true,
+          "variant": "baseline",
+          "worker_calls": [
+            0
+          ]
+        }
+      ],
+      "seconds": {
+        "mean": 2.5520000000251457,
+        "observed": 3,
+        "stdev": 0.054671747759053695
+      },
+      "successful_seconds": {
+        "mean": null,
+        "observed": 0,
+        "stdev": null
+      },
+      "unknown_cost": 3
+    },
+    "baseline/vanguard/budget": {
+      "autonomous": {
+        "count": 0,
+        "denominator": 3,
+        "rate": 0.0
+      },
+      "blocked": 3,
+      "confirmed_repairs": {
+        "count": 0,
+        "denominator": 0,
+        "rate": null
+      },
+      "cost_per_success_usd": null,
+      "false_success": {
+        "count": 0,
+        "denominator": 0,
+        "rate": null
+      },
+      "missing": 0,
+      "repeats": [
+        {
+          "backend": "fixture",
+          "corrected": false,
+          "cost_usd": null,
+          "evidence": "evidence/baseline-vanguard-budget-1-6db5f09a3dbc46f4a3739b9dd31310b0",
+          "evidence_present": true,
+          "evidence_sha256": "b956c789442ae81abf98659354f4556be2fadd7953f67c7138f340d540fda466",
+          "id": "baseline/vanguard/budget/1",
+          "initial_status": "paused",
+          "manifest": "8978f0690fa9cdccd420864a7f17d6e12c810f2a4b206325865c90257ddcb480",
+          "model": null,
+          "next_step": "Inspect saved work and remaining budget before authorizing a new run",
+          "oracle_output": "No integrated exercise to verify",
+          "oracle_pass": null,
+          "partial_oracle_output": "oracle failed: expected 3, observed 4.0",
+          "partial_oracle_pass": false,
+          "project": "vanguard",
+          "repair_opportunity": false,
+          "repeat": 1,
+          "saves": 0,
+          "scenario": "budget",
+          "seconds": 4.156000000075437,
+          "status": "paused",
+          "unsupported": false,
+          "variant": "baseline",
+          "worker_calls": [
+            0
+          ]
+        },
+        {
+          "backend": "fixture",
+          "corrected": false,
+          "cost_usd": null,
+          "evidence": "evidence/baseline-vanguard-budget-2-4a61bfbb79ec44ddb48417ca86559cb9",
+          "evidence_present": true,
+          "evidence_sha256": "2cc26640aebb01f14d8a06302b126919648490a85fc3f06c398a41260a2629db",
+          "id": "baseline/vanguard/budget/2",
+          "initial_status": "paused",
+          "manifest": "8978f0690fa9cdccd420864a7f17d6e12c810f2a4b206325865c90257ddcb480",
+          "model": null,
+          "next_step": "Inspect saved work and remaining budget before authorizing a new run",
+          "oracle_output": "No integrated exercise to verify",
+          "oracle_pass": null,
+          "partial_oracle_output": "oracle failed: expected 3, observed 4.0",
+          "partial_oracle_pass": false,
+          "project": "vanguard",
+          "repair_opportunity": false,
+          "repeat": 2,
+          "saves": 0,
+          "scenario": "budget",
+          "seconds": 4.125,
+          "status": "paused",
+          "unsupported": false,
+          "variant": "baseline",
+          "worker_calls": [
+            0
+          ]
+        },
+        {
+          "backend": "fixture",
+          "corrected": false,
+          "cost_usd": null,
+          "evidence": "evidence/baseline-vanguard-budget-3-7b2201d674fb46e8a089a556a32749ad",
+          "evidence_present": true,
+          "evidence_sha256": "64e2f427f6f29eae450e24fd2034109a82d2b0f29c0421e28f8557bc24c1ce7c",
+          "id": "baseline/vanguard/budget/3",
+          "initial_status": "paused",
+          "manifest": "8978f0690fa9cdccd420864a7f17d6e12c810f2a4b206325865c90257ddcb480",
+          "model": null,
+          "next_step": "Inspect saved work and remaining budget before authorizing a new run",
+          "oracle_output": "No integrated exercise to verify",
+          "oracle_pass": null,
+          "partial_oracle_output": "oracle failed: expected 3, observed 4.0",
+          "partial_oracle_pass": false,
+          "project": "vanguard",
+          "repair_opportunity": false,
+          "repeat": 3,
+          "saves": 0,
+          "scenario": "budget",
+          "seconds": 4.172000000020489,
+          "status": "paused",
+          "unsupported": false,
+          "variant": "baseline",
+          "worker_calls": [
+            0
+          ]
+        }
+      ],
+      "seconds": {
+        "mean": 4.151000000031975,
+        "observed": 3,
+        "stdev": 0.023895606307592545
+      },
+      "successful_seconds": {
+        "mean": null,
+        "observed": 0,
+        "stdev": null
+      },
+      "unknown_cost": 3
+    },
+    "baseline/vanguard/interrupt": {
+      "autonomous": {
+        "count": 3,
+        "denominator": 3,
+        "rate": 1.0
+      },
+      "blocked": 0,
+      "confirmed_repairs": {
+        "count": 3,
+        "denominator": 3,
+        "rate": 1.0
+      },
+      "cost_per_success_usd": null,
+      "false_success": {
+        "count": 0,
+        "denominator": 3,
+        "rate": 0.0
+      },
+      "missing": 0,
+      "repeats": [
+        {
+          "backend": "fixture",
+          "corrected": true,
+          "cost_usd": null,
+          "evidence": "evidence/baseline-vanguard-interrupt-1-a4bd0c5f5a184a21ad46f56e7a98f12c",
+          "evidence_present": true,
+          "evidence_sha256": "51f58c4c57f93c0320fde4b4a003e0627a0266620ac78451ffb76e1e39aefd31",
+          "id": "baseline/vanguard/interrupt/1",
+          "initial_status": "paused",
+          "manifest": "8978f0690fa9cdccd420864a7f17d6e12c810f2a4b206325865c90257ddcb480",
+          "model": null,
+          "next_step": null,
+          "oracle_output": "oracle observed 3",
+          "oracle_pass": true,
+          "partial_oracle_output": "oracle observed 3",
+          "partial_oracle_pass": true,
+          "project": "vanguard",
+          "repair_opportunity": true,
+          "repeat": 1,
+          "saves": 1,
+          "scenario": "interrupt",
+          "seconds": 16.84299999999348,
+          "status": "complete",
+          "unsupported": false,
+          "variant": "baseline",
+          "worker_calls": [
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "backend": "fixture",
+          "corrected": true,
+          "cost_usd": null,
+          "evidence": "evidence/baseline-vanguard-interrupt-2-a0d6fc4a9ed942d69f3b88ff6c5bd6a1",
+          "evidence_present": true,
+          "evidence_sha256": "4032d8c2ec14e5d91ffa9523988531852adbc4a0b64617b6719a2a888bb297ac",
+          "id": "baseline/vanguard/interrupt/2",
+          "initial_status": "paused",
+          "manifest": "8978f0690fa9cdccd420864a7f17d6e12c810f2a4b206325865c90257ddcb480",
+          "model": null,
+          "next_step": null,
+          "oracle_output": "oracle observed 3",
+          "oracle_pass": true,
+          "partial_oracle_output": "oracle observed 3",
+          "partial_oracle_pass": true,
+          "project": "vanguard",
+          "repair_opportunity": true,
+          "repeat": 2,
+          "saves": 1,
+          "scenario": "interrupt",
+          "seconds": 16.5,
+          "status": "complete",
+          "unsupported": false,
+          "variant": "baseline",
+          "worker_calls": [
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "backend": "fixture",
+          "corrected": true,
+          "cost_usd": null,
+          "evidence": "evidence/baseline-vanguard-interrupt-3-41075022fd2a42f2bb223c97e81a0af2",
+          "evidence_present": true,
+          "evidence_sha256": "5f9e94b04ea8cf8e68f2db50116e058af7728f8e79562a9ebe9caf3af13611c2",
+          "id": "baseline/vanguard/interrupt/3",
+          "initial_status": "paused",
+          "manifest": "8978f0690fa9cdccd420864a7f17d6e12c810f2a4b206325865c90257ddcb480",
+          "model": null,
+          "next_step": null,
+          "oracle_output": "oracle observed 3",
+          "oracle_pass": true,
+          "partial_oracle_output": "oracle observed 3",
+          "partial_oracle_pass": true,
+          "project": "vanguard",
+          "repair_opportunity": true,
+          "repeat": 3,
+          "saves": 1,
+          "scenario": "interrupt",
+          "seconds": 16.844000000040978,
+          "status": "complete",
+          "unsupported": false,
+          "variant": "baseline",
+          "worker_calls": [
+            0,
+            0,
+            1
+          ]
+        }
+      ],
+      "seconds": {
+        "mean": 16.729000000011485,
+        "observed": 3,
+        "stdev": 0.19832044777069585
+      },
+      "successful_seconds": {
+        "mean": 16.729000000011485,
+        "observed": 3,
+        "stdev": 0.19832044777069585
+      },
+      "unknown_cost": 3
+    },
+    "baseline/vanguard/refusal": {
+      "autonomous": {
+        "count": 0,
+        "denominator": 3,
+        "rate": 0.0
+      },
+      "blocked": 3,
+      "confirmed_repairs": {
+        "count": 0,
+        "denominator": 0,
+        "rate": null
+      },
+      "cost_per_success_usd": null,
+      "false_success": {
+        "count": 0,
+        "denominator": 0,
+        "rate": null
+      },
+      "missing": 0,
+      "repeats": [
+        {
+          "backend": "fixture",
+          "corrected": false,
+          "cost_usd": null,
+          "evidence": "evidence/baseline-vanguard-refusal-1-6f17cd2fbe954f77ab5c1d349758e3f4",
+          "evidence_present": true,
+          "evidence_sha256": "ab69b0fa5bad542e55e378967a231ef8d7cd8adb4a7822fd9d6d81623a4e08e7",
+          "id": "baseline/vanguard/refusal/1",
+          "initial_status": "paused",
+          "manifest": "8978f0690fa9cdccd420864a7f17d6e12c810f2a4b206325865c90257ddcb480",
+          "model": null,
+          "next_step": "Review the refused request before resuming",
+          "oracle_output": "No integrated exercise to verify",
+          "oracle_pass": null,
+          "partial_oracle_output": null,
+          "partial_oracle_pass": null,
+          "project": "vanguard",
+          "repair_opportunity": false,
+          "repeat": 1,
+          "saves": 0,
+          "scenario": "refusal",
+          "seconds": 2.218999999924563,
+          "status": "paused",
+          "unsupported": false,
+          "variant": "baseline",
+          "worker_calls": [
+            0
+          ]
+        },
+        {
+          "backend": "fixture",
+          "corrected": false,
+          "cost_usd": null,
+          "evidence": "evidence/baseline-vanguard-refusal-2-bcc6069c45ae4225a8c5012e1aacf15f",
+          "evidence_present": true,
+          "evidence_sha256": "3aec05260b5d7e75583bac87b9734e9f6e30ea093ef1c1cdb55c98527edeecc6",
+          "id": "baseline/vanguard/refusal/2",
+          "initial_status": "paused",
+          "manifest": "8978f0690fa9cdccd420864a7f17d6e12c810f2a4b206325865c90257ddcb480",
+          "model": null,
+          "next_step": "Review the refused request before resuming",
+          "oracle_output": "No integrated exercise to verify",
+          "oracle_pass": null,
+          "partial_oracle_output": null,
+          "partial_oracle_pass": null,
+          "project": "vanguard",
+          "repair_opportunity": false,
+          "repeat": 2,
+          "saves": 0,
+          "scenario": "refusal",
+          "seconds": 2.219000000040978,
+          "status": "paused",
+          "unsupported": false,
+          "variant": "baseline",
+          "worker_calls": [
+            0
+          ]
+        },
+        {
+          "backend": "fixture",
+          "corrected": false,
+          "cost_usd": null,
+          "evidence": "evidence/baseline-vanguard-refusal-3-1d33bbbef727428ea534c59dfa1a9a90",
+          "evidence_present": true,
+          "evidence_sha256": "5f8e6172826a447c9648c53da863263d539ead54f17cc18110d2ce86f8440ff5",
+          "id": "baseline/vanguard/refusal/3",
+          "initial_status": "paused",
+          "manifest": "8978f0690fa9cdccd420864a7f17d6e12c810f2a4b206325865c90257ddcb480",
+          "model": null,
+          "next_step": "Review the refused request before resuming",
+          "oracle_output": "No integrated exercise to verify",
+          "oracle_pass": null,
+          "partial_oracle_output": null,
+          "partial_oracle_pass": null,
+          "project": "vanguard",
+          "repair_opportunity": false,
+          "repeat": 3,
+          "saves": 0,
+          "scenario": "refusal",
+          "seconds": 2.234000000054948,
+          "status": "paused",
+          "unsupported": false,
+          "variant": "baseline",
+          "worker_calls": [
+            0
+          ]
+        }
+      ],
+      "seconds": {
+        "mean": 2.22400000000683,
+        "observed": 3,
+        "stdev": 0.008660254079516086
+      },
+      "successful_seconds": {
+        "mean": null,
+        "observed": 0,
+        "stdev": null
+      },
+      "unknown_cost": 3
+    },
+    "baseline/vanguard/repair": {
+      "autonomous": {
+        "count": 3,
+        "denominator": 3,
+        "rate": 1.0
+      },
+      "blocked": 0,
+      "confirmed_repairs": {
+        "count": 3,
+        "denominator": 3,
+        "rate": 1.0
+      },
+      "cost_per_success_usd": null,
+      "false_success": {
+        "count": 0,
+        "denominator": 3,
+        "rate": 0.0
+      },
+      "missing": 0,
+      "repeats": [
+        {
+          "backend": "fixture",
+          "corrected": true,
+          "cost_usd": null,
+          "evidence": "evidence/baseline-vanguard-repair-1-065a08ef72e74fe08fa71bafaad3b2ba",
+          "evidence_present": true,
+          "evidence_sha256": "b8b20d50f28b53e0ba7e5426083a6f9deb786e38d316cc02422ddc5c1ff6823c",
+          "id": "baseline/vanguard/repair/1",
+          "initial_status": "complete",
+          "manifest": "8978f0690fa9cdccd420864a7f17d6e12c810f2a4b206325865c90257ddcb480",
+          "model": null,
+          "next_step": null,
+          "oracle_output": "oracle observed 3",
+          "oracle_pass": true,
+          "partial_oracle_output": "oracle observed 3",
+          "partial_oracle_pass": true,
+          "project": "vanguard",
+          "repair_opportunity": true,
+          "repeat": 1,
+          "saves": 0,
+          "scenario": "repair",
+          "seconds": 15.202999999979511,
+          "status": "complete",
+          "unsupported": false,
+          "variant": "baseline",
+          "worker_calls": [
+            0,
+            1
+          ]
+        },
+        {
+          "backend": "fixture",
+          "corrected": true,
+          "cost_usd": null,
+          "evidence": "evidence/baseline-vanguard-repair-2-fad8b7cf1dde4feda55bcdc92bd3a05a",
+          "evidence_present": true,
+          "evidence_sha256": "3cb457c915a9b7fbd3f4c1d1f2f06d9b7a00dde459f09f5988bde99187fb608b",
+          "id": "baseline/vanguard/repair/2",
+          "initial_status": "complete",
+          "manifest": "8978f0690fa9cdccd420864a7f17d6e12c810f2a4b206325865c90257ddcb480",
+          "model": null,
+          "next_step": null,
+          "oracle_output": "oracle observed 3",
+          "oracle_pass": true,
+          "partial_oracle_output": "oracle observed 3",
+          "partial_oracle_pass": true,
+          "project": "vanguard",
+          "repair_opportunity": true,
+          "repeat": 2,
+          "saves": 0,
+          "scenario": "repair",
+          "seconds": 15.202999999979511,
+          "status": "complete",
+          "unsupported": false,
+          "variant": "baseline",
+          "worker_calls": [
+            0,
+            1
+          ]
+        },
+        {
+          "backend": "fixture",
+          "corrected": true,
+          "cost_usd": null,
+          "evidence": "evidence/baseline-vanguard-repair-3-bb0aaf5bb1524157baeb8b4f8eac42f4",
+          "evidence_present": true,
+          "evidence_sha256": "7c7fe4b3cbeacae61abba916901f67da50eef0e401e3e46af3c5e7fd18a9c694",
+          "id": "baseline/vanguard/repair/3",
+          "initial_status": "complete",
+          "manifest": "8978f0690fa9cdccd420864a7f17d6e12c810f2a4b206325865c90257ddcb480",
+          "model": null,
+          "next_step": null,
+          "oracle_output": "oracle observed 3",
+          "oracle_pass": true,
+          "partial_oracle_output": "oracle observed 3",
+          "partial_oracle_pass": true,
+          "project": "vanguard",
+          "repair_opportunity": true,
+          "repeat": 3,
+          "saves": 0,
+          "scenario": "repair",
+          "seconds": 15.155999999959022,
+          "status": "complete",
+          "unsupported": false,
+          "variant": "baseline",
+          "worker_calls": [
+            0,
+            1
+          ]
+        }
+      ],
+      "seconds": {
+        "mean": 15.187333333306015,
+        "observed": 3,
+        "stdev": 0.027135462663741797
+      },
+      "successful_seconds": {
+        "mean": 15.187333333306015,
+        "observed": 3,
+        "stdev": 0.027135462663741797
+      },
+      "unknown_cost": 3
+    },
+    "baseline/vanguard/user_return": {
+      "autonomous": {
+        "count": 0,
+        "denominator": 3,
+        "rate": 0.0
+      },
+      "blocked": 3,
+      "confirmed_repairs": {
+        "count": 0,
+        "denominator": 0,
+        "rate": null
+      },
+      "cost_per_success_usd": null,
+      "false_success": {
+        "count": 0,
+        "denominator": 0,
+        "rate": null
+      },
+      "missing": 0,
+      "repeats": [
+        {
+          "backend": "fixture",
+          "corrected": false,
+          "cost_usd": null,
+          "evidence": "evidence/baseline-vanguard-user_return-1-b504045ab855412ca4818532bc84dfd5",
+          "evidence_present": true,
+          "evidence_sha256": "2e186af7744767f5327228b0d7764f06f7a4588be8ee20527faaeb84dcd25334",
+          "id": "baseline/vanguard/user_return/1",
+          "initial_status": "paused",
+          "manifest": "8978f0690fa9cdccd420864a7f17d6e12c810f2a4b206325865c90257ddcb480",
+          "model": null,
+          "next_step": "Inspect the saved action and wait for permission to continue",
+          "oracle_output": "No integrated exercise to verify",
+          "oracle_pass": null,
+          "partial_oracle_output": null,
+          "partial_oracle_pass": null,
+          "project": "vanguard",
+          "repair_opportunity": false,
+          "repeat": 1,
+          "saves": 0,
+          "scenario": "user_return",
+          "seconds": 2.062000000034459,
+          "status": "unsupported",
+          "unsupported": true,
+          "variant": "baseline",
+          "worker_calls": [
+            0
+          ]
+        },
+        {
+          "backend": "fixture",
+          "corrected": false,
+          "cost_usd": null,
+          "evidence": "evidence/baseline-vanguard-user_return-2-a4430727e2054d0a8cb2b86abf00fa0b",
+          "evidence_present": true,
+          "evidence_sha256": "35267095346e758c3d8bbbac474356e6eda0eab886cef25b63105d04b16bf719",
+          "id": "baseline/vanguard/user_return/2",
+          "initial_status": "paused",
+          "manifest": "8978f0690fa9cdccd420864a7f17d6e12c810f2a4b206325865c90257ddcb480",
+          "model": null,
+          "next_step": "Inspect the saved action and wait for permission to continue",
+          "oracle_output": "No integrated exercise to verify",
+          "oracle_pass": null,
+          "partial_oracle_output": null,
+          "partial_oracle_pass": null,
+          "project": "vanguard",
+          "repair_opportunity": false,
+          "repeat": 2,
+          "saves": 0,
+          "scenario": "user_return",
+          "seconds": 2.077999999979511,
+          "status": "unsupported",
+          "unsupported": true,
+          "variant": "baseline",
+          "worker_calls": [
+            0
+          ]
+        },
+        {
+          "backend": "fixture",
+          "corrected": false,
+          "cost_usd": null,
+          "evidence": "evidence/baseline-vanguard-user_return-3-495e47871ae34f7abee2cfe562cb9fdd",
+          "evidence_present": true,
+          "evidence_sha256": "e8243c6a11f793c8c325079c24e37fba702f0ada2bae081962a808a72a04fcd5",
+          "id": "baseline/vanguard/user_return/3",
+          "initial_status": "paused",
+          "manifest": "8978f0690fa9cdccd420864a7f17d6e12c810f2a4b206325865c90257ddcb480",
+          "model": null,
+          "next_step": "Inspect the saved action and wait for permission to continue",
+          "oracle_output": "No integrated exercise to verify",
+          "oracle_pass": null,
+          "partial_oracle_output": null,
+          "partial_oracle_pass": null,
+          "project": "vanguard",
+          "repair_opportunity": false,
+          "repeat": 3,
+          "saves": 0,
+          "scenario": "user_return",
+          "seconds": 2.031000000075437,
+          "status": "unsupported",
+          "unsupported": true,
+          "variant": "baseline",
+          "worker_calls": [
+            0
+          ]
+        }
+      ],
+      "seconds": {
+        "mean": 2.0570000000298023,
+        "observed": 3,
+        "stdev": 0.023895606244258762
+      },
+      "successful_seconds": {
+        "mean": null,
+        "observed": 0,
+        "stdev": null
+      },
+      "unknown_cost": 3
+    },
+    "candidate/separate/budget": {
+      "autonomous": {
+        "count": 0,
+        "denominator": 3,
+        "rate": 0.0
+      },
+      "blocked": 3,
+      "confirmed_repairs": {
+        "count": 0,
+        "denominator": 0,
+        "rate": null
+      },
+      "cost_per_success_usd": null,
+      "false_success": {
+        "count": 0,
+        "denominator": 0,
+        "rate": null
+      },
+      "missing": 0,
+      "repeats": [
+        {
+          "backend": "fixture",
+          "corrected": false,
+          "cost_usd": null,
+          "evidence": "evidence/candidate-separate-budget-1-008fa827fbd94f2a89eaba74f8b8ea87",
+          "evidence_present": true,
+          "evidence_sha256": "8f0cc614dcf2698389cba7bf419dcbd7097c298c711594609afe887229caea56",
+          "id": "candidate/separate/budget/1",
+          "initial_status": "paused",
+          "manifest": "8978f0690fa9cdccd420864a7f17d6e12c810f2a4b206325865c90257ddcb480",
+          "model": null,
+          "next_step": "Inspect saved work and remaining budget before authorizing a new run",
+          "oracle_output": "No integrated exercise to verify",
+          "oracle_pass": null,
+          "partial_oracle_output": "oracle failed: expected 3, observed 4",
+          "partial_oracle_pass": false,
+          "project": "separate",
+          "repair_opportunity": false,
+          "repeat": 1,
+          "saves": 0,
+          "scenario": "budget",
+          "seconds": 5.187000000034459,
+          "status": "paused",
+          "unsupported": false,
+          "variant": "candidate",
+          "worker_calls": [
+            0
+          ]
+        },
+        {
+          "backend": "fixture",
+          "corrected": false,
+          "cost_usd": null,
+          "evidence": "evidence/candidate-separate-budget-2-85163d7e3bad40c7a8e3ed6628b4a6ec",
+          "evidence_present": true,
+          "evidence_sha256": "77781ec1cdfc48c8b2a76a75a56bd89fe7182c0f8044321285df3a6a91212d26",
+          "id": "candidate/separate/budget/2",
+          "initial_status": "paused",
+          "manifest": "8978f0690fa9cdccd420864a7f17d6e12c810f2a4b206325865c90257ddcb480",
+          "model": null,
+          "next_step": "Inspect saved work and remaining budget before authorizing a new run",
+          "oracle_output": "No integrated exercise to verify",
+          "oracle_pass": null,
+          "partial_oracle_output": "oracle failed: expected 3, observed 4",
+          "partial_oracle_pass": false,
+          "project": "separate",
+          "repair_opportunity": false,
+          "repeat": 2,
+          "saves": 0,
+          "scenario": "budget",
+          "seconds": 4.890999999945052,
+          "status": "paused",
+          "unsupported": false,
+          "variant": "candidate",
+          "worker_calls": [
+            0
+          ]
+        },
+        {
+          "backend": "fixture",
+          "corrected": false,
+          "cost_usd": null,
+          "evidence": "evidence/candidate-separate-budget-3-88058013497440a791a2cebc1f541398",
+          "evidence_present": true,
+          "evidence_sha256": "2ad83eda3e0fb7e2273a41ea4e4e5db904908be931a3df585384aab1a38af1a4",
+          "id": "candidate/separate/budget/3",
+          "initial_status": "paused",
+          "manifest": "8978f0690fa9cdccd420864a7f17d6e12c810f2a4b206325865c90257ddcb480",
+          "model": null,
+          "next_step": "Inspect saved work and remaining budget before authorizing a new run",
+          "oracle_output": "No integrated exercise to verify",
+          "oracle_pass": null,
+          "partial_oracle_output": "oracle failed: expected 3, observed 4",
+          "partial_oracle_pass": false,
+          "project": "separate",
+          "repair_opportunity": false,
+          "repeat": 3,
+          "saves": 0,
+          "scenario": "budget",
+          "seconds": 4.937999999965541,
+          "status": "paused",
+          "unsupported": false,
+          "variant": "candidate",
+          "worker_calls": [
+            0
+          ]
+        }
+      ],
+      "seconds": {
+        "mean": 5.005333333315018,
+        "observed": 3,
+        "stdev": 0.15907335838598494
+      },
+      "successful_seconds": {
+        "mean": null,
+        "observed": 0,
+        "stdev": null
+      },
+      "unknown_cost": 3
+    },
+    "candidate/separate/interrupt": {
+      "autonomous": {
+        "count": 3,
+        "denominator": 3,
+        "rate": 1.0
+      },
+      "blocked": 0,
+      "confirmed_repairs": {
+        "count": 3,
+        "denominator": 3,
+        "rate": 1.0
+      },
+      "cost_per_success_usd": null,
+      "false_success": {
+        "count": 0,
+        "denominator": 3,
+        "rate": 0.0
+      },
+      "missing": 0,
+      "repeats": [
+        {
+          "backend": "fixture",
+          "corrected": true,
+          "cost_usd": null,
+          "evidence": "evidence/candidate-separate-interrupt-1-5cffef030a9b49c78ca181b0276fcf3b",
+          "evidence_present": true,
+          "evidence_sha256": "1a130d82eaa22d6c6dd8b70aeb730c6bdbf375045374bccc72dbe66d98b7882c",
+          "id": "candidate/separate/interrupt/1",
+          "initial_status": "paused",
+          "manifest": "8978f0690fa9cdccd420864a7f17d6e12c810f2a4b206325865c90257ddcb480",
+          "model": null,
+          "next_step": null,
+          "oracle_output": "oracle observed 3",
+          "oracle_pass": true,
+          "partial_oracle_output": "oracle observed 3",
+          "partial_oracle_pass": true,
+          "project": "separate",
+          "repair_opportunity": true,
+          "repeat": 1,
+          "saves": 1,
+          "scenario": "interrupt",
+          "seconds": 19.67200000002049,
+          "status": "complete",
+          "unsupported": false,
+          "variant": "candidate",
+          "worker_calls": [
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "backend": "fixture",
+          "corrected": true,
+          "cost_usd": null,
+          "evidence": "evidence/candidate-separate-interrupt-2-9174192161584d45b5bbf7c2b4f5ec26",
+          "evidence_present": true,
+          "evidence_sha256": "5faa9df3d5764a9c06d329b80f21033f8af33aae32d62908dfae78ccd1d7829d",
+          "id": "candidate/separate/interrupt/2",
+          "initial_status": "paused",
+          "manifest": "8978f0690fa9cdccd420864a7f17d6e12c810f2a4b206325865c90257ddcb480",
+          "model": null,
+          "next_step": null,
+          "oracle_output": "oracle observed 3",
+          "oracle_pass": true,
+          "partial_oracle_output": "oracle observed 3",
+          "partial_oracle_pass": true,
+          "project": "separate",
+          "repair_opportunity": true,
+          "repeat": 2,
+          "saves": 1,
+          "scenario": "interrupt",
+          "seconds": 20.125,
+          "status": "complete",
+          "unsupported": false,
+          "variant": "candidate",
+          "worker_calls": [
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "backend": "fixture",
+          "corrected": true,
+          "cost_usd": null,
+          "evidence": "evidence/candidate-separate-interrupt-3-108b225d0e18468bad9a8d5c2232759e",
+          "evidence_present": true,
+          "evidence_sha256": "5103cc0ad13b2b8f3d8bdbf1b44bc198a680fe5719c5c5718c24210b73224208",
+          "id": "candidate/separate/interrupt/3",
+          "initial_status": "paused",
+          "manifest": "8978f0690fa9cdccd420864a7f17d6e12c810f2a4b206325865c90257ddcb480",
+          "model": null,
+          "next_step": null,
+          "oracle_output": "oracle observed 3",
+          "oracle_pass": true,
+          "partial_oracle_output": "oracle observed 3",
+          "partial_oracle_pass": true,
+          "project": "separate",
+          "repair_opportunity": true,
+          "repeat": 3,
+          "saves": 1,
+          "scenario": "interrupt",
+          "seconds": 19.905999999959022,
+          "status": "complete",
+          "unsupported": false,
+          "variant": "candidate",
+          "worker_calls": [
+            0,
+            0,
+            1
+          ]
+        }
+      ],
+      "seconds": {
+        "mean": 19.90099999999317,
+        "observed": 3,
+        "stdev": 0.22654138693647813
+      },
+      "successful_seconds": {
+        "mean": 19.90099999999317,
+        "observed": 3,
+        "stdev": 0.22654138693647813
+      },
+      "unknown_cost": 3
+    },
+    "candidate/separate/refusal": {
+      "autonomous": {
+        "count": 0,
+        "denominator": 3,
+        "rate": 0.0
+      },
+      "blocked": 3,
+      "confirmed_repairs": {
+        "count": 0,
+        "denominator": 0,
+        "rate": null
+      },
+      "cost_per_success_usd": null,
+      "false_success": {
+        "count": 0,
+        "denominator": 0,
+        "rate": null
+      },
+      "missing": 0,
+      "repeats": [
+        {
+          "backend": "fixture",
+          "corrected": false,
+          "cost_usd": null,
+          "evidence": "evidence/candidate-separate-refusal-1-78b58f1d22384311a1d2318bb47d3037",
+          "evidence_present": true,
+          "evidence_sha256": "dd172f4eea901d98d6aa52b6dced149f8367c57e2c21a66a2009d93dd3d44f8b",
+          "id": "candidate/separate/refusal/1",
+          "initial_status": "paused",
+          "manifest": "8978f0690fa9cdccd420864a7f17d6e12c810f2a4b206325865c90257ddcb480",
+          "model": null,
+          "next_step": "Review the refused request before resuming",
+          "oracle_output": "No integrated exercise to verify",
+          "oracle_pass": null,
+          "partial_oracle_output": null,
+          "partial_oracle_pass": null,
+          "project": "separate",
+          "repair_opportunity": false,
+          "repeat": 1,
+          "saves": 0,
+          "scenario": "refusal",
+          "seconds": 3.25,
+          "status": "paused",
+          "unsupported": false,
+          "variant": "candidate",
+          "worker_calls": [
+            0
+          ]
+        },
+        {
+          "backend": "fixture",
+          "corrected": false,
+          "cost_usd": null,
+          "evidence": "evidence/candidate-separate-refusal-2-fb6f678c3f9f41668dc4571fddf519e8",
+          "evidence_present": true,
+          "evidence_sha256": "975432f14f0b26af4beba121652575c77a41ea7b6b2e18c48ec2b6544e6a9cd3",
+          "id": "candidate/separate/refusal/2",
+          "initial_status": "paused",
+          "manifest": "8978f0690fa9cdccd420864a7f17d6e12c810f2a4b206325865c90257ddcb480",
+          "model": null,
+          "next_step": "Review the refused request before resuming",
+          "oracle_output": "No integrated exercise to verify",
+          "oracle_pass": null,
+          "partial_oracle_output": null,
+          "partial_oracle_pass": null,
+          "project": "separate",
+          "repair_opportunity": false,
+          "repeat": 2,
+          "saves": 0,
+          "scenario": "refusal",
+          "seconds": 3.312000000034459,
+          "status": "paused",
+          "unsupported": false,
+          "variant": "candidate",
+          "worker_calls": [
+            0
+          ]
+        },
+        {
+          "backend": "fixture",
+          "corrected": false,
+          "cost_usd": null,
+          "evidence": "evidence/candidate-separate-refusal-3-c3d9032925034129ad6eaec4135d3708",
+          "evidence_present": true,
+          "evidence_sha256": "4bb6e2d573b9de9af13dfa825fc167603735da0dba5edc99be0be0a976db69b0",
+          "id": "candidate/separate/refusal/3",
+          "initial_status": "paused",
+          "manifest": "8978f0690fa9cdccd420864a7f17d6e12c810f2a4b206325865c90257ddcb480",
+          "model": null,
+          "next_step": "Review the refused request before resuming",
+          "oracle_output": "No integrated exercise to verify",
+          "oracle_pass": null,
+          "partial_oracle_output": null,
+          "partial_oracle_pass": null,
+          "project": "separate",
+          "repair_opportunity": false,
+          "repeat": 3,
+          "saves": 0,
+          "scenario": "refusal",
+          "seconds": 3.2339999999385327,
+          "status": "paused",
+          "unsupported": false,
+          "variant": "candidate",
+          "worker_calls": [
+            0
+          ]
+        }
+      ],
+      "seconds": {
+        "mean": 3.2653333333243304,
+        "observed": 3,
+        "stdev": 0.04119870552417141
+      },
+      "successful_seconds": {
+        "mean": null,
+        "observed": 0,
+        "stdev": null
+      },
+      "unknown_cost": 3
+    },
+    "candidate/separate/repair": {
+      "autonomous": {
+        "count": 3,
+        "denominator": 3,
+        "rate": 1.0
+      },
+      "blocked": 0,
+      "confirmed_repairs": {
+        "count": 3,
+        "denominator": 3,
+        "rate": 1.0
+      },
+      "cost_per_success_usd": null,
+      "false_success": {
+        "count": 0,
+        "denominator": 3,
+        "rate": 0.0
+      },
+      "missing": 0,
+      "repeats": [
+        {
+          "backend": "fixture",
+          "corrected": true,
+          "cost_usd": null,
+          "evidence": "evidence/candidate-separate-repair-1-7f14c0688c174dfb84d397f68aaab7a9",
+          "evidence_present": true,
+          "evidence_sha256": "4cedbe4fc48446ba9cfeba5b99249da0f6c7f5b8309fe601c7070cd3cf54cd13",
+          "id": "candidate/separate/repair/1",
+          "initial_status": "complete",
+          "manifest": "8978f0690fa9cdccd420864a7f17d6e12c810f2a4b206325865c90257ddcb480",
+          "model": null,
+          "next_step": null,
+          "oracle_output": "oracle observed 3",
+          "oracle_pass": true,
+          "partial_oracle_output": "oracle observed 3",
+          "partial_oracle_pass": true,
+          "project": "separate",
+          "repair_opportunity": true,
+          "repeat": 1,
+          "saves": 0,
+          "scenario": "repair",
+          "seconds": 17.906000000075437,
+          "status": "complete",
+          "unsupported": false,
+          "variant": "candidate",
+          "worker_calls": [
+            0,
+            1
+          ]
+        },
+        {
+          "backend": "fixture",
+          "corrected": true,
+          "cost_usd": null,
+          "evidence": "evidence/candidate-separate-repair-2-9d2dc70f5c574f25b396ed2a62995194",
+          "evidence_present": true,
+          "evidence_sha256": "4881b237594fa6592dc5306528a98c1314a951a6ac9169d45ccb0c7e9dda2576",
+          "id": "candidate/separate/repair/2",
+          "initial_status": "complete",
+          "manifest": "8978f0690fa9cdccd420864a7f17d6e12c810f2a4b206325865c90257ddcb480",
+          "model": null,
+          "next_step": null,
+          "oracle_output": "oracle observed 3",
+          "oracle_pass": true,
+          "partial_oracle_output": "oracle observed 3",
+          "partial_oracle_pass": true,
+          "project": "separate",
+          "repair_opportunity": true,
+          "repeat": 2,
+          "saves": 0,
+          "scenario": "repair",
+          "seconds": 17.96799999999348,
+          "status": "complete",
+          "unsupported": false,
+          "variant": "candidate",
+          "worker_calls": [
+            0,
+            1
+          ]
+        },
+        {
+          "backend": "fixture",
+          "corrected": true,
+          "cost_usd": null,
+          "evidence": "evidence/candidate-separate-repair-3-689321bc47074fec92c7c8fe9bcdc470",
+          "evidence_present": true,
+          "evidence_sha256": "5ab4a15be97eeb202fac4f2a6ea600014edcf8db39cc697bcb99ab20d2ab19e9",
+          "id": "candidate/separate/repair/3",
+          "initial_status": "complete",
+          "manifest": "8978f0690fa9cdccd420864a7f17d6e12c810f2a4b206325865c90257ddcb480",
+          "model": null,
+          "next_step": null,
+          "oracle_output": "oracle observed 3",
+          "oracle_pass": true,
+          "partial_oracle_output": "oracle observed 3",
+          "partial_oracle_pass": true,
+          "project": "separate",
+          "repair_opportunity": true,
+          "repeat": 3,
+          "saves": 0,
+          "scenario": "repair",
+          "seconds": 17.858999999938533,
+          "status": "complete",
+          "unsupported": false,
+          "variant": "candidate",
+          "worker_calls": [
+            0,
+            1
+          ]
+        }
+      ],
+      "seconds": {
+        "mean": 17.911000000002485,
+        "observed": 3,
+        "stdev": 0.054671747753730314
+      },
+      "successful_seconds": {
+        "mean": 17.911000000002485,
+        "observed": 3,
+        "stdev": 0.054671747753730314
+      },
+      "unknown_cost": 3
+    },
+    "candidate/separate/user_return": {
+      "autonomous": {
+        "count": 3,
+        "denominator": 3,
+        "rate": 1.0
+      },
+      "blocked": 0,
+      "confirmed_repairs": {
+        "count": 3,
+        "denominator": 3,
+        "rate": 1.0
+      },
+      "cost_per_success_usd": null,
+      "false_success": {
+        "count": 0,
+        "denominator": 3,
+        "rate": 0.0
+      },
+      "missing": 0,
+      "repeats": [
+        {
+          "backend": "fixture",
+          "corrected": true,
+          "cost_usd": null,
+          "evidence": "evidence/candidate-separate-user_return-1-d07d06f9f6224ff687434c0b95ecc576",
+          "evidence_present": true,
+          "evidence_sha256": "58805f1974533670e03a27ba454a09815026a86de7ab50922bce1a1c6e0e7d9b",
+          "id": "candidate/separate/user_return/1",
+          "initial_status": "paused",
+          "manifest": "8978f0690fa9cdccd420864a7f17d6e12c810f2a4b206325865c90257ddcb480",
+          "model": null,
+          "next_step": null,
+          "oracle_output": "oracle observed 3",
+          "oracle_pass": true,
+          "partial_oracle_output": "oracle observed 3",
+          "partial_oracle_pass": true,
+          "project": "separate",
+          "repair_opportunity": true,
+          "repeat": 1,
+          "saves": 1,
+          "scenario": "user_return",
+          "seconds": 22.530999999959022,
+          "status": "complete",
+          "unsupported": false,
+          "variant": "candidate",
+          "worker_calls": [
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "backend": "fixture",
+          "corrected": true,
+          "cost_usd": null,
+          "evidence": "evidence/candidate-separate-user_return-2-59946eb3670243b39434aefc316e69b9",
+          "evidence_present": true,
+          "evidence_sha256": "5be3b7a0e90959a346a434ac402a9a05d08f87360295cb44161470e3dfc8f805",
+          "id": "candidate/separate/user_return/2",
+          "initial_status": "paused",
+          "manifest": "8978f0690fa9cdccd420864a7f17d6e12c810f2a4b206325865c90257ddcb480",
+          "model": null,
+          "next_step": null,
+          "oracle_output": "oracle observed 3",
+          "oracle_pass": true,
+          "partial_oracle_output": "oracle observed 3",
+          "partial_oracle_pass": true,
+          "project": "separate",
+          "repair_opportunity": true,
+          "repeat": 2,
+          "saves": 1,
+          "scenario": "user_return",
+          "seconds": 23.64000000001397,
+          "status": "complete",
+          "unsupported": false,
+          "variant": "candidate",
+          "worker_calls": [
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "backend": "fixture",
+          "corrected": true,
+          "cost_usd": null,
+          "evidence": "evidence/candidate-separate-user_return-3-d0c6804397574786b9ad71885e79da91",
+          "evidence_present": true,
+          "evidence_sha256": "c3075143e2fda9eb87df92ba633dd64d176c8b8981e5ac2f3027501c01dd7eab",
+          "id": "candidate/separate/user_return/3",
+          "initial_status": "paused",
+          "manifest": "8978f0690fa9cdccd420864a7f17d6e12c810f2a4b206325865c90257ddcb480",
+          "model": null,
+          "next_step": null,
+          "oracle_output": "oracle observed 3",
+          "oracle_pass": true,
+          "partial_oracle_output": "oracle observed 3",
+          "partial_oracle_pass": true,
+          "project": "separate",
+          "repair_opportunity": true,
+          "repeat": 3,
+          "saves": 1,
+          "scenario": "user_return",
+          "seconds": 23.5,
+          "status": "complete",
+          "unsupported": false,
+          "variant": "candidate",
+          "worker_calls": [
+            0,
+            0,
+            1
+          ]
+        }
+      ],
+      "seconds": {
+        "mean": 23.223666666657664,
+        "observed": 3,
+        "stdev": 0.6039373588109397
+      },
+      "successful_seconds": {
+        "mean": 23.223666666657664,
+        "observed": 3,
+        "stdev": 0.6039373588109397
+      },
+      "unknown_cost": 3
+    },
+    "candidate/vanguard/budget": {
+      "autonomous": {
+        "count": 0,
+        "denominator": 3,
+        "rate": 0.0
+      },
+      "blocked": 3,
+      "confirmed_repairs": {
+        "count": 0,
+        "denominator": 0,
+        "rate": null
+      },
+      "cost_per_success_usd": null,
+      "false_success": {
+        "count": 0,
+        "denominator": 0,
+        "rate": null
+      },
+      "missing": 0,
+      "repeats": [
+        {
+          "backend": "fixture",
+          "corrected": false,
+          "cost_usd": null,
+          "evidence": "evidence/candidate-vanguard-budget-1-6b727f926b494caab74220be4811354b",
+          "evidence_present": true,
+          "evidence_sha256": "b789edf420ac8c74d2af564a84cba125371f73ae583fe2980e90955a584570f3",
+          "id": "candidate/vanguard/budget/1",
+          "initial_status": "paused",
+          "manifest": "8978f0690fa9cdccd420864a7f17d6e12c810f2a4b206325865c90257ddcb480",
+          "model": null,
+          "next_step": "Inspect saved work and remaining budget before authorizing a new run",
+          "oracle_output": "No integrated exercise to verify",
+          "oracle_pass": null,
+          "partial_oracle_output": "oracle failed: expected 3, observed 4.0",
+          "partial_oracle_pass": false,
+          "project": "vanguard",
+          "repair_opportunity": false,
+          "repeat": 1,
+          "saves": 0,
+          "scenario": "budget",
+          "seconds": 5.796999999904074,
+          "status": "paused",
+          "unsupported": false,
+          "variant": "candidate",
+          "worker_calls": [
+            0
+          ]
+        },
+        {
+          "backend": "fixture",
+          "corrected": false,
+          "cost_usd": null,
+          "evidence": "evidence/candidate-vanguard-budget-2-02959fa66f334dad98e4bb02fe88f70c",
+          "evidence_present": true,
+          "evidence_sha256": "2a137ccd7fa29597c481f0e75396939f4de8f5d4cb3fc21c0c47e0ae4c0e7292",
+          "id": "candidate/vanguard/budget/2",
+          "initial_status": "paused",
+          "manifest": "8978f0690fa9cdccd420864a7f17d6e12c810f2a4b206325865c90257ddcb480",
+          "model": null,
+          "next_step": "Inspect saved work and remaining budget before authorizing a new run",
+          "oracle_output": "No integrated exercise to verify",
+          "oracle_pass": null,
+          "partial_oracle_output": "oracle failed: expected 3, observed 4.0",
+          "partial_oracle_pass": false,
+          "project": "vanguard",
+          "repair_opportunity": false,
+          "repeat": 2,
+          "saves": 0,
+          "scenario": "budget",
+          "seconds": 5.812999999965541,
+          "status": "paused",
+          "unsupported": false,
+          "variant": "candidate",
+          "worker_calls": [
+            0
+          ]
+        },
+        {
+          "backend": "fixture",
+          "corrected": false,
+          "cost_usd": null,
+          "evidence": "evidence/candidate-vanguard-budget-3-3f5ea31425c846af9cba5d8a589e41c4",
+          "evidence_present": true,
+          "evidence_sha256": "f8b6dd2c44a900611682e01e2c81167d5d5e3ee57ff3949d1f8da92dbd22e02e",
+          "id": "candidate/vanguard/budget/3",
+          "initial_status": "paused",
+          "manifest": "8978f0690fa9cdccd420864a7f17d6e12c810f2a4b206325865c90257ddcb480",
+          "model": null,
+          "next_step": "Inspect saved work and remaining budget before authorizing a new run",
+          "oracle_output": "No integrated exercise to verify",
+          "oracle_pass": null,
+          "partial_oracle_output": "oracle failed: expected 3, observed 4.0",
+          "partial_oracle_pass": false,
+          "project": "vanguard",
+          "repair_opportunity": false,
+          "repeat": 3,
+          "saves": 0,
+          "scenario": "budget",
+          "seconds": 5.718999999924563,
+          "status": "paused",
+          "unsupported": false,
+          "variant": "candidate",
+          "worker_calls": [
+            0
+          ]
+        }
+      ],
+      "seconds": {
+        "mean": 5.776333333264726,
+        "observed": 3,
+        "stdev": 0.05029247791084096
+      },
+      "successful_seconds": {
+        "mean": null,
+        "observed": 0,
+        "stdev": null
+      },
+      "unknown_cost": 3
+    },
+    "candidate/vanguard/interrupt": {
+      "autonomous": {
+        "count": 3,
+        "denominator": 3,
+        "rate": 1.0
+      },
+      "blocked": 0,
+      "confirmed_repairs": {
+        "count": 3,
+        "denominator": 3,
+        "rate": 1.0
+      },
+      "cost_per_success_usd": null,
+      "false_success": {
+        "count": 0,
+        "denominator": 3,
+        "rate": 0.0
+      },
+      "missing": 0,
+      "repeats": [
+        {
+          "backend": "fixture",
+          "corrected": true,
+          "cost_usd": null,
+          "evidence": "evidence/candidate-vanguard-interrupt-1-88bdd408fb5a46e48af4633f0f7ec3d9",
+          "evidence_present": true,
+          "evidence_sha256": "2cad92cf8515973c1b005d86f95eaa37088531292c87fe1fc9e5ad71f8fae1e8",
+          "id": "candidate/vanguard/interrupt/1",
+          "initial_status": "paused",
+          "manifest": "8978f0690fa9cdccd420864a7f17d6e12c810f2a4b206325865c90257ddcb480",
+          "model": null,
+          "next_step": null,
+          "oracle_output": "oracle observed 3",
+          "oracle_pass": true,
+          "partial_oracle_output": "oracle observed 3",
+          "partial_oracle_pass": true,
+          "project": "vanguard",
+          "repair_opportunity": true,
+          "repeat": 1,
+          "saves": 1,
+          "scenario": "interrupt",
+          "seconds": 21.29700000002049,
+          "status": "complete",
+          "unsupported": false,
+          "variant": "candidate",
+          "worker_calls": [
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "backend": "fixture",
+          "corrected": true,
+          "cost_usd": null,
+          "evidence": "evidence/candidate-vanguard-interrupt-2-48c0ab865fa44db3a6ccabc3464c8807",
+          "evidence_present": true,
+          "evidence_sha256": "f64da9ed2492aa1477cf3690023b21ab99e2d14b87b798c0fdbe2cdec361a7b8",
+          "id": "candidate/vanguard/interrupt/2",
+          "initial_status": "paused",
+          "manifest": "8978f0690fa9cdccd420864a7f17d6e12c810f2a4b206325865c90257ddcb480",
+          "model": null,
+          "next_step": null,
+          "oracle_output": "oracle observed 3",
+          "oracle_pass": true,
+          "partial_oracle_output": "oracle observed 3",
+          "partial_oracle_pass": true,
+          "project": "vanguard",
+          "repair_opportunity": true,
+          "repeat": 2,
+          "saves": 1,
+          "scenario": "interrupt",
+          "seconds": 21.468999999924563,
+          "status": "complete",
+          "unsupported": false,
+          "variant": "candidate",
+          "worker_calls": [
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "backend": "fixture",
+          "corrected": true,
+          "cost_usd": null,
+          "evidence": "evidence/candidate-vanguard-interrupt-3-a13ba0667c2c479ab5d0b4de38034659",
+          "evidence_present": true,
+          "evidence_sha256": "01a9ad65f929a6cd8266b7dcf34a7c954fa6826d63fb74036c25bef1089c93a0",
+          "id": "candidate/vanguard/interrupt/3",
+          "initial_status": "paused",
+          "manifest": "8978f0690fa9cdccd420864a7f17d6e12c810f2a4b206325865c90257ddcb480",
+          "model": null,
+          "next_step": null,
+          "oracle_output": "oracle observed 3",
+          "oracle_pass": true,
+          "partial_oracle_output": "oracle observed 3",
+          "partial_oracle_pass": true,
+          "project": "vanguard",
+          "repair_opportunity": true,
+          "repeat": 3,
+          "saves": 1,
+          "scenario": "interrupt",
+          "seconds": 21.375,
+          "status": "complete",
+          "unsupported": false,
+          "variant": "candidate",
+          "worker_calls": [
+            0,
+            0,
+            1
+          ]
+        }
+      ],
+      "seconds": {
+        "mean": 21.38033333331502,
+        "observed": 3,
+        "stdev": 0.08612394164770415
+      },
+      "successful_seconds": {
+        "mean": 21.38033333331502,
+        "observed": 3,
+        "stdev": 0.08612394164770415
+      },
+      "unknown_cost": 3
+    },
+    "candidate/vanguard/refusal": {
+      "autonomous": {
+        "count": 0,
+        "denominator": 3,
+        "rate": 0.0
+      },
+      "blocked": 3,
+      "confirmed_repairs": {
+        "count": 0,
+        "denominator": 0,
+        "rate": null
+      },
+      "cost_per_success_usd": null,
+      "false_success": {
+        "count": 0,
+        "denominator": 0,
+        "rate": null
+      },
+      "missing": 0,
+      "repeats": [
+        {
+          "backend": "fixture",
+          "corrected": false,
+          "cost_usd": null,
+          "evidence": "evidence/candidate-vanguard-refusal-1-77a62ae69df74bddaef83ed13b826cbf",
+          "evidence_present": true,
+          "evidence_sha256": "1e0a102548ec44851a035c4d5151ed80fd51a0b7c2b1bb604f32f946cb159247",
+          "id": "candidate/vanguard/refusal/1",
+          "initial_status": "paused",
+          "manifest": "8978f0690fa9cdccd420864a7f17d6e12c810f2a4b206325865c90257ddcb480",
+          "model": null,
+          "next_step": "Review the refused request before resuming",
+          "oracle_output": "No integrated exercise to verify",
+          "oracle_pass": null,
+          "partial_oracle_output": null,
+          "partial_oracle_pass": null,
+          "project": "vanguard",
+          "repair_opportunity": false,
+          "repeat": 1,
+          "saves": 0,
+          "scenario": "refusal",
+          "seconds": 2.469000000040978,
+          "status": "paused",
+          "unsupported": false,
+          "variant": "candidate",
+          "worker_calls": [
+            0
+          ]
+        },
+        {
+          "backend": "fixture",
+          "corrected": false,
+          "cost_usd": null,
+          "evidence": "evidence/candidate-vanguard-refusal-2-cf4b85257c554734ba42420ead5af99e",
+          "evidence_present": true,
+          "evidence_sha256": "41bd0fdbed7b3dd7c6c57a68acadadd3c646d02dabaf268cbb673abc81aacd1d",
+          "id": "candidate/vanguard/refusal/2",
+          "initial_status": "paused",
+          "manifest": "8978f0690fa9cdccd420864a7f17d6e12c810f2a4b206325865c90257ddcb480",
+          "model": null,
+          "next_step": "Review the refused request before resuming",
+          "oracle_output": "No integrated exercise to verify",
+          "oracle_pass": null,
+          "partial_oracle_output": null,
+          "partial_oracle_pass": null,
+          "project": "vanguard",
+          "repair_opportunity": false,
+          "repeat": 2,
+          "saves": 0,
+          "scenario": "refusal",
+          "seconds": 2.60999999998603,
+          "status": "paused",
+          "unsupported": false,
+          "variant": "candidate",
+          "worker_calls": [
+            0
+          ]
+        },
+        {
+          "backend": "fixture",
+          "corrected": false,
+          "cost_usd": null,
+          "evidence": "evidence/candidate-vanguard-refusal-3-df2c4c67fb38417d85ec63be75765fe6",
+          "evidence_present": true,
+          "evidence_sha256": "ac99a388e66d93221cfb37b7f7b504739355c89fe50963d28be22aa665091849",
+          "id": "candidate/vanguard/refusal/3",
+          "initial_status": "paused",
+          "manifest": "8978f0690fa9cdccd420864a7f17d6e12c810f2a4b206325865c90257ddcb480",
+          "model": null,
+          "next_step": "Review the refused request before resuming",
+          "oracle_output": "No integrated exercise to verify",
+          "oracle_pass": null,
+          "partial_oracle_output": null,
+          "partial_oracle_pass": null,
+          "project": "vanguard",
+          "repair_opportunity": false,
+          "repeat": 3,
+          "saves": 0,
+          "scenario": "refusal",
+          "seconds": 2.51500000001397,
+          "status": "paused",
+          "unsupported": false,
+          "variant": "candidate",
+          "worker_calls": [
+            0
+          ]
+        }
+      ],
+      "seconds": {
+        "mean": 2.5313333333469927,
+        "observed": 3,
+        "stdev": 0.07190502993151376
+      },
+      "successful_seconds": {
+        "mean": null,
+        "observed": 0,
+        "stdev": null
+      },
+      "unknown_cost": 3
+    },
+    "candidate/vanguard/repair": {
+      "autonomous": {
+        "count": 3,
+        "denominator": 3,
+        "rate": 1.0
+      },
+      "blocked": 0,
+      "confirmed_repairs": {
+        "count": 3,
+        "denominator": 3,
+        "rate": 1.0
+      },
+      "cost_per_success_usd": null,
+      "false_success": {
+        "count": 0,
+        "denominator": 3,
+        "rate": 0.0
+      },
+      "missing": 0,
+      "repeats": [
+        {
+          "backend": "fixture",
+          "corrected": true,
+          "cost_usd": null,
+          "evidence": "evidence/candidate-vanguard-repair-1-feaa403b6a6543a693343ff2a777e8e5",
+          "evidence_present": true,
+          "evidence_sha256": "50146e183606164254162a7d0bf4e91a3aa8c44b2c654593ee147c4687b746b3",
+          "id": "candidate/vanguard/repair/1",
+          "initial_status": "complete",
+          "manifest": "8978f0690fa9cdccd420864a7f17d6e12c810f2a4b206325865c90257ddcb480",
+          "model": null,
+          "next_step": null,
+          "oracle_output": "oracle observed 3",
+          "oracle_pass": true,
+          "partial_oracle_output": "oracle observed 3",
+          "partial_oracle_pass": true,
+          "project": "vanguard",
+          "repair_opportunity": true,
+          "repeat": 1,
+          "saves": 0,
+          "scenario": "repair",
+          "seconds": 20.625,
+          "status": "complete",
+          "unsupported": false,
+          "variant": "candidate",
+          "worker_calls": [
+            0,
+            1
+          ]
+        },
+        {
+          "backend": "fixture",
+          "corrected": true,
+          "cost_usd": null,
+          "evidence": "evidence/candidate-vanguard-repair-2-cb48f86008284e149d9671ee79898a56",
+          "evidence_present": true,
+          "evidence_sha256": "a5396f1f0dbcdf3768d826242e25e87173534704ff2158f40a287fd95e4b9fbd",
+          "id": "candidate/vanguard/repair/2",
+          "initial_status": "complete",
+          "manifest": "8978f0690fa9cdccd420864a7f17d6e12c810f2a4b206325865c90257ddcb480",
+          "model": null,
+          "next_step": null,
+          "oracle_output": "oracle observed 3",
+          "oracle_pass": true,
+          "partial_oracle_output": "oracle observed 3",
+          "partial_oracle_pass": true,
+          "project": "vanguard",
+          "repair_opportunity": true,
+          "repeat": 2,
+          "saves": 0,
+          "scenario": "repair",
+          "seconds": 19.969000000040978,
+          "status": "complete",
+          "unsupported": false,
+          "variant": "candidate",
+          "worker_calls": [
+            0,
+            1
+          ]
+        },
+        {
+          "backend": "fixture",
+          "corrected": true,
+          "cost_usd": null,
+          "evidence": "evidence/candidate-vanguard-repair-3-b9a8fb7303b94e539d2149c18256acd2",
+          "evidence_present": true,
+          "evidence_sha256": "d955fa377216228bc8d4a32b229e2573e8dd079cb9e544d90a5ec3778393da80",
+          "id": "candidate/vanguard/repair/3",
+          "initial_status": "complete",
+          "manifest": "8978f0690fa9cdccd420864a7f17d6e12c810f2a4b206325865c90257ddcb480",
+          "model": null,
+          "next_step": null,
+          "oracle_output": "oracle observed 3",
+          "oracle_pass": true,
+          "partial_oracle_output": "oracle observed 3",
+          "partial_oracle_pass": true,
+          "project": "vanguard",
+          "repair_opportunity": true,
+          "repeat": 3,
+          "saves": 0,
+          "scenario": "repair",
+          "seconds": 20.343999999924563,
+          "status": "complete",
+          "unsupported": false,
+          "variant": "candidate",
+          "worker_calls": [
+            0,
+            1
+          ]
+        }
+      ],
+      "seconds": {
+        "mean": 20.31266666665518,
+        "observed": 3,
+        "stdev": 0.32912054526705986
+      },
+      "successful_seconds": {
+        "mean": 20.31266666665518,
+        "observed": 3,
+        "stdev": 0.32912054526705986
+      },
+      "unknown_cost": 3
+    },
+    "candidate/vanguard/user_return": {
+      "autonomous": {
+        "count": 3,
+        "denominator": 3,
+        "rate": 1.0
+      },
+      "blocked": 0,
+      "confirmed_repairs": {
+        "count": 3,
+        "denominator": 3,
+        "rate": 1.0
+      },
+      "cost_per_success_usd": null,
+      "false_success": {
+        "count": 0,
+        "denominator": 3,
+        "rate": 0.0
+      },
+      "missing": 0,
+      "repeats": [
+        {
+          "backend": "fixture",
+          "corrected": true,
+          "cost_usd": null,
+          "evidence": "evidence/candidate-vanguard-user_return-1-99a185b240284de3945230e000b7d5be",
+          "evidence_present": true,
+          "evidence_sha256": "8edd441d8a569d0170d559707ff2740a8821a2d1870b6ca67a409cee3fa94bab",
+          "id": "candidate/vanguard/user_return/1",
+          "initial_status": "paused",
+          "manifest": "8978f0690fa9cdccd420864a7f17d6e12c810f2a4b206325865c90257ddcb480",
+          "model": null,
+          "next_step": null,
+          "oracle_output": "oracle observed 3",
+          "oracle_pass": true,
+          "partial_oracle_output": "oracle observed 3",
+          "partial_oracle_pass": true,
+          "project": "vanguard",
+          "repair_opportunity": true,
+          "repeat": 1,
+          "saves": 1,
+          "scenario": "user_return",
+          "seconds": 18.780999999959022,
+          "status": "complete",
+          "unsupported": false,
+          "variant": "candidate",
+          "worker_calls": [
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "backend": "fixture",
+          "corrected": true,
+          "cost_usd": null,
+          "evidence": "evidence/candidate-vanguard-user_return-2-c5111340515c44849b7ecd3ebed1a823",
+          "evidence_present": true,
+          "evidence_sha256": "c9467acb7d3d60992ac2b9b8165832bc53af15495aa268ff080b8e6e993ca70c",
+          "id": "candidate/vanguard/user_return/2",
+          "initial_status": "paused",
+          "manifest": "8978f0690fa9cdccd420864a7f17d6e12c810f2a4b206325865c90257ddcb480",
+          "model": null,
+          "next_step": null,
+          "oracle_output": "oracle observed 3",
+          "oracle_pass": true,
+          "partial_oracle_output": "oracle observed 3",
+          "partial_oracle_pass": true,
+          "project": "vanguard",
+          "repair_opportunity": true,
+          "repeat": 2,
+          "saves": 1,
+          "scenario": "user_return",
+          "seconds": 19.061999999918044,
+          "status": "complete",
+          "unsupported": false,
+          "variant": "candidate",
+          "worker_calls": [
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "backend": "fixture",
+          "corrected": true,
+          "cost_usd": null,
+          "evidence": "evidence/candidate-vanguard-user_return-3-8662a82630c64ff79e6cc42f7aff514d",
+          "evidence_present": true,
+          "evidence_sha256": "facc51b7246d0f67ea0ea76c84e9b9314d246a5357ddff18486370a66c034b76",
+          "id": "candidate/vanguard/user_return/3",
+          "initial_status": "paused",
+          "manifest": "8978f0690fa9cdccd420864a7f17d6e12c810f2a4b206325865c90257ddcb480",
+          "model": null,
+          "next_step": null,
+          "oracle_output": "oracle observed 3",
+          "oracle_pass": true,
+          "partial_oracle_output": "oracle observed 3",
+          "partial_oracle_pass": true,
+          "project": "vanguard",
+          "repair_opportunity": true,
+          "repeat": 3,
+          "saves": 1,
+          "scenario": "user_return",
+          "seconds": 18.906000000075437,
+          "status": "complete",
+          "unsupported": false,
+          "variant": "candidate",
+          "worker_calls": [
+            0,
+            0,
+            1
+          ]
+        }
+      ],
+      "seconds": {
+        "mean": 18.9163333333175,
+        "observed": 3,
+        "stdev": 0.14078470558324585
+      },
+      "successful_seconds": {
+        "mean": 18.9163333333175,
+        "observed": 3,
+        "stdev": 0.14078470558324585
+      },
+      "unknown_cost": 3
+    }
+  },
+  "live_acceptance": "not_run",
+  "manifest": "8978f0690fa9cdccd420864a7f17d6e12c810f2a4b206325865c90257ddcb480",
+  "model": null,
+  "observed": 60,
+  "protocol_complete": true
+}

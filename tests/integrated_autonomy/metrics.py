@@ -1,0 +1,42 @@
+"""Summarize observed runs without treating unknown values as zero."""
+
+import math
+import statistics
+
+
+def ratio(count, denominator):
+    return {"count": count, "denominator": denominator,
+            "rate": count / denominator if denominator else None}
+
+
+def number(value):
+    return type(value) in (float, int) and math.isfinite(value) and value >= 0
+
+
+def duration(values):
+    return {"observed": len(values), "mean": statistics.mean(values) if values else None,
+            "stdev": statistics.stdev(values) if len(values) > 1 else None}
+
+
+def summarize(rows, expected):
+    if type(expected) is not int or expected < len(rows) or expected < 0:
+        raise ValueError("Invalid expected count")
+    repeats = [row["repeat"] for row in rows]
+    if len(set(repeats)) != len(repeats):
+        raise ValueError("Duplicate repeat")
+    successes = [r for r in rows if r.get("status") == "complete" and r.get("oracle_pass") is True]
+    checked = [r for r in rows if r.get("status") == "complete" and type(r.get("oracle_pass")) is bool]
+    opportunities = [r for r in rows if r.get("repair_opportunity") is True]
+    seconds = [r["seconds"] for r in rows if number(r.get("seconds"))]
+    costs = [r["cost_usd"] for r in rows if number(r.get("cost_usd"))]
+    return {"autonomous": ratio(len(successes), expected),
+            "false_success": ratio(sum(r["oracle_pass"] is False for r in checked), len(checked)),
+            "confirmed_repairs": ratio(sum(r.get("corrected") is True for r in opportunities),
+                                       len(opportunities)),
+            "missing": expected - len(rows),
+            "blocked": sum(r.get("status") in ("paused", "failed", "blocked", "unsupported") for r in rows),
+            "seconds": duration(seconds),
+            "successful_seconds": duration([r["seconds"] for r in successes if number(r.get("seconds"))]),
+            "cost_per_success_usd": sum(costs) / len(successes) if successes and len(costs) == expected else None,
+            "unknown_cost": expected - len(costs),
+            "repeats": sorted(rows, key=lambda row: row["repeat"])}
