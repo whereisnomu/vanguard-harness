@@ -29,6 +29,7 @@ from .control_plane import (ControlPlaneLog, POLICY_VERSION, RunEnvelopes, diges
 from .dispatch_evidence import DispatchJournal, DispatchStopped, TaskDispatch
 from .evaluation import Evaluation, RevisionChanged, git_bytes, revision
 from .artifacts import ArtifactCollector
+from .app_runtime import AppRuntime
 from .outcomes import OutcomeStore
 from .capabilities import capability_report
 from .handoffs import HandoffStore, create as create_handoff
@@ -90,7 +91,8 @@ def failed_check_feedback(task, checks, limit=12000):
     diagnostics = []
     for index in failed_indexes[:8]:
         check = checks[index]
-        failures.append({"index": index, "argv": [str(value)[:80] for value in task["checks"][index][:8]],
+        argv = task["checks"][index] if index < len(task["checks"]) else ["controller-browser"]
+        failures.append({"index": index, "argv": [redact(str(value))[:80] for value in argv[:8]],
                          "code": check["code"], "timeout": bool(check.get("timeout"))})
         output = check.get("output") or ""
         if output and len(diagnostics) < 3:
@@ -123,7 +125,9 @@ class Orchestrator:
                  web_search_enabled=False, checks_inherit_env=False, checks_redact_output=True,
                  check_settings=None, budget_settings=None, quality_settings=None,
                  evidence_class="unknown", deduplicable_integration_checks=(),
-                 check_oracle_version=None, check_toolchain_fingerprint=None, goal_store=None):
+                 check_oracle_version=None, check_toolchain_fingerprint=None, goal_store=None,
+                 browser_observer=None):
+        self.browser_observer = browser_observer
         self.repo = Path(repo).resolve()
         self.plan = validate(plan)
         self.root = Path(run_dir).resolve()
@@ -898,7 +902,7 @@ class Orchestrator:
             result = self.run_check_command(argv, directory, timeout)
             if result.get("cancelled"):
                 raise WorkPaused("Run stop requested during check; resume to rerun the check")
-            if self.redaction_secrets:
+            if self.redaction_secrets or self.plan.get("plan_contract") == "outcomes-v1":
                 result["output"] = redact(result["output"], self.redaction_secrets)
             return result
 
@@ -979,7 +983,7 @@ class Orchestrator:
         if observation is not None and observation[1][outcome] is not None:
             observation[1][outcome] += 1
 
-    def record_strict_outcomes(self, task, checks, candidate):
+    def record_strict_outcomes(self, task, checks, candidate, directory, worker, *, integration=False):
         if self.plan.get("plan_contract") != "outcomes-v1":
             return
         task_id, attempt = self.attempt_key(task["id"])
@@ -988,6 +992,25 @@ class Orchestrator:
         for outcome in task["outcomes"]:
             verification = next((item for item in task["verification"]
                                  if item["outcome_id"] == outcome["id"]), None)
+            if "local_browser" in task["requires"] and outcome["required"]:
+                self.budget.take("check")
+                binding = dict(task_id=task_id, attempt=attempt, criterion_id=outcome["id"],
+                               revision=candidate, expected=outcome["criterion"])
+                entry = AppRuntime.verify_browser(
+                    self.root, self.state["run_id"], directory, self.browser_observer,
+                    binding=binding, secrets=self.redaction_secrets,
+                    command_ok=verification is not None and checks[verification["check_index"]]["code"] == 0,
+                    worker_verdict=worker.get("verdict") if isinstance(worker, dict) else None,
+                )
+                verdict = entry["verdict"]
+                if not integration:
+                    self.checked_criteria.setdefault((task_id, attempt), {})[outcome["id"]] = verdict
+                checks.append({"task": task_id, "code": 0 if verdict == "pass" else 1, "status": verdict,
+                               "output": f"{outcome['id']} expected {entry['expected']}, observed {entry['observed']}",
+                               "log_ref": entry["artifacts"][0]["path"]})
+                continue
+            if integration:
+                continue
             if verification is None:
                 verdict, observed, check = "unknown", "No controller check is bound", None
             else:
@@ -1010,7 +1033,7 @@ class Orchestrator:
             }
             pointer = collector.collect(
                 json.dumps(safe_observation, sort_keys=True, separators=(",", ":")).encode("utf-8"),
-                name=f"outcome-{task_id}-{attempt}-{outcome['id']}.json",
+                name=f"outcome-{task_id}-{attempt}-{outcome['id']}-{time.time_ns()}.json",
                 media_type="application/json", collector="controller-check",
             )
             store.record(
@@ -1173,6 +1196,8 @@ class Orchestrator:
             checks.extend(self.observe_check(self.attempt_key(task["id"]), "acceptance", 10000 + index,
                                              item["argv"], directory, expected=candidate)
                           for index, item in enumerate(quality_checks))
+            self.record_strict_outcomes(task, checks, candidate, directory,
+                                        (repair_record or evidence).get("worker"))
             if repair_record is None:
                 evidence["checks"] = checks
                 evidence["git_after_checks"] = git_snapshot(directory)
@@ -1184,8 +1209,6 @@ class Orchestrator:
             evidence_path = self.root / "evidence" / f"{task['id']}-{self.state['tasks'][task['id']]['attempt']}.json"
             save_json(evidence_path, evidence)
             failures = [index for index, check in enumerate(checks) if check["code"] != 0]
-            if not failures or repair_count >= repair_budget:
-                self.record_strict_outcomes(task, checks, candidate)
             if failures:
                 if repair_count >= repair_budget:
                     error = ("Task acceptance checks still fail after the bounded repair; inspect evidence"
@@ -1269,10 +1292,15 @@ class Orchestrator:
             # Recheck earlier tasks too: a worker may have started from an older tip.
             selected = [t for t in self.plan["tasks"] if t["id"] == task["id"]
                         or self.state["tasks"][t["id"]]["status"] == "merged"]
-            checks = [{"task": t["id"], **self.observe_check(
-                self.attempt_key(t["id"]), "integration", index, argv, directory,
-                links=[self.attempt_key(task["id"])], expected=candidate,
-            )} for t in selected for index, argv in enumerate(t["checks"])]
+            checks = []
+            for selected_task in selected:
+                task_checks = [{"task": selected_task["id"], **self.observe_check(
+                    self.attempt_key(selected_task["id"]), "integration", index, argv, directory,
+                    links=[self.attempt_key(task["id"])], expected=candidate,
+                )} for index, argv in enumerate(selected_task["checks"])]
+                self.record_strict_outcomes(selected_task, task_checks, candidate, directory,
+                                            None, integration=True)
+                checks.extend(task_checks)
             merge_evidence["checks"] = checks
             if any(c["code"] for c in checks):
                 failed = next(c for c in checks if c["code"])

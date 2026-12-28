@@ -1,0 +1,44 @@
+{
+  "scope": "UI-01, examples/harness-outcomes-2026/scenarios.json. A worker proposes a change. The controller measures the resulting state.",
+  "sources": [
+    {
+      "source": "research/ai-trend-monitor-2026/notes/curators.md",
+      "fact": "The local review identifies AI News as a curated discovery feed.",
+      "unverified": "No specific topic transcript or measured Vanguard benefit was available.",
+      "existing": "Research claims and provenance",
+      "decision": "Use leads only. Keep model routing unchanged.",
+      "test": "Match each lead to primary evidence before measuring it."
+    },
+    {
+      "source": "https://github.com/deepseek-ai/deepseek-harness/releases",
+      "fact": "Release notes describe per-task auxiliary models for translation and review.",
+      "unverified": "Whether history retrieval improves repair classification in Vanguard",
+      "existing": "Role routes and project memory",
+      "decision": "Defer auxiliary routing to stage 4.",
+      "test": "Compare errors, time and cost on identical labelled cases."
+    },
+    {
+      "source": "https://openai.com/index/harness-engineering/",
+      "fact": "The app runs per worktree with browser inspection.",
+      "existing": "AppRuntime owns a disposable loopback process.",
+      "hypothesis": "A fresh process reveals persistence defects hidden by a successful save.",
+      "decision": "Restart the application with the same store and read the rendered selection.",
+      "test": "test_theme.py checks light after a broken restart and dark after repair."
+    },
+    {
+      "source": "https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents",
+      "fact": "The environment outcome is distinct from an agent claim.",
+      "existing": "OutcomeStore and bounded verification feedback",
+      "hypothesis": "A current controller measurement prevents a false pass.",
+      "decision": "Require matching criterion, candidate and attempt on each browser check.",
+      "test": "test_browser_outcome.py covers missing, stale and contradictory evidence. Independent three-trial comparison remains external."
+    },
+    {
+      "source": "docs/adr-harness-outcomes-2026.md",
+      "fact": "The proposed ADR identifies a missing binding between application observations and criteria.",
+      "existing": "Strict plans bind outcomes to command indexes.",
+      "decision": "Keep command checks and additionally require a controller probe for required local_browser outcomes.",
+      "test": "A passing unit check alone cannot complete UI-01."
+    }
+  ]
+}
