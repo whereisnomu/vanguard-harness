@@ -46,6 +46,8 @@ class EpisodeStore:
         project = project_learning_dir(learning_root, repo)
         self.project_id = project.name
         self.path = project / "episodes.sqlite3"
+        self.learning_root = learning_root
+        self.repo = repo
 
     def record(self, facts):
         """Validate and atomically insert an attempt, or return its existing identity."""
@@ -113,6 +115,9 @@ class EpisodeStore:
                                 (episode_id,)).fetchone()
             if saved != row:
                 raise EpisodeConflict("Episode replay conflicts with the original attempt")
+        if facts["outcome"] == "accepted" and facts["evidence_ref"]:
+            from .learning_proposals import suggest_failure_proposals
+            suggest_failure_proposals(self.learning_root, self.repo, episode_id)
         return episode_id
 
 
