@@ -4,6 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 import math
+import os
 import platform
 import re
 import statistics
@@ -201,16 +202,135 @@ def compare_reads(scenario):
                 spread_seconds=max(elapsed)-min(elapsed))
 
 
+def native_trial(root, engine, **environment):
+    source = root / "queue.py"
+    source.write_bytes(b"def queue(x):\n    return x\n" * 100)
+    env = dict(os.environ, VANGUARD_SEARCH_ENGINE=engine, **environment)
+    env["PYTHONPATH"] = str(ROOT / "src") + os.pathsep + env.get("PYTHONPATH", "")
+    start = time.perf_counter()
+    cold = json.loads(subprocess.check_output(
+        [sys.executable, "-m", "vanguard", "search-code", "queue", "--path", "queue.py",
+         "--mode", "signature"], cwd=root, env=env))
+    times = {"cold": time.perf_counter() - start}
+    if environment:
+        return cold
+
+    def read(**options):
+        response = search_code(root, ["queue.py"], "queue", private=lambda _: False,
+                               engine=engine, mode="signature", **options)
+        return json.loads(json.dumps(response))
+
+    read()
+    start = time.perf_counter()
+    warm = read()
+    times["warm"] = time.perf_counter() - start
+    start = time.perf_counter()
+    source.write_bytes(b"\ndef queue(new): pass\n")
+    update = read()
+    times["update"] = time.perf_counter() - start
+    if not warm["matches"] or update["matches"][0]["line"] != 2:
+        raise ValueError("stale search")
+    source.write_bytes(b"queue\xff")
+    invalid = read()
+    try:
+        read(path="outside.py")
+    except ValueError as exc:
+        boundary = str(exc)
+    else:
+        raise ValueError("scope violation")
+    return times, (cold, warm, update, invalid, boundary)
+
+
+def compare_native():
+    from vanguard.native_search import rust_available
+
+    available = rust_available()
+    engines = ["python", "rust"] if available else ["python"]
+    rows = []
+    with tempfile.TemporaryDirectory() as directory:
+        root = Path(directory)
+        fallback = native_trial(root, "auto", VANGUARD_SEARCH_LIBRARY=str(root / "absent"))
+        for i in range(config()["repeats"]):
+            trials = {e: native_trial(root, e) for e in engines[::1 if i % 2 == 0 else -1]}
+            reference = trials["python"][1]
+            if fallback != reference[0] or any(result != reference for _, result in trials.values()):
+                raise ValueError("search mismatch")
+            rows.append(dict({e: t for e, (t, _) in trials.items()},
+                             equivalent=True if available else None))
+    summary = {}
+    for engine in engines:
+        summary[engine] = {}
+        for phase in rows[0][engine]:
+            values = [row[engine][phase] for row in rows]
+            summary[engine][phase] = dict(median=statistics.median(values), spread=max(values)-min(values))
+    return dict(scenario="native", source="fixture", available=available, default="python",
+                fallback=True, rows=rows, summary=summary)
+
+
+def verify_codex(report, base, current):
+    seen = set()
+    summaries = {}
+    for label, expected in (("baseline", base), ("candidate", current)):
+        run = report[label]
+        if (run["revision"] != expected["revision"] or run["source"] != "codex"
+                or run["config"] != report["baseline"]["config"]
+                or run["config"]["inputs"] != config()["inputs"]
+                or run["config"]["profile"] != "codex" or not run["config"]["limits"]
+                or not isinstance(run["config"]["limits"], dict)
+                or not isinstance(run["config"]["model"], str) or not run["config"]["model"].strip()
+                or run["samples"].keys() != expected["samples"].keys()
+                or run["automatic_parallelism"] is not False or run["engine"] != "python"):
+            raise ValueError("incompatible Codex conditions or unsupported acceleration")
+        summaries[label] = {}
+        for name, rows in run["samples"].items():
+            if len(rows) != config()["repeats"]:
+                raise ValueError("missing repetitions")
+            for index, row in enumerate(rows):
+                if (not isinstance(row["run_id"], str) or not row["run_id"].strip()
+                        or row["run_id"] in seen or row["source"] != "codex"
+                        or any(type(row[k]) is not int or row[k] < 0 for k in (*MISSING, "tasks"))
+                        or not row["tasks"] or row["sessions"] < row["tasks"]
+                        or row["accepted"] > row["tasks"] or row["cached_input_tokens"] > row["input_tokens"]
+                        or not row["input_tokens"] or not row["output_tokens"]
+                        or any(type(row[k]) not in (int, float) or not math.isfinite(row[k])
+                               or row[k] <= 0 for k in ("seconds", "check_seconds"))):
+                    raise ValueError("invalid Codex observation")
+                seen.add(row["run_id"])
+                before = report["baseline"]["samples"][name][index]
+                required = {"pytest", "ruff", *before["checks"], *row["checks"]}
+                if any(row["checks"].get(key) is not True for key in required):
+                    raise ValueError("lost mandatory check")
+                if row["accepted"] * before["tasks"] < before["accepted"] * row["tasks"]:
+                    raise ValueError("acceptance regression")
+            summaries[label][name] = {
+                key: dict(median=statistics.median(values), spread=max(values)-min(values))
+                for key in (*MISSING, "tasks", "seconds", "check_seconds")
+                for values in [[row[key] for row in rows]]}
+    summaries["median_seconds_delta"] = {
+        name: sample["seconds"]["median"] - summaries["baseline"][name]["seconds"]["median"]
+        for name, sample in summaries["candidate"].items()}
+    return summaries
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("mode", choices=["baseline", "compare", "verify"])
     parser.add_argument("--baseline-only", action="store_true")
     parser.add_argument("--baseline", type=Path, default=BASE)
-    parser.add_argument("--scenario", choices=["checks", "scheduling", "search", "context"])
+    parser.add_argument("--scenario", choices=["checks", "scheduling", "search", "context", "native", "all"])
+    parser.add_argument("--require-codex", action="store_true")
+    parser.add_argument("--require-native-comparison", action="store_true")
+    parser.add_argument("--report", type=Path, default=ROOT / ".vanguard/agent-speed.json")
     args = parser.parse_args()
-    if args.scenario:
-        if args.mode != "compare":
-            parser.error("--scenario requires compare")
+    if (args.require_codex or args.require_native_comparison) and (
+            args.mode != "verify" or args.baseline_only):
+        parser.error("strict checks require verify without --baseline-only")
+    if args.scenario and args.mode != "compare":
+        parser.error("--scenario requires compare")
+    if args.scenario and args.scenario != "all":
+        if args.scenario == "native":
+            print(json.dumps(compare_native()))
+            return
         compare = compare_reads if args.scenario in ("search", "context") else compare_controller
         print(json.dumps(compare(args.scenario)))
         return
@@ -238,6 +358,23 @@ def main():
         name: {key: stat["median"] - base["samples"][name]["summary"][key]["median"]
                for key, stat in sample["summary"].items()}
         for name, sample in current["samples"].items()}
+    if args.scenario == "all":
+        current["baseline_revision"] = base["revision"]
+        current["comparisons"] = {name: compare_controller(name) for name in ("checks", "scheduling")}
+        current["comparisons"].update({name: compare_reads(name) for name in ("search", "context")})
+        current["comparisons"]["native"] = compare_native()
+        current["codex"] = None
+    if args.require_native_comparison:
+        current["native"] = compare_native()
+        if not current["native"]["available"]:
+            parser.error("missing Rust comparison")
+    if args.require_codex:
+        if not args.report.is_file():
+            parser.error("missing Codex evidence")
+        try:
+            current["codex"] = verify_codex(json.loads(args.report.read_text(encoding="utf8")), base, current)
+        except (ValueError, KeyError, TypeError, AttributeError) as exc:
+            parser.error(f"invalid Codex evidence: {exc}")
     print(json.dumps(current))
 
 

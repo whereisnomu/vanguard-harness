@@ -64,7 +64,7 @@ def make_scanner(engine, query):
         engine = os.environ.get("VANGUARD_SEARCH_ENGINE", "auto")
     if engine not in ("auto", "python", "rust"):
         raise ValueError("Search engine must be auto, python, or rust")
-    library = _load_library() if engine != "python" else None
+    library = _load_library() if engine == "rust" else None
     if engine == "rust" and library is None:
         raise RuntimeError("Compatible Rust search library is unavailable")
     if library is None:
