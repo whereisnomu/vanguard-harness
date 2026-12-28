@@ -17,6 +17,7 @@ from time import monotonic
 
 from .agents import (SPECIALIZED_TOOLS, CodexWorker, HermesWorker, LocalWorker,
                      continuation_kind, validate_task_route)
+from .action_recovery import ActionRecoveryStore, RecoveryBlocked
 from .budget import RunBudget, validate_budget
 from .run_budget import RunBudget as DeadlineBudget
 from .capabilities import build_catalog
@@ -40,7 +41,7 @@ from .process import git, git_snapshot, run
 from .quality import changed_coverage, changed_lines, compare_benchmarks, git_document, load_evals, validate_quality
 from .redact import redact, secrets_from_environ
 from .storage import save_json, write_bytes
-from .sessions import WorkPaused, checkpoint_path
+from .sessions import UncertainAction, WorkPaused, checkpoint_path
 from .scorecard import build_scorecard
 from .stop_reasons import (ObservedFailure, append_best_effort, classify_check,
                            classify_exception)
@@ -126,8 +127,10 @@ class Orchestrator:
                  check_settings=None, budget_settings=None, quality_settings=None,
                  evidence_class="unknown", deduplicable_integration_checks=(),
                  check_oracle_version=None, check_toolchain_fingerprint=None, goal_store=None,
-                 browser_observer=None):
+                 browser_observer=None, check_reconciler=None, worker_reconciler=None):
         self.browser_observer = browser_observer
+        self.check_reconciler = check_reconciler
+        self.worker_reconciler = worker_reconciler
         self.repo = Path(repo).resolve()
         self.plan = validate(plan)
         self.root = Path(run_dir).resolve()
@@ -859,6 +862,40 @@ class Orchestrator:
 
     def observe_check(self, key, phase, index, argv, directory, *, links=None, expected=None):
         self._check_deadline()
+        actions = ActionRecoveryStore(self.root / "controller-actions", [*key, phase, index].__repr__())
+        pending = actions.read()["pending"]
+        if pending is not None:
+            current = revision(directory)
+            if (self.check_reconciler is None or not actions.matches_intent(pending, argv)
+                    or (expected is not None and current != expected)):
+                raise UncertainAction("Interrupted controller check requires independent reconciliation")
+
+            def read_back(action):
+                result = self.check_reconciler(directory, action, argv)
+                if revision(directory) != current:
+                    raise RecoveryBlocked("Revision changed during check reconciliation")
+                if result.get("status") == "applied":
+                    value = result.get("result")
+                    if (not isinstance(value, dict) or type(value.get("code")) is not int
+                            or type(value.get("timeout")) is not bool
+                            or not isinstance(value.get("output"), str)):
+                        raise RecoveryBlocked("Invalid independently observed check result")
+                return result
+
+            try:
+                recovered = actions.reconcile(current, read_back)
+            except RecoveryBlocked as error:
+                raise UncertainAction(str(error)) from error
+            if recovered["status"] == "unknown":
+                raise UncertainAction("Interrupted controller check remains unknown")
+            if recovered["status"] == "applied":
+                result = dict(recovered["result"])
+                result["output"] = redact(result["output"], self.redaction_secrets)
+                self.evaluation.append(key, kind="check", source="controller", phase=phase,
+                                       operation=index, revision=current, revision_after=current,
+                                       status="reconciled", code=result["code"], timeout=result["timeout"],
+                                       action_id=pending["id"], seconds=0)
+                return result
         cache_key = None
         candidate = None
         task_opt_in = (isinstance(key, tuple) and len(key) == 2 and key[0] is not None
@@ -899,11 +936,19 @@ class Orchestrator:
         def execute():
             remaining = self.budget.remaining()
             timeout = min(self.timeout, remaining) if remaining is not None else self.timeout
+            settings = self.budget.settings
+            budget = {"remaining_seconds": remaining, "steps_used": self.budget.data["steps"],
+                      "max_steps": settings.get("max_steps")}
+            completed = [tid for tid, task_state in self.state["tasks"].items()
+                         if task_state["status"] == "merged"]
+            action_id = actions.begin(phase=phase, revision=revision(directory), intent=argv,
+                                      budget=budget, completed=completed)
             result = self.run_check_command(argv, directory, timeout)
             if result.get("cancelled"):
                 raise WorkPaused("Run stop requested during check; resume to rerun the check")
             if self.redaction_secrets or self.plan.get("plan_contract") == "outcomes-v1":
                 result["output"] = redact(result["output"], self.redaction_secrets)
+            actions.finish(action_id, result)
             return result
 
         try:
@@ -1095,7 +1140,13 @@ class Orchestrator:
                    "report": lambda event, **fields: self.event(event, task=task["id"], **fields),
                    "skills_root": str(skills_root) if skills_root else None,
                    "timeout": self.timeout, "run_check": self.run_check_command,
-                   "memory": recall["facts"]}
+                   "memory": recall["facts"], "reconcile_action": self.worker_reconciler,
+                   "recovery_context": lambda: {
+                       "budget": {"remaining_seconds": self.budget.remaining(),
+                                  "steps_used": self.budget.data["steps"],
+                                  "max_steps": self.budget.settings.get("max_steps")},
+                       "completed": [tid for tid, state in self.state["tasks"].items()
+                                     if state["status"] == "merged"]}}
         if self.plan.get("spec_routing") is not None:
             from .knowledge import verify_scoped_artifacts
 

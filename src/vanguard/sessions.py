@@ -1,6 +1,8 @@
 """Durable tool boundaries and bounded handoffs between fresh model contexts."""
 import hashlib
 import json
+import subprocess
+import secrets
 from pathlib import Path
 
 from .contracts import safe_relative
@@ -72,6 +74,8 @@ class Session:
         self.task = task
         self.directory = Path(directory).resolve()
         self.cancel = context.get("cancel")
+        self.reconcile_action = context.get("reconcile_action")
+        self.recovery_context = context.get("recovery_context", lambda: {})
         self.path = checkpoint_path(context["run_dir"], task["id"], context.get("attempt", 1))
         self.root = self.path.parent
         self.spec_sha256 = hashlib.sha256(context["spec"].encode()).hexdigest()
@@ -158,8 +162,37 @@ class Session:
 
     def start_tool(self, call, before=None, after=None):
         self.data["inflight"] = {"call": call, "before": before, "after": after}
+        name = call["function"]["name"]
+        if name in ("write_file", "edit_file", "run_check"):
+            revision = self._recovery_revision()
+            context = self.recovery_context()
+            self.data["inflight"]["recovery"] = {
+                "version": 1, "id": secrets.token_hex(16), "phase": name, "revision": revision,
+                "intent_sha256": fingerprint(call), "before_sha256": before, "after_sha256": after,
+                "budget": context.get("budget", {}), "completed": context.get("completed", []),
+                "next_safe_step": "reconcile-before-retry",
+            }
         self.save()
         self.journal({"phase": "intent", "session": self.data["session"], "call": call})
+
+    def _recovery_revision(self):
+        from .evaluation import revision
+
+        if not (self.directory / ".git").exists():
+            return None
+        try:
+            return revision(self.directory)
+        except (OSError, ValueError, subprocess.SubprocessError):
+            return None
+
+    def _record_recovery(self, status, result):
+        inflight = self.data.get("inflight") or {}
+        action = inflight.get("recovery")
+        if action is not None:
+            history = self.data.setdefault("recovery_history", [])
+            history.append({**action, "status": status, "result_sha256": fingerprint(result),
+                            "next_safe_step": "continue"})
+            self.data["recovery_history"] = history[-64:]
 
     def finish_tool(self, call, value, error=False, args=None):
         name = call["function"]["name"]
@@ -178,6 +211,7 @@ class Session:
             self.data["tool_failures"] += 1
         if self.data["pending"]:
             self.data["pending"].pop(0)
+        self._record_recovery("confirmed", value)
         self.data["inflight"] = None
         self.save()
         self.journal({"phase": "result", "session": self.data["session"], **event})
@@ -199,7 +233,21 @@ class Session:
             call = pending["call"]
             name = call["function"]["name"]
             if name == "run_check":
-                raise UncertainAction("Interrupted run_check has unknown outcome; inspect it before retrying")
+                action = pending.get("recovery")
+                current = self._recovery_revision()
+                if (not action or not current or action.get("revision") != current
+                        or self.reconcile_action is None):
+                    raise UncertainAction("Interrupted run_check has unknown outcome; inspect it before retrying")
+                observed = self.reconcile_action(self.directory, dict(action), call)
+                if self._recovery_revision() != current or not isinstance(observed, dict):
+                    raise UncertainAction("Interrupted check could not be reconciled")
+                if observed.get("status") == "applied" and isinstance(observed.get("result"), dict):
+                    args = json.loads(call["function"]["arguments"])
+                    self.finish_tool(call, observed["result"], args=args)
+                elif observed.get("status") == "not_applied":
+                    self._record_recovery("not_applied", observed)
+                else:
+                    raise UncertainAction("Interrupted check remains unknown")
             if name in ("write_file", "edit_file"):
                 args = json.loads(call["function"]["arguments"])
                 safe_relative(args["path"])
@@ -214,6 +262,8 @@ class Session:
                                             "recovered": True}, args=args)
                 elif current != pending["before"]:
                     raise ValueError("Pending write conflicts with current file content")
+                else:
+                    self._record_recovery("not_applied", {"path_sha256": current})
             self.data["inflight"] = None
         self.verify_files()
         self.data["phase"] = "active" if self.data["phase"] == "paused" else self.data["phase"]
