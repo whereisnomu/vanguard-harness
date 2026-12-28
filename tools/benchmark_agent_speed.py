@@ -270,11 +270,13 @@ def compare_native():
 def verify_codex(report, base, current):
     seen = set()
     summaries = {}
+    live_inputs = hashlib.sha256((ROOT / "tools/run_agent_speed_codex.py").read_text(encoding="utf8").encode()).hexdigest()
     for label, expected in (("baseline", base), ("candidate", current)):
         run = report[label]
         if (run["revision"] != expected["revision"] or run["source"] != "codex"
                 or run["config"] != report["baseline"]["config"]
                 or run["config"]["inputs"] != config()["inputs"]
+                or run["config"].get("live_inputs") != live_inputs
                 or run["config"]["profile"] != "codex" or not run["config"]["limits"]
                 or not isinstance(run["config"]["limits"], dict)
                 or not isinstance(run["config"]["model"], str) or not run["config"]["model"].strip()
@@ -286,7 +288,11 @@ def verify_codex(report, base, current):
             if len(rows) != config()["repeats"]:
                 raise ValueError("missing repetitions")
             for index, row in enumerate(rows):
-                if (not isinstance(row["run_id"], str) or not row["run_id"].strip()
+                if (row.get("complete") is not True or row.get("live_inputs") != live_inputs
+                        or row.get("model") != run["config"]["model"]
+                        or row.get("timeout") != run["config"]["limits"].get("worker_timeout")
+                        or row.get("controller_workers") != 1 or row.get("case") != name or row.get("repeat") != index
+                        or not isinstance(row["run_id"], str) or not row["run_id"].strip()
                         or row["run_id"] in seen or row["source"] != "codex"
                         or any(type(row[k]) is not int or row[k] < 0 for k in (*MISSING, "tasks"))
                         or not row["tasks"] or row["sessions"] < row["tasks"]

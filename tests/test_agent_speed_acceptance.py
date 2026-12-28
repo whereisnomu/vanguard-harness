@@ -5,6 +5,7 @@ import sys
 import pytest
 
 from tools import benchmark_agent_speed as bench
+from tools import run_agent_speed_codex as live
 
 
 def test_strict_verification_rejects_missing_controller_report(tmp_path):
@@ -24,13 +25,15 @@ def test_comparison_requires_equivalent_live_runs(change):
         samples = {
             name: [dict(source="codex", run_id=f"{label}-{name}-{i}", seconds=20, check_seconds=4,
                         sessions=2, tasks=2, retries=0, input_tokens=100, cached_input_tokens=20,
-                        output_tokens=10, tool_calls=5, accepted=2, checks=dict(pytest=True, ruff=True))
+                        output_tokens=10, tool_calls=5, accepted=2, checks=dict(pytest=True, ruff=True),
+                        complete=True, live_inputs=live.input_digest(), model="test", timeout=60,
+                        controller_workers=1, case=name, repeat=i)
                    for i in range(5)]
             for name in base["samples"]}
         report[label] = dict(source="codex", revision=expected["revision"], engine="python",
                              automatic_parallelism=False, samples=samples,
                              config=dict(inputs=base["config"]["inputs"], profile="codex",
-                                         model="test", limits={"timeout": 60}))
+                                         model="test", live_inputs=live.input_digest(), limits={"worker_timeout": 60}))
     assert bench.verify_codex(report, base, current)["candidate"]["feature"]["seconds"]["median"] == 20
     candidate = report["candidate"]
     row = candidate["samples"]["feature"][0]

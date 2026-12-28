@@ -5,6 +5,7 @@ the local model backend. Keep the output directory outside both controller trees
 """
 
 import argparse
+import hashlib
 import json
 import os
 import subprocess
@@ -122,6 +123,7 @@ def fixture(repo, name, evidence):
         dest = repo / path
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_text("# Benchmark fixture\n" if dest.suffix == ".py" else "# Benchmark\n", encoding="utf8")
+    (repo / "ruff.toml").write_text('[lint]\nselect = ["E4", "E7", "E9", "F"]\n', encoding="utf8")
     # The independent acceptance oracle is outside the writable task paths.
     assertions = {
         "feature": "from src.queue_ops import select_jobs\nimport subprocess,sys,json\n"
@@ -182,17 +184,82 @@ def execute(root, directory, name, executable, model, timeout):
     return row
 
 
+def input_digest():
+    # Normalize line endings so the fixture identity survives a Git checkout.
+    return hashlib.sha256(Path(__file__).read_text(encoding="utf8").encode()).hexdigest()
+
+
+def matrix(args):
+    root = Path(__file__).resolve().parents[1]
+    sys.path.insert(0, str(root / "tools"))
+    import benchmark_agent_speed as bench
+
+    roots = {"baseline": args.baseline_root.resolve(), "candidate": args.controller_root.resolve()}
+    output = args.output.resolve()
+    if any(output.is_relative_to(path) for path in roots.values()):
+        raise ValueError("matrix output must be outside both controller trees")
+    revisions = {label: subprocess.check_output(["git", "-C", str(path), "rev-parse", "HEAD"],
+                 text=True).strip() for label, path in roots.items()}
+    version = subprocess.check_output([args.codex, "--version"], text=True).strip()
+    settings = dict(inputs=bench.config()["inputs"], live_inputs=input_digest(), profile="codex",
+                    model=args.model, cli_version=version,
+                    limits=dict(worker_timeout=args.timeout, workers=1, reasoning="medium",
+                                sandbox="mxc" if os.name == "nt" else "workspace-write"))
+    report = {label: dict(source="codex", revision=revision, config=settings, engine="python",
+                          automatic_parallelism=False, samples={name: [] for name in CASES})
+              for label, revision in revisions.items()}
+    for repeat in range(5):
+        for case in CASES:
+            for label in (("baseline", "candidate") if repeat % 2 == 0 else ("candidate", "baseline")):
+                parent = output / label
+                directory = parent / f"{case}-{repeat}"
+                measurement = directory / "measurement.json"
+                if not measurement.is_file():
+                    if directory.exists():
+                        raise ValueError(f"Incomplete run preserved at {directory}; inspect it before retrying")
+                    argv = [sys.executable, str(Path(__file__).resolve()), "--controller-root", str(roots[label]),
+                            "--output", str(parent), "--case", case, "--repeat", str(repeat),
+                            "--codex", args.codex, "--model", args.model, "--timeout", str(args.timeout)]
+                    subprocess.run(argv, check=False)
+                if not measurement.is_file():
+                    raise ValueError(f"Missing measurement at {directory}")
+                row = json.loads(measurement.read_text(encoding="utf8"))
+                if (row["revision"] != revisions[label] or row["model"] != args.model
+                        or row["timeout"] != args.timeout or row["case"] != case
+                        or row["repeat"] != repeat or row.get("live_inputs") != input_digest() or not row["complete"]):
+                    raise ValueError(f"Failed or incompatible measurement at {measurement}")
+                report[label]["samples"][case].append(row)
+    base = json.loads(bench.BASE.read_text(encoding="utf8"))
+    if revisions["baseline"] != base["revision"]:
+        raise ValueError("baseline revision differs from the recorded baseline")
+    bench.verify_codex(report, base, dict(base, revision=revisions["candidate"]))
+    output.mkdir(parents=True, exist_ok=True)
+    (output / "report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf8")
+    return 0
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--controller-root", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--case", choices=CASES, required=True)
-    parser.add_argument("--repeat", type=int, required=True)
+    parser.add_argument("--case", choices=CASES)
+    parser.add_argument("--repeat", type=int)
+    parser.add_argument("--matrix", action="store_true", help="Run or resume all 30 Codex observations")
+    parser.add_argument("--baseline-root", type=Path)
     parser.add_argument("--codex", required=True)
     parser.add_argument("--model", required=True)
     parser.add_argument("--timeout", type=int, default=600)
     args = parser.parse_args()
-    if args.repeat not in range(5) or args.timeout < 1:
+    if args.timeout < 1:
+        parser.error("timeout must be positive")
+    if args.matrix:
+        if not args.baseline_root or args.case is not None or args.repeat is not None:
+            parser.error("matrix requires --baseline-root and excludes --case and --repeat")
+        try:
+            return matrix(args)
+        except (ValueError, KeyError) as exc:
+            parser.error(str(exc))
+    if args.case is None or args.repeat not in range(5):
         parser.error("repeat must be 0..4 and timeout must be positive")
     root = args.controller_root.resolve()
     directory = args.output.resolve() / f"{args.case}-{args.repeat}"
@@ -204,7 +271,7 @@ def main():
         parser.error("controller must have a clean tracked working tree")
     row = execute(root, directory, args.case, args.codex, args.model, args.timeout)
     row.update(revision=revision, case=args.case, repeat=args.repeat, model=args.model,
-               timeout=args.timeout, controller_workers=1)
+               timeout=args.timeout, controller_workers=1, live_inputs=input_digest())
     (directory / "measurement.json").write_text(json.dumps(row, indent=2) + "\n", encoding="utf8")
     print(json.dumps(row))
     return 0 if row["complete"] else 1

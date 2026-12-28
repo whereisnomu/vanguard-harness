@@ -27,3 +27,14 @@ def test_scenarios_preserve_dependency_and_scope():
     assert set(independent[0]["paths"]).isdisjoint(independent[1]["paths"])
     with pytest.raises(KeyError):
         live.scenario("unknown")
+
+
+@pytest.mark.parametrize("name", live.CASES)
+def test_fixture_has_independent_oracle_and_project_lint_settings(tmp_path, name):
+    repo = tmp_path / "repo"
+    plan = live.fixture(repo, name, tmp_path / "git.jsonl")
+    assert plan["name"] == name
+    oracle = repo / "acceptance/test_contract.py"
+    compile(oracle.read_text(encoding="utf8"), str(oracle), "exec")
+    assert all("acceptance/test_contract.py" not in t["paths"] for t in plan["tasks"])
+    assert 'select = ["E4", "E7", "E9", "F"]' in (repo / "ruff.toml").read_text(encoding="utf8")
