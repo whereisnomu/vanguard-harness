@@ -18,6 +18,7 @@ from time import monotonic
 from .agents import (SPECIALIZED_TOOLS, CodexWorker, HermesWorker, LocalWorker,
                      continuation_kind, validate_task_route)
 from .action_recovery import ActionRecoveryStore, RecoveryBlocked
+from .retry_strategy import RetryStrategy
 from .budget import RunBudget, validate_budget
 from .run_budget import RunBudget as DeadlineBudget
 from .capabilities import build_catalog
@@ -127,10 +128,11 @@ class Orchestrator:
                  check_settings=None, budget_settings=None, quality_settings=None,
                  evidence_class="unknown", deduplicable_integration_checks=(),
                  check_oracle_version=None, check_toolchain_fingerprint=None, goal_store=None,
-                 browser_observer=None, check_reconciler=None, worker_reconciler=None):
+                 browser_observer=None, check_reconciler=None, worker_reconciler=None, auxiliary_router=None):
         self.browser_observer = browser_observer
         self.check_reconciler = check_reconciler
         self.worker_reconciler = worker_reconciler
+        self.auxiliary_router = auxiliary_router
         self.repo = Path(repo).resolve()
         self.plan = validate(plan)
         self.root = Path(run_dir).resolve()
@@ -1128,6 +1130,8 @@ class Orchestrator:
         goal_context = {key: self.state["goal"][key]
                         for key in ("objective", "success_criteria", "status", "next_action", "source")}
         recall = self.memory.recall(str(self.repo), query=task["title"], limit=3)
+        if self.auxiliary_router is not None:
+            recall["facts"] = self.auxiliary_router.rank(str(self.repo), task["title"], recall["facts"])
         if recall["status"] == "degraded":
             self.event("memory_degraded", task=task["id"], source=recall["source"])
         skills_root = self.classified_skills_root if "route" in record else self.skills_root
@@ -1269,8 +1273,24 @@ class Orchestrator:
                     raise ObservedFailure(error, reason, error_type)
                 feedback_task = {**task, "checks": task["checks"] + [item["argv"] for item in quality_checks]}
                 feedback = failed_check_feedback(feedback_task, checks)
+                previous = [item["diagnosis"] for item in evidence.get("repairs", []) if "diagnosis" in item]
+                diagnosis = RetryStrategy().decide(checks, previous)
+                if self.auxiliary_router is not None:
+                    failed = checks[failures[0]]
+                    baseline = "timeout" if failed.get("timeout") else "check"
+                    diagnosis["category_hint"] = self.auxiliary_router.classify(
+                        str(self.repo), failed.get("output", ""), baseline)
+                    diagnosis["routing_evidence"] = self.auxiliary_router.report
+                if not diagnosis["retry"]:
+                    evidence["retry_stopped"] = diagnosis
+                    save_json(evidence_path, evidence)
+                    reason, error_type = classify_check(checks[failures[0]])
+                    raise ObservedFailure("No new diagnostic hypothesis; inspect saved evidence", reason, error_type)
+                feedback["diagnostic_hypothesis"] = diagnosis["hypothesis"]
+                feedback["diagnostic_instruction"] = diagnosis["instruction"]
                 repair_count += 1
                 evidence.setdefault("repairs", []).append({"attempt": repair_count,
+                                                           "diagnosis": diagnosis,
                                                            "checks_before_repair": checks,
                                                            "feedback": feedback,
                                                            "git_before": git_snapshot(directory)})
