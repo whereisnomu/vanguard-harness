@@ -81,6 +81,17 @@ def dispatch_totals(rows, task_id=None):
             "unknown_calls": len(pending), "complete": not pending}
 
 
+def unfinished_dispatches(rows):
+    """Return allowed decisions whose results were never durably recorded."""
+    pending = {}
+    for row in rows:
+        if row["kind"] == "decision" and row["decision"] == "allow":
+            pending[row["correlation_id"]] = row
+        elif row["kind"] == "result":
+            pending.pop(row["correlation_id"], None)
+    return list(pending.values())
+
+
 def cost_report(root, state):
     path = Path(root) / "dispatch.jsonl"
     if not path.is_file():

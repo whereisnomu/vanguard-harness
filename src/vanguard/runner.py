@@ -647,10 +647,12 @@ class Orchestrator:
             for tid, route in routes.items():
                 if self.state["tasks"][tid].get("route") != route:
                     raise ContractError(f"{tid}: resume requires the original classified worker route")
-            from .reconciliation import app_operation_blocker
+            from .reconciliation import app_operation_blocker, dispatch_resume_blocker
 
             if app_blocker := app_operation_blocker(self.root):
                 raise ValueError(app_blocker["next_action"])
+            if dispatch_blocker := dispatch_resume_blocker(self.root):
+                raise ValueError(dispatch_blocker["next_action"])
             self.envelopes.initialize(self.state, resume=True)
             self._resume_budget(self.run_budget_seconds)
             integration = Path(self.state["integration_path"])
@@ -1328,6 +1330,14 @@ class Orchestrator:
                         context.pop("deadline", None)
                     else:
                         context["deadline"] = original_deadline
+                if envelope is not None:
+                    from .reconciliation import candidate_dispatch
+
+                    with self.dispatch_journal.lock:
+                        rows = [row for row in self.dispatch_journal.rows if row["task_id"] == task["id"]
+                                and row["attempt"] == record["attempt"]]
+                        evidence["dispatch_sha256"] = candidate_dispatch(
+                            self.root, self.state, task["id"], record["attempt"], envelope, digest(rows))
                 repair_record = evidence.get("repairs", [])[-1] if repair_count else None
                 if repair_record is None:
                     evidence["worker"] = result
@@ -1361,6 +1371,16 @@ class Orchestrator:
                 else:
                     if dispatch:
                         dispatch.finish(correlation, "returned")
+                        from .reconciliation import candidate_dispatch
+
+                        with self.dispatch_journal.lock:
+                            rows = [row for row in self.dispatch_journal.rows if row["task_id"] == task["id"]
+                                    and row["attempt"] == record["attempt"]]
+                            if (len(rows) < 2 or digest(rows[:-2]) != evidence["dispatch_sha256"]
+                                    or any(row["correlation_id"] != correlation for row in rows[-2:])):
+                                raise ValueError("Candidate dispatch evidence changed during application action")
+                            evidence["dispatch_sha256"] = candidate_dispatch(
+                                self.root, self.state, task["id"], record["attempt"], envelope, digest(rows))
                 self._check_deadline()
                 self.observe_scope(task, directory, base, "post_application")
             if changed_paths(directory):
@@ -1454,6 +1474,13 @@ class Orchestrator:
             evidence["quality"] = [{"name": item["name"], "passed": True} for item in quality_checks]
             break
         self.observe_scope(task, directory, base, "pre_commit")
+        if envelope is not None:
+            from .reconciliation import candidate_dispatch
+
+            if "dispatch_sha256" not in evidence:
+                raise ValueError("Missing candidate dispatch fingerprint")
+            candidate_dispatch(self.root, self.state, task["id"], record["attempt"], envelope,
+                               evidence["dispatch_sha256"])
         if revision(directory) != candidate or git(directory, "write-tree") != tree:
             raise ValueError("Checked revision differs from the commit candidate")
         if git(directory, "diff", "--name-only") or git(directory, "ls-files", "--others", "--exclude-standard"):
@@ -1466,7 +1493,8 @@ class Orchestrator:
         evidence["git_after_commit"] = git_snapshot(directory)
         self.evaluation.append(self.attempt_key(task["id"]), kind="candidate", source="controller",
                                phase="commit", status="completed", revision=candidate,
-                               commit=evidence["commit"], tree=tree)
+                               commit=evidence["commit"], tree=tree,
+                               **({"dispatch_sha256": evidence["dispatch_sha256"]} if envelope is not None else {}))
         save_json(self.root / "evidence" / f"{task['id']}-{self.state['tasks'][task['id']]['attempt']}.json", evidence)
         return evidence
 
@@ -1483,6 +1511,19 @@ class Orchestrator:
         assert_project_current(self.repo, self.state["base"], self._plan_paths())
         self.budget.check()
         self._assert_lease_healthy()
+        if task["id"] in self.envelopes.tasks:
+            from .reconciliation import candidate_dispatch
+
+            attempt = self.state["tasks"][task["id"]]["attempt"]
+            _, manifest = self.evaluation.read(task["id"], attempt)
+            anchors = [event for event in manifest["events"] if event.get("kind") == "candidate"
+                       and event.get("phase") == "commit" and event.get("status") == "completed"]
+            if (len(anchors) != 1 or anchors[0].get("commit") != evidence["commit"]
+                    or not evidence.get("dispatch_sha256")
+                    or anchors[0].get("dispatch_sha256") != evidence["dispatch_sha256"]):
+                raise ValueError("Candidate dispatch anchor does not match the commit")
+            candidate_dispatch(self.root, self.state, task["id"], attempt, self.envelopes.tasks[task["id"]],
+                               evidence["dispatch_sha256"])
         directory = Path(self.state["integration_path"])
         tip = self.state["integration_head"]
         base_tree = git(directory, "rev-parse", f"{evidence['base']}^{{tree}}")
@@ -1596,6 +1637,8 @@ class Orchestrator:
                 if self.envelopes.tasks:
                     self.dispatch_journal = DispatchJournal(self.root, self.state)
                     self.state["dispatch_journal_version"] = 1
+                    if not self.resume:
+                        self.state["candidate_dispatch_version"] = 1
                 self.flush_episodes()
                 self.memory = Memory(self.memory_path, self.memory_settings)
                 self.admit_strict_tasks()
