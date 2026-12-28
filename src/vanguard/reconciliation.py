@@ -239,12 +239,17 @@ def _check_dispatch(report, state, tasks):
             if task["status"] != "merged" or tid not in tasks:
                 continue
             try:
-                _, manifest = evaluation.read(tid, task["attempt"])
-                candidates = [event for event in manifest["events"] if event.get("kind") == "candidate"
-                              and event.get("phase") == "commit" and event.get("status") == "completed"]
-                if len(candidates) != 1 or candidates[0].get("commit") != task.get("commit"):
+                anchor = task["dispatch_sha256"]
+                if (not isinstance(anchor, str) or not re.fullmatch(r"[0-9a-f]{64}", anchor)
+                        or not _oid(task.get("commit"))):
                     raise ValueError("Missing or inconsistent candidate anchor")
-                anchor = candidates[0]["dispatch_sha256"]
+                path, manifest = evaluation.read(tid, task["attempt"])
+                if path.exists():
+                    candidates = [event for event in manifest["events"] if event.get("kind") == "candidate"
+                                  and event.get("phase") == "commit" and event.get("status") == "completed"]
+                    if (len(candidates) != 1 or candidates[0].get("commit") != task["commit"]
+                            or candidates[0].get("dispatch_sha256") != anchor):
+                        raise ValueError("Missing or inconsistent candidate anchor")
                 candidate_dispatch(report.root, state, tid, task["attempt"], tasks[tid], anchor)
             except (OSError, ValueError, TypeError, KeyError):
                 report.finding(source, "mismatch", "candidate_dispatch_mismatch", "human_review", task_id=tid)
