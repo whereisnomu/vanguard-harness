@@ -1736,6 +1736,8 @@ def main(argv=None):
 
                 blocker = resume_blocker(run_dir)
                 if blocker is not None:
+                    if blocker["blocker"] in ("dispatch_journal_invalid", "dispatch_requires_reconcile"):
+                        raise ValueError(blocker["diagnostic"])
                     print(json.dumps({"status": "blocked", "run_dir": str(run_dir), **blocker}, ensure_ascii=False))
                     return 2
             plan = load(run_dir / "plan.json" if resume else args.plan)
