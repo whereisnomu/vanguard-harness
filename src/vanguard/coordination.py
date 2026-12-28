@@ -90,6 +90,22 @@ def _utc_now():
     return datetime.now(timezone.utc).isoformat()
 
 
+def _common_git_dir(path):
+    # Git searches parent directories. A temporary non-repository directory
+    # inside a checkout must never acquire the parent project's registry.
+    try:
+        top = git(path, "rev-parse", "--show-toplevel")
+        if not top or Path(top).resolve() != path:
+            return None
+        common = git(path, "rev-parse", "--git-common-dir")
+    except (OSError, RuntimeError):
+        return None
+    if not common:
+        return None
+    common_path = Path(common)
+    return (common_path if common_path.is_absolute() else path / common_path).resolve()
+
+
 def repo_identity(repo):
     """Canonical project identity shared by every linked Git worktree.
 
@@ -100,31 +116,14 @@ def repo_identity(repo):
     resolved path.
     """
     path = Path(repo).expanduser().resolve()
-    try:
-        common = git(path, "rev-parse", "--git-common-dir")
-    except (OSError, RuntimeError):
-        return str(path)
-    if not common:
-        return str(path)
-    common_path = Path(common)
-    if not common_path.is_absolute():
-        common_path = path / common_path
-    return str(common_path.resolve())
+    return str(_common_git_dir(path) or path)
 
 
 def project_metadata_dir(repo):
     """Return storage shared by all clients and linked worktrees of this Git project."""
     path = Path(repo).expanduser().resolve()
-    try:
-        common = git(path, "rev-parse", "--git-common-dir")
-    except (OSError, RuntimeError):
-        return None
-    if not common:
-        return None
-    common_path = Path(common)
-    if not common_path.is_absolute():
-        common_path = path / common_path
-    return common_path.resolve() / "vanguard"
+    common = _common_git_dir(path)
+    return common / "vanguard" if common else None
 
 def _repo_key(identity):
     return hashlib.sha256(str(identity).casefold().encode("utf-8")).hexdigest()[:16]
