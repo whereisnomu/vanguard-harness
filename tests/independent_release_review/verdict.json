@@ -5,11 +5,12 @@
   "recommendation": "blocked",
   "release_approved": false,
   "fixture_acceptance_complete": true,
-  "live_acceptance": "not_run",
+  "live_acceptance": "partial",
+  "live_repair_archive_sha256": "9a5494cd0f53583a1415c76aadcbcc86788a130c488911d10a7e0d5ef170a6c5",
   "backend": "fixture",
   "model": null,
   "blocking_reasons": [
-    "Mandatory live model comparison and billing evidence are missing.",
+    "Live comparison covers repair only; the remaining live scenarios and billing evidence are missing.",
     "Real desktop input and user-return interruption were not exercised on the main desktop.",
     "The separate Vanguard review paused on a Windows process-handle failure and did not verify this revision."
   ],
@@ -20,6 +21,6 @@
     "adaptive_routing": "fixture qualification and isolation checked; live model gain unproven",
     "verified_learning": "approval and project isolation checks passed",
     "verification_budget": "budget and verification reserve checks passed",
-    "integrated_autonomy": "72 fixture observations verified; live acceptance outstanding"
+    "integrated_autonomy": "72 fixture observations verified; 24 local-model repair observations checked; full live acceptance outstanding"
   }
 }

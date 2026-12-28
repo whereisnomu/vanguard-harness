@@ -116,7 +116,7 @@ def test_frozen_sources_observations_and_metrics():
     assert verdict["baseline"] == manifest["revisions"]["baseline"]
     assert verdict["candidate"] == manifest["revisions"]["candidate"]
     assert verdict["release_approved"] is False and verdict["recommendation"] == "blocked"
-    assert verdict["live_acceptance"] == report["live_acceptance"]
+    assert verdict["live_acceptance"] == "partial"
     for arm, successes in (("baseline", 12), ("candidate", 24)):
         selected = [r for r in rows if r["variant"] == arm]
         completed = [r for r in selected if r["status"] == "complete"]

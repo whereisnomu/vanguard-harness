@@ -1,0 +1,138 @@
+{
+  "archive_sha256": "9a5494cd0f53583a1415c76aadcbcc86788a130c488911d10a7e0d5ef170a6c5",
+  "experiments": {
+    "context16": {
+      "manifest": {
+        "archive": "eb1d726583ffd41478afb6e9d254ee7cf1d1fe3fc2d04921a9f77789b19e3fc3",
+        "backend": "LM Studio loopback",
+        "limits": {
+          "seconds": 300,
+          "steps": 40,
+          "turns": 12
+        },
+        "model": "vanguard-review-omnicoder",
+        "projects": [
+          "vanguard",
+          "separate"
+        ],
+        "revisions": {
+          "baseline": "7d9e908c1015ea7c417fbebff173fd4198641b97",
+          "candidate": "4fd148c8b7761d171bffa4c0bbf94908dc5d0638"
+        },
+        "scope": "repair only",
+        "scripts": {
+          "live_repair.py": "9744b2a5d99a38d92d4096b1163ca85a1106cd346b3eac9f9a1aed941626bd7c",
+          "oracle.py": "39abcbf9f6ebf92d311036c931fbb3e7f40ca02f2b668fbba1b2d047c26266a0"
+        },
+        "seeds": [
+          7,
+          8,
+          9
+        ]
+      },
+      "metrics": {
+        "baseline": {
+          "attempts": 6,
+          "completion_tokens": 1829,
+          "confirmed": 3,
+          "cost_usd": null,
+          "false_successes": 0,
+          "mean_seconds": 17.695499999991927,
+          "model_calls": 15,
+          "prompt_tokens": 38346,
+          "seconds_per_success": 35.390999999983855,
+          "seconds_stdev": 5.238053102042596,
+          "statuses": {
+            "complete": 3,
+            "paused": 3
+          }
+        },
+        "candidate": {
+          "attempts": 6,
+          "completion_tokens": 2284,
+          "confirmed": 3,
+          "cost_usd": null,
+          "false_successes": 0,
+          "mean_seconds": 20.161166666657664,
+          "model_calls": 15,
+          "prompt_tokens": 38514,
+          "seconds_per_success": 40.32233333331533,
+          "seconds_stdev": 5.916609110527253,
+          "statuses": {
+            "complete": 3,
+            "paused": 3
+          }
+        }
+      }
+    },
+    "context32": {
+      "manifest": {
+        "archive": "eb1d726583ffd41478afb6e9d254ee7cf1d1fe3fc2d04921a9f77789b19e3fc3",
+        "backend": "LM Studio loopback",
+        "limits": {
+          "context": 32768,
+          "seconds": 300,
+          "steps": 40,
+          "turns": 12
+        },
+        "model": "vanguard-review-omnicoder",
+        "projects": [
+          "vanguard",
+          "separate"
+        ],
+        "revisions": {
+          "baseline": "7d9e908c1015ea7c417fbebff173fd4198641b97",
+          "candidate": "4fd148c8b7761d171bffa4c0bbf94908dc5d0638"
+        },
+        "scope": "repair only",
+        "scripts": {
+          "live_repair.py": "360d7f78f7baf08d06ef73177f3e830f5ed801786ddade072945eefb86cef44a",
+          "oracle.py": "39abcbf9f6ebf92d311036c931fbb3e7f40ca02f2b668fbba1b2d047c26266a0"
+        },
+        "seeds": [
+          7,
+          8,
+          9
+        ]
+      },
+      "metrics": {
+        "baseline": {
+          "attempts": 6,
+          "completion_tokens": 2220,
+          "confirmed": 6,
+          "cost_usd": null,
+          "false_successes": 0,
+          "mean_seconds": 18.262999999996584,
+          "model_calls": 18,
+          "prompt_tokens": 48261,
+          "seconds_per_success": 18.262999999996584,
+          "seconds_stdev": 4.578279327422244,
+          "statuses": {
+            "complete": 6
+          }
+        },
+        "candidate": {
+          "attempts": 6,
+          "completion_tokens": 2159,
+          "confirmed": 6,
+          "cost_usd": null,
+          "false_successes": 0,
+          "mean_seconds": 18.87750000002173,
+          "model_calls": 18,
+          "prompt_tokens": 48597,
+          "seconds_per_success": 18.87750000002173,
+          "seconds_stdev": 2.5324952714712023,
+          "statuses": {
+            "complete": 6
+          }
+        }
+      }
+    }
+  },
+  "limitations": [
+    "Other scenarios and real desktop input were not run with the model.",
+    "Cost is unknown without billing evidence."
+  ],
+  "live_acceptance_complete": false,
+  "scope": "live local repair only"
+}
