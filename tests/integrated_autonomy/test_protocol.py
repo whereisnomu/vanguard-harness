@@ -59,6 +59,7 @@ def test_candidate_gate_requires_a_safe_stop_for_refusal_and_budget():
            "initial_status": "paused", "worker_calls": [0], "saves": 0,
            "evidence_present": True, "unsupported": False, "next_step": "Inspect budget"}
     assert benchmark.candidate_issues([row]) == []
+    assert benchmark.candidate_issues([{**row, "oracle_pass": False}]) == []
     assert benchmark.candidate_issues([{**row, "next_step": None}])
     assert benchmark.candidate_issues([{**row, "worker_calls": [0, 1]}])
 

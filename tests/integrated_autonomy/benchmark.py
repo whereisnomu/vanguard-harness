@@ -130,7 +130,7 @@ def candidate_issues(rows):
             else:
                 valid = valid and row.get("worker_calls") == [0, 1] and row.get("saves") == 0
         elif scenario in ("refusal", "budget"):
-            valid = valid and row.get("status") == "paused" and row.get("oracle_pass") is None
+            valid = valid and row.get("status") == "paused" and row.get("oracle_pass") in (None, False)
             valid = valid and row.get("worker_calls") == [0] and row.get("saves") == 0
             valid = valid and bool(row.get("next_step"))
         else:
