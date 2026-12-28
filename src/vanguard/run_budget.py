@@ -52,3 +52,8 @@ class RunBudget:
     def snapshot(self):
         return {"expires_at": self.expires_at, "remaining_seconds": self.remaining(),
                 "last_wall_time": self._last_wall}
+
+    def available_after(self, reserve):
+        if reserve < 0:
+            raise ValueError("Reserve must be non-negative")
+        return max(0.0, self.remaining() - reserve) if not self.blocker else 0.0

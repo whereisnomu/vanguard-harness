@@ -21,6 +21,7 @@ from .action_recovery import ActionRecoveryStore, RecoveryBlocked
 from .retry_strategy import RetryStrategy
 from .budget import RunBudget, validate_budget
 from .run_budget import RunBudget as DeadlineBudget
+from .verification_reserve import VerificationReserve, check_identity, failure_signature, observed_progress
 from .capabilities import build_catalog
 from .check_execution import CheckExecutionCache, check_key, verified_toolchain
 from .check_runtime import check_policy, run_container_check
@@ -38,7 +39,7 @@ from .handoffs import HandoffStore, create as create_handoff
 from .learning import project_learning_dir, refresh_project_learning
 from .learning_episodes import EVIDENCE_CLASSES, EpisodeStore, attempt_facts, observed_usage
 from .memory import Memory
-from .process import git, git_snapshot, run
+from .process import git, git_snapshot, python_executable, run
 from .quality import changed_coverage, changed_lines, compare_benchmarks, git_document, load_evals, validate_quality
 from .redact import redact, secrets_from_environ
 from .storage import save_json, write_bytes
@@ -194,6 +195,7 @@ class Orchestrator:
         self.cancel = threading.Event()
         self.deadline_budget = None
         self.budget = None
+        self.verification_reserve = None
         self.deadline = None
         self.cancellation_grace = 5
         self.run_budget_seconds = self._budget_options()
@@ -266,6 +268,70 @@ class Orchestrator:
                 or time.monotonic() >= self.deadline):
             self.cancel.set()
             raise RunDeadlineExpired(self.deadline_budget.blocker or "Run deadline expired")
+
+    def _verification_key(self, phase, argv):
+        if self.check_backend != "native":
+            return None
+        resolved = [python_executable() if part == "{python}" else part for part in argv]
+        toolchain = verified_toolchain(resolved)
+        if toolchain is None:
+            return None
+        environment = hashlib.sha256(json.dumps(
+            [sorted(os.environ.items()), self.check_policy], sort_keys=True).encode()).hexdigest()
+        return check_identity([phase, *resolved], environment, toolchain["fingerprint"])
+
+    def _remaining_verification(self):
+        """Conservatively count pending acceptance, integration and final checks."""
+        quality = (self.quality_settings.get("after_edit_checks", [])
+                   + self.quality_settings.get("task_checks", []))
+        tasks = [t for t in self.plan["tasks"]
+                 if self.state["tasks"][t["id"]]["status"] in ("pending", "running", "merged")]
+        merged = [t for t in tasks if self.state["tasks"][t["id"]]["status"] == "merged"]
+        pending = [t for t in tasks if t not in merged]
+        checks = []
+        for task in pending:
+            checks.extend(("acceptance", argv) for argv in task["checks"])
+            checks.extend(("acceptance", item["argv"]) for item in quality)
+            merged.append(task)
+            for included in merged:
+                checks.extend(("integration", argv) for argv in included["checks"])
+            checks.extend(("integration", item["argv"]) for item in quality)
+        checks.extend(("final", argv) for argv in self.plan["integration_checks"])
+        checks.extend(("final", item["argv"]) for item in self.quality_settings.get("final_checks", []))
+        if self.quality_settings.get("eval_manifest"):
+            checks.extend(("final", item["argv"]) for item in load_evals(
+                self.repo, self.quality_settings["eval_manifest"], self.state["base"]))
+        # Artifact paths are generated at execution time, so use the configured limit.
+        checks.extend(("final", None) for _ in self.quality_settings.get("benchmarks", []))
+        if self.quality_settings.get("coverage"):
+            checks.append(("final", None))
+        browser_checks = sum(1 for task in pending if "local_browser" in task.get("requires", [])
+                             for outcome in task.get("outcomes", []) if outcome["required"])
+        checks.extend(("browser", None) for _ in range(2 * browser_checks))
+        if self.budget.settings.get("max_seconds") is None and self.deadline_budget is None:
+            return 0, len(checks)
+        identities = {}
+        keys = []
+        for phase, argv in checks:
+            if argv is None:
+                keys.append(None)
+                continue
+            signature = (phase, tuple(argv))
+            if signature not in identities:
+                identities[signature] = self._verification_key(phase, argv)
+            keys.append(identities[signature])
+        return self.verification_reserve.required(keys), len(checks)
+
+    def _repair_allowance(self, extra_seconds=0, extra_steps=0):
+        reserve, steps = self._remaining_verification()
+        reserve += extra_seconds
+        allowance = self.budget.repair_seconds(reserve, steps + extra_steps)
+        if self.deadline_budget is not None:
+            free = self.deadline_budget.available_after(reserve)
+            if free <= 0:
+                raise WorkPaused("Only mandatory verification time remains")
+            allowance = free if allowance is None else min(allowance, free)
+        return allowance
 
     def _deadline_checkpoint(self, reason):
         self.cancel.set()
@@ -938,6 +1004,8 @@ class Orchestrator:
         def execute():
             remaining = self.budget.remaining()
             timeout = min(self.timeout, remaining) if remaining is not None else self.timeout
+            if phase in ("acceptance", "integration", "final", "diagnostic"):
+                timeout = min(timeout, self.budget_settings.get("verification_check_seconds", timeout))
             settings = self.budget.settings
             budget = {"remaining_seconds": remaining, "steps_used": self.budget.data["steps"],
                       "max_steps": settings.get("max_steps")}
@@ -953,6 +1021,7 @@ class Orchestrator:
             actions.finish(action_id, result)
             return result
 
+        started = time.monotonic()
         try:
             result = self.evaluation.observe(
                 key, phase, index, directory, execute,
@@ -963,6 +1032,11 @@ class Orchestrator:
         except RevisionChanged:
             self.count_episode_check(key, "failed")
             raise
+        if self.verification_reserve is not None and phase in ("acceptance", "integration", "final"):
+            if self.budget.settings.get("max_seconds") is not None or self.deadline_budget is not None:
+                self.verification_reserve.observe(
+                    self._verification_key(phase, argv), time.monotonic() - started,
+                    passed=result["code"] == 0 and not result.get("timeout"))
         if cache_key is not None:
             _, manifest = self.evaluation.read(*key)
             latest = manifest["events"][-1]
@@ -1132,6 +1206,11 @@ class Orchestrator:
         recall = self.memory.recall(str(self.repo), query=task["title"], limit=3)
         if self.auxiliary_router is not None:
             recall["facts"] = self.auxiliary_router.rank(str(self.repo), task["title"], recall["facts"])
+        spec_hash = hashlib.sha256(self.plan["spec"].encode()).hexdigest()
+        lessons = self.memory.recall_verified_learning(str(self.repo), spec_hash)
+        recall["facts"] = [{"id": row["id"], "kind": row["kind"], "content": row["content"],
+                            "evidence": "approved:" + row["id"]} for row in lessons[:3]] + recall["facts"]
+        recall["facts"] = recall["facts"][:3]
         if recall["status"] == "degraded":
             self.event("memory_degraded", task=task["id"], source=recall["source"])
         skills_root = self.classified_skills_root if "route" in record else self.skills_root
@@ -1221,10 +1300,22 @@ class Orchestrator:
                 handoff = None
                 repair_record = evidence.get("repairs", [])[-1] if repair_count else None
             if not check_checkpoint:
+                original_deadline = context.get("deadline")
+                if repair_count:
+                    allowance = self._repair_allowance()
+                    if allowance is not None:
+                        repair_deadline = time.monotonic() + allowance
+                        context["deadline"] = min(original_deadline, repair_deadline) if original_deadline else repair_deadline
                 self.budget.take("worker", role)
                 phase = "worker" if repair_count == 0 else "verification_repair"
-                result = self.evaluation.observe(self.attempt_key(task["id"]), phase, "invoke", directory,
-                                                 invoke_worker, source="worker")
+                try:
+                    result = self.evaluation.observe(self.attempt_key(task["id"]), phase, "invoke", directory,
+                                                     invoke_worker, source="worker")
+                finally:
+                    if original_deadline is None:
+                        context.pop("deadline", None)
+                    else:
+                        context["deadline"] = original_deadline
                 repair_record = evidence.get("repairs", [])[-1] if repair_count else None
                 if repair_record is None:
                     evidence["worker"] = result
@@ -1272,9 +1363,29 @@ class Orchestrator:
                     reason, error_type = classify_check(failed)
                     raise ObservedFailure(error, reason, error_type)
                 feedback_task = {**task, "checks": task["checks"] + [item["argv"] for item in quality_checks]}
+                exclusion = None
+                if repair_count and not observed_progress(evidence["repairs"][-1]["checks_before_repair"], checks):
+                    before = evidence["repairs"][-1]["checks_before_repair"]
+                    index = failures[0]
+                    signature = failure_signature(checks[index])
+                    if (index < len(before) and index < len(feedback_task["checks"])
+                            and signature is not None and signature == failure_signature(before[index])):
+                        limit = self.budget_settings.get("verification_check_seconds", self.timeout)
+                        self._repair_allowance(extra_seconds=limit, extra_steps=1)
+                        reproduced = self.observe_check(self.attempt_key(task["id"]), "diagnostic", index,
+                                                        feedback_task["checks"][index], directory, expected=candidate)
+                        if failure_signature(reproduced) == signature:
+                            exclusion = {"reason": "one_off_failure_reproduced", "check_index": index,
+                                         "failure_sha256": signature, "revision": candidate}
+                    if exclusion is None:
+                        evidence["retry_stopped"] = {"reason": "no_verified_progress"}
+                        save_json(evidence_path, evidence)
+                        raise WorkPaused("No verified progress or reproducible diagnosis; inspect saved evidence")
                 feedback = failed_check_feedback(feedback_task, checks)
                 previous = [item["diagnosis"] for item in evidence.get("repairs", []) if "diagnosis" in item]
                 diagnosis = RetryStrategy().decide(checks, previous)
+                if exclusion:
+                    diagnosis["verified_exclusion"] = exclusion
                 if self.auxiliary_router is not None:
                     failed = checks[failures[0]]
                     baseline = "timeout" if failed.get("timeout") else "check"
@@ -1430,6 +1541,8 @@ class Orchestrator:
                 self.initialize()
                 self._check_deadline()
                 self.budget = RunBudget(self.root, self.budget_settings, resume=self.resume)
+                self.verification_reserve = VerificationReserve(
+                    self.root, self.budget_settings.get("verification_check_seconds", self.timeout))
                 if (self.budget_settings.get("max_cost") or self.budget_settings.get("role_max_cost")) and not self.envelopes.tasks:
                     raise ValueError("A cost budget requires a saved control-plane envelope")
                 quality_hash = hashlib.sha256(json.dumps(self.quality_settings, sort_keys=True).encode()).hexdigest()
