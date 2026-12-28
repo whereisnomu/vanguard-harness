@@ -10,8 +10,9 @@ from pathlib import Path
 from .app_transactions import AppTransactionJournal
 from .contracts import validate
 from .control_plane import POLICY_VERSION, ControlPlaneLog, RunEnvelopes, digest, validate_run_envelope
-from .dispatch_evidence import DispatchIdentityMismatch, dispatch_totals, read_dispatch_rows
-from .evaluation import is_link, revision
+from .dispatch_evidence import (DispatchIdentityMismatch, DispatchStopped, dispatch_totals, read_dispatch_rows,
+                                unfinished_dispatches)
+from .evaluation import Evaluation, is_link, revision
 from .handoffs import HandoffStore
 from .process import git
 from .sessions import checkpoint_path
@@ -170,6 +171,7 @@ def _dispatch_rows(path, state):
             if (row["operation"] not in ("worker", "model_metadata", "model_discovery", "model", "tool")
                     or row["tool"] is not None and not isinstance(row["tool"], str)
                     or row["reason"] not in ("outside_scope", "cost_budget_reached",
+                                             "run_cost_budget_reached", "role_cost_budget_reached",
                                              "risk_or_data_review", "cost_incomplete", "within_policy")):
                 raise ValueError("Invalid dispatch operation metadata")
         elif (row["outcome"] not in ("returned", "error") or not isinstance(row["usage"], dict)
@@ -179,6 +181,28 @@ def _dispatch_rows(path, state):
                      for field in ("usage_complete", "price_reported"))):
             raise ValueError("Invalid dispatch result metadata")
     return rows
+
+
+def candidate_dispatch(root, state, task_id, attempt, envelope, expected=None):
+    """Check the complete covered sequence for this candidate against its saved fingerprint."""
+    path = Path(root) / "dispatch.jsonl"
+    if not path.is_file():
+        raise ValueError("Missing candidate dispatch journal")
+    rows = _dispatch_rows(path, state)
+    rows = [row for row in rows if row["task_id"] == task_id and row["attempt"] == attempt]
+    if unfinished_dispatches(rows):
+        raise ValueError("Candidate has unfinished dispatches")
+    decisions = {row["correlation_id"]: row for row in rows if row["kind"] == "decision"}
+    if not any(row["kind"] == "result" and row["outcome"] == "returned"
+               and decisions[row["correlation_id"]]["operation"] == "worker" for row in rows):
+        raise ValueError("Candidate has no completed worker dispatch")
+    if any(row["kind"] == "decision" and row["decision"] == "allow"
+           and row["operation"] == "tool" and row["tool"] not in envelope["allowed_tools"] for row in rows):
+        raise ValueError("Candidate dispatch exceeds its scope")
+    fingerprint = digest(rows)
+    if expected is not None and fingerprint != expected:
+        raise ValueError("Candidate dispatch evidence changed")
+    return fingerprint
 
 
 def _check_dispatch(report, state, tasks):
@@ -200,12 +224,35 @@ def _check_dispatch(report, state, tasks):
         if row["billable"] and correlation not in results:
             report.finding(source, "unknown", "billable_decision_unfinished", "human_review",
                            task_id=tid, correlation_id=correlation)
+        elif correlation not in results:
+            report.finding(source, "unknown", "dispatch_decision_unfinished", "human_review",
+                           task_id=tid, correlation_id=correlation)
         if (tid in tasks and row["operation"] == "tool"
                 and row["tool"] not in tasks[tid]["allowed_tools"]):
             report.finding(source, "mismatch", "dispatch_scope_mismatch", task_id=tid)
     if any(task["status"] == "merged" and (tid, task["attempt"]) not in completed_workers
            for tid, task in state["tasks"].items()):
         report.finding(source, "missing", "merged_worker_evidence_missing", "human_review")
+    if state.get("candidate_dispatch_version") == 1:
+        evaluation = Evaluation(report.root, state["run_id"])
+        for tid, task in state["tasks"].items():
+            if task["status"] != "merged" or tid not in tasks:
+                continue
+            try:
+                anchor = task["dispatch_sha256"]
+                if (not isinstance(anchor, str) or not re.fullmatch(r"[0-9a-f]{64}", anchor)
+                        or not _oid(task.get("commit"))):
+                    raise ValueError("Missing or inconsistent candidate anchor")
+                path, manifest = evaluation.read(tid, task["attempt"])
+                if path.exists():
+                    candidates = [event for event in manifest["events"] if event.get("kind") == "candidate"
+                                  and event.get("phase") == "commit" and event.get("status") == "completed"]
+                    if (len(candidates) != 1 or candidates[0].get("commit") != task["commit"]
+                            or candidates[0].get("dispatch_sha256") != anchor):
+                        raise ValueError("Missing or inconsistent candidate anchor")
+                candidate_dispatch(report.root, state, tid, task["attempt"], tasks[tid], anchor)
+            except (OSError, ValueError, TypeError, KeyError):
+                report.finding(source, "mismatch", "candidate_dispatch_mismatch", "human_review", task_id=tid)
     saved_cost = state.get("dispatch_cost")
     if "dispatch_cost" in state and not isinstance(saved_cost, dict):
         report.finding("state.json", "corruption", "dispatch_cost_invalid")
@@ -376,7 +423,27 @@ def resume_blocker(run_dir):
     budget = budget_diagnostic(run_dir)
     if budget["status"] == "blocked":
         return {"run_budget_status": budget, "blocker": budget["blocker"], "next_action": budget["next_action"]}
-    return app_operation_blocker(run_dir)
+    return app_operation_blocker(run_dir) or dispatch_resume_blocker(run_dir)
+
+
+def dispatch_resume_blocker(run_dir):
+    """Keep unknown effects blocked until their journal has been reconciled."""
+    root = Path(run_dir).resolve()
+    path = root / "dispatch.jsonl"
+    try:
+        if not path.exists() and not path.is_symlink():
+            return None
+        state = json.loads((root / "state.json").read_text(encoding="utf-8"))
+        rows = _dispatch_rows(path, state)
+        if unfinished_dispatches(rows):
+            return {"blocker": "dispatch_requires_reconcile",
+                    "diagnostic": "Unfinished dispatches require reconciliation before resuming.",
+                    "next_action": "Inspect unfinished actions and reconcile their effects before resuming."}
+    except (OSError, ValueError, TypeError, KeyError) as error:
+        return {"blocker": "dispatch_journal_invalid",
+                "diagnostic": str(error) if isinstance(error, DispatchStopped) else "Dispatch journal is invalid.",
+                "next_action": "Inspect the dispatch journal and run identity before resuming."}
+    return None
 
 
 def handoff_summary(run_dir, state):

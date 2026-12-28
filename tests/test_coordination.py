@@ -69,7 +69,7 @@ def test_path_prefixes_do_not_overblock_sibling_directories(tmp_path):
     lease.release()
 
 
-def test_expired_claim_is_reclaimed_and_foreign_release_is_ignored(tmp_path):
+def test_expired_live_claim_is_not_reclaimed_and_foreign_release_is_ignored(tmp_path):
     repo = tmp_path / "repo"
     repo.mkdir()
     owner = coordinator(tmp_path, repo)
@@ -80,16 +80,14 @@ def test_expired_claim_is_reclaimed_and_foreign_release_is_ignored(tmp_path):
     value["claims"][0]["lease_until"] = time.time() - 1
     registry.write_text(json.dumps(value), encoding="utf-8")
     assert other.release("run-a", "not-the-owner") is False
-    replacement = other.acquire("run-b", tmp_path / "run-b", ["src/"])
-    assert replacement.record["run_id"] == "run-b"
-    replacement.release()
-    assert lease.release() is False
+    with pytest.raises(CoordinationConflict):
+        other.acquire("run-b", tmp_path / "run-b", ["src/"])
+    assert lease.release() is True
 
 
-def test_claim_from_a_dead_local_process_is_pruned_immediately(tmp_path):
+def test_claim_from_a_dead_local_process_requires_explicit_recovery(tmp_path):
     # The stored claim below uses the legacy repo path spelling; identity for a
     # non-Git directory equals that resolved path.
-    import os
     import socket
     import subprocess
     import sys
@@ -103,15 +101,17 @@ def test_claim_from_a_dead_local_process_is_pruned_immediately(tmp_path):
     dead.wait(timeout=30)
     claim = {"version": coordination.COORDINATION_VERSION, "run_id": "run-dead",
              "run_dir": str(tmp_path / "run-dead"), "repo": str(owner.repo),
-             "paths": ["src/"], "owner": f"{socket.gethostname()}:{os.getpid()}:dead-owner",
+             "paths": ["src/"], "owner": f"{socket.gethostname()}:{dead.pid}:dead-owner",
              "pid": dead.pid, "heartbeat_at": "2026-01-01T00:00:00+00:00",
              "lease_until": time.time() + 300, "status": "active"}
     storage.save_json(owner.registry_path, {"version": coordination.COORDINATION_VERSION,
                                             "repo": str(owner.repo), "claims": [claim]})
 
-    # A read-only view reports the stored claim; the writing path prunes it.
+    # Inspection and ordinary writes preserve the claim until explicit recovery.
     assert [row["run_id"] for row in owner.active_claims(refresh=False)] == ["run-dead"]
-    assert owner.active_claims() == []
+    assert [row["run_id"] for row in owner.active_claims()] == ["run-dead"]
+    diagnostic = owner.registry_diagnostic()
+    owner.recover_registry(diagnostic["sha256"], approve=True)
     assert [row["run_id"] for row in owner.active_claims(refresh=False)] == []
 
 
