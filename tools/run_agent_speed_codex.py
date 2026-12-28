@@ -200,6 +200,9 @@ def matrix(args):
         raise ValueError("matrix output must be outside both controller trees")
     revisions = {label: subprocess.check_output(["git", "-C", str(path), "rev-parse", "HEAD"],
                  text=True).strip() for label, path in roots.items()}
+    base = json.loads(bench.BASE.read_text(encoding="utf8"))
+    if revisions["baseline"] != base["revision"]:
+        raise ValueError("baseline revision differs from the recorded baseline")
     version = subprocess.check_output([args.codex, "--version"], text=True).strip()
     settings = dict(inputs=bench.config()["inputs"], live_inputs=input_digest(), profile="codex",
                     model=args.model, cli_version=version,
@@ -226,12 +229,10 @@ def matrix(args):
                 row = json.loads(measurement.read_text(encoding="utf8"))
                 if (row["revision"] != revisions[label] or row["model"] != args.model
                         or row["timeout"] != args.timeout or row["case"] != case
-                        or row["repeat"] != repeat or row.get("live_inputs") != input_digest() or not row["complete"]):
+                        or row["repeat"] != repeat or row.get("live_inputs") != input_digest()
+                        or row.get("cli_version") != version or not row["complete"]):
                     raise ValueError(f"Failed or incompatible measurement at {measurement}")
                 report[label]["samples"][case].append(row)
-    base = json.loads(bench.BASE.read_text(encoding="utf8"))
-    if revisions["baseline"] != base["revision"]:
-        raise ValueError("baseline revision differs from the recorded baseline")
     bench.verify_codex(report, base, dict(base, revision=revisions["candidate"]))
     output.mkdir(parents=True, exist_ok=True)
     (output / "report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf8")
@@ -270,7 +271,8 @@ def main():
     if dirty:
         parser.error("controller must have a clean tracked working tree")
     row = execute(root, directory, args.case, args.codex, args.model, args.timeout)
-    row.update(revision=revision, case=args.case, repeat=args.repeat, model=args.model,
+    version = subprocess.check_output([args.codex, "--version"], text=True).strip()
+    row.update(revision=revision, case=args.case, repeat=args.repeat, model=args.model, cli_version=version,
                timeout=args.timeout, controller_workers=1, live_inputs=input_digest())
     (directory / "measurement.json").write_text(json.dumps(row, indent=2) + "\n", encoding="utf8")
     print(json.dumps(row))

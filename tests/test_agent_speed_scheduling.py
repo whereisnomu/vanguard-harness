@@ -45,3 +45,15 @@ def test_parallel_failure_blocks_dependent_until_retry(repo, tmp_path):
     result = Orchestrator(repo, data, root, worker, max_workers=2, resume=True, retry_failed=True).execute()
     assert result["status"] == "complete"
     assert result["tasks"]["two"]["attempt"] == 1
+
+
+def test_scheduling_measurement_includes_real_integration():
+    from tools.benchmark_agent_speed import compare_scheduling
+
+    report = compare_scheduling(repeats=1)
+    assert report["source"] == "deterministic_worker"
+    for mode in ("serial", "parallel"):
+        row = report["samples"][mode]["rows"][0]
+        assert row["fixture_accepted"] == row["tasks"] == 2
+        assert row["checks"] >= 4 and row["check_passed"]
+        assert row["seconds"] >= row["check_seconds"] > 0

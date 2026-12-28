@@ -113,6 +113,8 @@ def verify(data):
 
 
 def compare_controller(scenario):
+    if scenario == "scheduling":
+        return compare_scheduling()
     from vanguard.runner import compatible
     from vanguard.test_selection import select_tests
 
@@ -155,6 +157,62 @@ def compare_controller(scenario):
             for values in [[row[key] for row in sample["rows"]]]}
     return dict(scenario=scenario, source="offline_pytest_fixture", repeats=config()["repeats"],
                 python=platform.python_version(), platform=sys.platform, suite=suite, samples=samples,
+                revision=subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip())
+
+
+def compare_scheduling(repeats=5):
+    """Measure the real scheduler and Git integration with deterministic workers."""
+    from vanguard.agents import make_plan
+    from vanguard.runner import Orchestrator
+
+    sys.path.insert(0, str(ROOT))
+    from tools import run_agent_speed_codex as fixture
+
+    samples = {name: {"rows": []} for name in ("serial", "parallel")}
+
+    def worker(task, directory, context):
+        key = task["id"]
+        body = ("def queue_length(items):\n    return len(items)\n" if key == "queue" else
+                "def ledger_total(entries):\n    return sum(entries)\n")
+        (directory / f"src/{key}_ops.py").write_text(body, encoding="utf8")
+        (directory / f"tests/test_{key}_ops.py").write_text("# Fixture test\n", encoding="utf8")
+        return {"summary": "Deterministic fixture worker"}
+
+    for repeat in range(repeats):
+        for label in (("serial", "parallel") if repeat % 2 == 0 else ("parallel", "serial")):
+            with tempfile.TemporaryDirectory(prefix="vanguard-schedule-") as temporary:
+                root = Path(temporary)
+                draft = fixture.fixture(root / "repo", "independent", root / "git.jsonl")
+
+                class Planner:
+                    def complete(self, messages):
+                        return {"content": json.dumps(draft)}, {}
+
+                start = time.perf_counter()
+                plan = make_plan(Planner(), draft["spec"], worker_backend="codex")
+                result = Orchestrator(root / "repo", plan, root / "run", worker,
+                                      max_workers=1 if label == "serial" else 2,
+                                      worker_routes={"implementer": {"backend": "codex"}}).execute()
+                elapsed = time.perf_counter() - start
+                if result["status"] != "complete":
+                    raise ValueError("scheduler fixture did not pass integration")
+                checks = list(result["integration_checks"])
+                tasks = list(result["tasks"].values())
+                for task in tasks:
+                    checks.extend(task["checks"])
+                if any(c["code"] != 0 for c in checks):
+                    raise ValueError("scheduler fixture check failed")
+                samples[label]["rows"].append(dict(MISSING, seconds=elapsed,
+                    check_seconds=sum(c.get("seconds", 0) for c in checks),
+                    fixture_sessions=len(tasks), fixture_accepted=sum(t["status"] == "merged" for t in tasks),
+                    tasks=len(tasks), checks=len(checks), check_passed=True))
+    for sample in samples.values():
+        sample["summary"] = {
+            key: dict(median=statistics.median(values), spread=max(values)-min(values))
+            for key in ("seconds", "check_seconds")
+            for values in [[row[key] for row in sample["rows"]]]}
+    return dict(scenario="scheduling", source="deterministic_worker", repeats=repeats,
+                python=platform.python_version(), platform=sys.platform, samples=samples,
                 revision=subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip())
 
 
@@ -280,6 +338,7 @@ def verify_codex(report, base, current):
                 or run["config"]["profile"] != "codex" or not run["config"]["limits"]
                 or not isinstance(run["config"]["limits"], dict)
                 or not isinstance(run["config"]["model"], str) or not run["config"]["model"].strip()
+                or not isinstance(run["config"].get("cli_version"), str) or not run["config"]["cli_version"].strip()
                 or run["samples"].keys() != expected["samples"].keys()
                 or run["automatic_parallelism"] is not False or run["engine"] != "python"):
             raise ValueError("incompatible Codex conditions or unsupported acceleration")
@@ -289,7 +348,8 @@ def verify_codex(report, base, current):
                 raise ValueError("missing repetitions")
             for index, row in enumerate(rows):
                 if (row.get("complete") is not True or row.get("live_inputs") != live_inputs
-                        or row.get("model") != run["config"]["model"]
+                        or row.get("revision") != run["revision"] or row.get("model") != run["config"]["model"]
+                        or row.get("cli_version") != run["config"]["cli_version"]
                         or row.get("timeout") != run["config"]["limits"].get("worker_timeout")
                         or row.get("controller_workers") != 1 or row.get("case") != name or row.get("repeat") != index
                         or not isinstance(row["run_id"], str) or not row["run_id"].strip()
@@ -318,6 +378,26 @@ def verify_codex(report, base, current):
     return summaries
 
 
+
+def evidence_revision(report, root=ROOT):
+    """Allow a later evidence-only commit without changing the measured code."""
+    revision = report["candidate"]["revision"]
+    if not isinstance(revision, str) or not re.fullmatch("[a-f0-9]{40}", revision):
+        raise ValueError("invalid measured revision")
+    def git(*args):
+        return subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True)
+    head = git("rev-parse", "HEAD")
+    if head.returncode or git("merge-base", "--is-ancestor", revision, "HEAD").returncode:
+        raise ValueError("measured revision is not an ancestor")
+    changes = git("diff", "--name-only", revision, "HEAD")
+    if changes.returncode or set(changes.stdout.splitlines()) - {
+            "benchmarks/agent-speed/codex.json", "docs/agent-speed-acceptance.md"}:
+        raise ValueError("code changed after the measurement")
+    if git("diff", "--quiet").returncode or git("diff", "--cached", "--quiet").returncode:
+        raise ValueError("tracked working tree must be clean")
+    return revision
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("mode", choices=["baseline", "compare", "verify"])
@@ -326,7 +406,7 @@ def main():
     parser.add_argument("--scenario", choices=["checks", "scheduling", "search", "context", "native", "all"])
     parser.add_argument("--require-codex", action="store_true")
     parser.add_argument("--require-native-comparison", action="store_true")
-    parser.add_argument("--report", type=Path, default=ROOT / ".vanguard/agent-speed.json")
+    parser.add_argument("--report", type=Path, default=DATA / "codex.json")
     args = parser.parse_args()
     if (args.require_codex or args.require_native_comparison) and (
             args.mode != "verify" or args.baseline_only):
@@ -378,7 +458,9 @@ def main():
         if not args.report.is_file():
             parser.error("missing Codex evidence")
         try:
-            current["codex"] = verify_codex(json.loads(args.report.read_text(encoding="utf8")), base, current)
+            report = json.loads(args.report.read_text(encoding="utf8"))
+            measured = evidence_revision(report)
+            current["codex"] = verify_codex(report, base, dict(current, revision=measured))
         except (ValueError, KeyError, TypeError, AttributeError) as exc:
             parser.error(f"invalid Codex evidence: {exc}")
     print(json.dumps(current))
