@@ -2,6 +2,7 @@
 
 import pytest
 
+from vanguard import handoffs
 from vanguard.action_recovery import ActionRecoveryStore, RecoveryBlocked
 from vanguard.app_runtime import AppRuntime
 from vanguard.auxiliary_routing import AuxiliaryRouter, Route
@@ -71,3 +72,42 @@ def test_auxiliary_route_cannot_cross_the_data_boundary():
     assert not router.qualify([{"id": "1", "kind": "classify", "input": "private", "expected": "check"}])["enabled"]
     assert router.classify("project", "private", "check") == "check"
     assert calls == []
+
+
+def test_failed_command_does_not_open_a_browser(tmp_path):
+    calls = []
+    binding = dict(task_id="release", attempt=1, criterion_id="theme", expected="dark",
+                   revision={"head": "a" * 40, "files_sha256": "b" * 64, "index_sha256": "c" * 64})
+    result = AppRuntime.verify_browser(
+        tmp_path, "review", tmp_path, lambda *args, **kwargs: calls.append(kwargs),
+        binding=binding, command_ok=False, worker_verdict="pass",
+    )
+    assert result["verdict"] == "fail" and calls == []
+
+
+def test_project_memory_returns_only_the_requested_project(tmp_path):
+    memory = Memory(tmp_path / "memory.db")
+    first, second = str(tmp_path / "first"), str(tmp_path / "second")
+    memory.put("first-fact", first, "first project canary", "first evidence")
+    memory.put("second-fact", second, "second project canary", "second evidence")
+    assert [row["content"] for row in memory.search(first)] == ["first project canary"]
+    assert [row["content"] for row in memory.search(second)] == ["second project canary"]
+    assert memory.search(str(tmp_path / "third")) == []
+
+
+def test_handoff_preserves_criteria_and_rejects_a_changed_goal(tmp_path):
+    revision = {"head": "a" * 40, "files_sha256": "b" * 64, "index_sha256": "c" * 64}
+    criteria = [{"id": "save", "status": "fail"}]
+    record = handoffs.create(
+        spec="review", goal_sha256="d" * 64, task_id="review", attempt=1,
+        criteria=criteria, verified_revision=revision, changed_artifacts=["app.py"],
+        blockers=["check-pending"], next_action="rerun", capabilities=["files"],
+        continuation_kind="fresh_invocation",
+    )
+    store = handoffs.HandoffStore(tmp_path, "0123456789ab")
+    context = dict(current_spec="review", current_revision=revision, current_goal_sha256="d" * 64)
+    store.save("review", 1, record, **context)
+    restored = store.read("review", 1, **context)
+    assert restored["criteria"] == criteria and restored["verified_revision"] == revision
+    changed = store.read("review", 1, **{**context, "current_goal_sha256": "e" * 64})
+    assert changed["stale"] and "stale-goal" in changed["blockers"]
