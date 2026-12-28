@@ -1,0 +1,321 @@
+{
+  "config": {
+    "version": 1,
+    "backend": "codex",
+    "source": "fixture",
+    "python": "3.12.10",
+    "platform": "win32",
+    "repeats": 5,
+    "engine": "python",
+    "inputs": "6d353ea36ea095c3b1714c6a1a19cee785ed4c09fc2b6da42d6b9f282b687c19"
+  },
+  "revision": "7d9e908c1015ea7c417fbebff173fd4198641b97",
+  "samples": {
+    "feature": {
+      "rows": [
+        {
+          "sessions": null,
+          "input_tokens": null,
+          "cached_input_tokens": null,
+          "output_tokens": null,
+          "tool_calls": null,
+          "retries": null,
+          "accepted": null,
+          "seconds": 0.12392010004259646,
+          "check_seconds": 0.07764600007794797,
+          "check_passed": true,
+          "tasks": 3,
+          "planned_sessions": 3,
+          "context_bytes": 2738,
+          "checks": 4
+        },
+        {
+          "sessions": null,
+          "input_tokens": null,
+          "cached_input_tokens": null,
+          "output_tokens": null,
+          "tool_calls": null,
+          "retries": null,
+          "accepted": null,
+          "seconds": 0.09227919997647405,
+          "check_seconds": 0.07391569996252656,
+          "check_passed": true,
+          "tasks": 3,
+          "planned_sessions": 3,
+          "context_bytes": 2738,
+          "checks": 4
+        },
+        {
+          "sessions": null,
+          "input_tokens": null,
+          "cached_input_tokens": null,
+          "output_tokens": null,
+          "tool_calls": null,
+          "retries": null,
+          "accepted": null,
+          "seconds": 0.0982738999882713,
+          "check_seconds": 0.07998989999759942,
+          "check_passed": true,
+          "tasks": 3,
+          "planned_sessions": 3,
+          "context_bytes": 2738,
+          "checks": 4
+        },
+        {
+          "sessions": null,
+          "input_tokens": null,
+          "cached_input_tokens": null,
+          "output_tokens": null,
+          "tool_calls": null,
+          "retries": null,
+          "accepted": null,
+          "seconds": 0.1020402000285685,
+          "check_seconds": 0.0820181000744924,
+          "check_passed": true,
+          "tasks": 3,
+          "planned_sessions": 3,
+          "context_bytes": 2738,
+          "checks": 4
+        },
+        {
+          "sessions": null,
+          "input_tokens": null,
+          "cached_input_tokens": null,
+          "output_tokens": null,
+          "tool_calls": null,
+          "retries": null,
+          "accepted": null,
+          "seconds": 0.10552630003076047,
+          "check_seconds": 0.08648339996580034,
+          "check_passed": true,
+          "tasks": 3,
+          "planned_sessions": 3,
+          "context_bytes": 2738,
+          "checks": 4
+        }
+      ],
+      "summary": {
+        "seconds": {
+          "median": 0.1020402000285685,
+          "spread": 0.03164090006612241
+        },
+        "check_seconds": {
+          "median": 0.07998989999759942,
+          "spread": 0.012567700003273785
+        },
+        "planned_sessions": {
+          "median": 3,
+          "spread": 0
+        },
+        "context_bytes": {
+          "median": 2738,
+          "spread": 0
+        }
+      }
+    },
+    "independent": {
+      "rows": [
+        {
+          "sessions": null,
+          "input_tokens": null,
+          "cached_input_tokens": null,
+          "output_tokens": null,
+          "tool_calls": null,
+          "retries": null,
+          "accepted": null,
+          "seconds": 0.09491610003169626,
+          "check_seconds": 0.07686050003394485,
+          "check_passed": true,
+          "tasks": 2,
+          "planned_sessions": 2,
+          "context_bytes": 2738,
+          "checks": 3
+        },
+        {
+          "sessions": null,
+          "input_tokens": null,
+          "cached_input_tokens": null,
+          "output_tokens": null,
+          "tool_calls": null,
+          "retries": null,
+          "accepted": null,
+          "seconds": 0.09637019992806017,
+          "check_seconds": 0.07753969996701926,
+          "check_passed": true,
+          "tasks": 2,
+          "planned_sessions": 2,
+          "context_bytes": 2738,
+          "checks": 3
+        },
+        {
+          "sessions": null,
+          "input_tokens": null,
+          "cached_input_tokens": null,
+          "output_tokens": null,
+          "tool_calls": null,
+          "retries": null,
+          "accepted": null,
+          "seconds": 0.09791930008213967,
+          "check_seconds": 0.07998030004091561,
+          "check_passed": true,
+          "tasks": 2,
+          "planned_sessions": 2,
+          "context_bytes": 2738,
+          "checks": 3
+        },
+        {
+          "sessions": null,
+          "input_tokens": null,
+          "cached_input_tokens": null,
+          "output_tokens": null,
+          "tool_calls": null,
+          "retries": null,
+          "accepted": null,
+          "seconds": 0.0990311000496149,
+          "check_seconds": 0.08022710005752742,
+          "check_passed": true,
+          "tasks": 2,
+          "planned_sessions": 2,
+          "context_bytes": 2738,
+          "checks": 3
+        },
+        {
+          "sessions": null,
+          "input_tokens": null,
+          "cached_input_tokens": null,
+          "output_tokens": null,
+          "tool_calls": null,
+          "retries": null,
+          "accepted": null,
+          "seconds": 0.18764499993994832,
+          "check_seconds": 0.16805049998220056,
+          "check_passed": true,
+          "tasks": 2,
+          "planned_sessions": 2,
+          "context_bytes": 2738,
+          "checks": 3
+        }
+      ],
+      "summary": {
+        "seconds": {
+          "median": 0.09791930008213967,
+          "spread": 0.09272889990825206
+        },
+        "check_seconds": {
+          "median": 0.07998030004091561,
+          "spread": 0.09118999994825572
+        },
+        "planned_sessions": {
+          "median": 2,
+          "spread": 0
+        },
+        "context_bytes": {
+          "median": 2738,
+          "spread": 0
+        }
+      }
+    },
+    "chain": {
+      "rows": [
+        {
+          "sessions": null,
+          "input_tokens": null,
+          "cached_input_tokens": null,
+          "output_tokens": null,
+          "tool_calls": null,
+          "retries": null,
+          "accepted": null,
+          "seconds": 0.10907300002872944,
+          "check_seconds": 0.08483160007745028,
+          "check_passed": true,
+          "tasks": 3,
+          "planned_sessions": 3,
+          "context_bytes": 2738,
+          "checks": 4
+        },
+        {
+          "sessions": null,
+          "input_tokens": null,
+          "cached_input_tokens": null,
+          "output_tokens": null,
+          "tool_calls": null,
+          "retries": null,
+          "accepted": null,
+          "seconds": 0.09741349995601922,
+          "check_seconds": 0.07896179996896535,
+          "check_passed": true,
+          "tasks": 3,
+          "planned_sessions": 3,
+          "context_bytes": 2738,
+          "checks": 4
+        },
+        {
+          "sessions": null,
+          "input_tokens": null,
+          "cached_input_tokens": null,
+          "output_tokens": null,
+          "tool_calls": null,
+          "retries": null,
+          "accepted": null,
+          "seconds": 0.09871729998849332,
+          "check_seconds": 0.07974139996804297,
+          "check_passed": true,
+          "tasks": 3,
+          "planned_sessions": 3,
+          "context_bytes": 2738,
+          "checks": 4
+        },
+        {
+          "sessions": null,
+          "input_tokens": null,
+          "cached_input_tokens": null,
+          "output_tokens": null,
+          "tool_calls": null,
+          "retries": null,
+          "accepted": null,
+          "seconds": 0.10737710003741086,
+          "check_seconds": 0.0864786000456661,
+          "check_passed": true,
+          "tasks": 3,
+          "planned_sessions": 3,
+          "context_bytes": 2738,
+          "checks": 4
+        },
+        {
+          "sessions": null,
+          "input_tokens": null,
+          "cached_input_tokens": null,
+          "output_tokens": null,
+          "tool_calls": null,
+          "retries": null,
+          "accepted": null,
+          "seconds": 0.10498529998585582,
+          "check_seconds": 0.08550990000367165,
+          "check_passed": true,
+          "tasks": 3,
+          "planned_sessions": 3,
+          "context_bytes": 2738,
+          "checks": 4
+        }
+      ],
+      "summary": {
+        "seconds": {
+          "median": 0.10498529998585582,
+          "spread": 0.011659500072710216
+        },
+        "check_seconds": {
+          "median": 0.08483160007745028,
+          "spread": 0.007516800076700747
+        },
+        "planned_sessions": {
+          "median": 3,
+          "spread": 0
+        },
+        "context_bytes": {
+          "median": 2738,
+          "spread": 0
+        }
+      }
+    }
+  }
+}
