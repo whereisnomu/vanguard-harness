@@ -78,6 +78,8 @@ class Memory:
         return sqlite3.connect(self.path, timeout=30)
 
     def put(self, key, project, content, evidence, kind="verified-result", *, export_content=None):
+        if kind == "verified-learning" or str(key).startswith("learning-v1:"):
+            raise ValueError("Verified learning requires an approved proposal")
         if not evidence:
             raise ValueError("Memory requires an evidence pointer")
         content = content[:8000]
@@ -94,6 +96,43 @@ class Memory:
             if entry is not None:
                 self._queue(db, entry)
 
+    def store_verified_learning(self, learning_root, repo, revision):
+        from .learning_proposals import load_approved_failure
+        proposal = load_approved_failure(learning_root, repo, revision)
+        project = str(Path(repo).resolve())
+        key = "learning-v1:" + revision
+        evidence = json.dumps({"learning_root": str(Path(learning_root).resolve()),
+                               "proposal_sha256": revision}, sort_keys=True)
+        with closing(self.connect()) as db, db:
+            db.execute("INSERT OR REPLACE INTO facts VALUES (?,?,?,?,?,?)",
+                       (key, project, "verified-learning", proposal["lesson"], evidence,
+                        datetime.now(timezone.utc).isoformat()))
+
+    def recall_verified_learning(self, project, spec_sha256):
+        """Return approved lessons only while their evidence and specification still match."""
+        from .learning_proposals import load_approved_failure
+        if not self.path.is_file():
+            return []
+        project = str(Path(project).resolve())
+        with closing(self.connect()) as db:
+            db.row_factory = sqlite3.Row
+            rows = db.execute("SELECT * FROM facts WHERE project=? AND kind='verified-learning' "
+                              "ORDER BY created DESC, id", (project,)).fetchall()
+        valid = []
+        for row in rows:
+            try:
+                evidence = json.loads(row["evidence"])
+                revision = evidence["proposal_sha256"]
+                if row["id"] != "learning-v1:" + revision:
+                    continue
+                proposal = load_approved_failure(evidence["learning_root"], project, revision)
+                if proposal["spec_sha256"] != spec_sha256 or row["content"] != proposal["lesson"]:
+                    continue
+            except (ValueError, KeyError, TypeError, OSError, sqlite3.Error):
+                continue
+            valid.append(dict(row))
+        return valid
+
     def search(self, project, query="", limit=5):
         facts = self.recall(project, query, limit)["facts"]
         # Explicit searches may find partial matches when no complete cue matches.
@@ -107,7 +146,8 @@ class Memory:
         with closing(self.connect()) as db, db:
             db.row_factory = sqlite3.Row
             rows = [dict(row) for row in db.execute(
-                "SELECT * FROM facts WHERE project=? AND evidence <> '' ORDER BY created DESC, id", (project,))]
+                "SELECT * FROM facts WHERE project=? AND evidence <> '' AND kind <> 'verified-learning' "
+                "ORDER BY created DESC, id", (project,))]
         if not query.strip():
             return rows[:limit]
         terms = _cue_tokens(query)
@@ -174,7 +214,8 @@ class Memory:
                 if not isinstance(key, str) or key in seen or not isinstance(snippet, str) or not snippet.strip():
                     raise ValueError("Provide a unique fact ID and reviewed export_content for each entry")
                 seen.add(key)
-                fact = db.execute("SELECT content, evidence FROM facts WHERE project=? AND id=?",
+                fact = db.execute("SELECT content, evidence FROM facts WHERE project=? AND id=? "
+                                  "AND kind <> 'verified-learning'",
                                   (project, key)).fetchone()
                 if not fact or not fact[1]:
                     raise ValueError("Export entry has no matching local evidence-backed fact")
@@ -368,7 +409,7 @@ class Memory:
                 db.execute("INSERT OR REPLACE INTO semantic_cache VALUES (?,?,?)",
                            (*cache_key, json.dumps(references)))
             db.row_factory = sqlite3.Row
-            rows = db.execute("SELECT * FROM facts WHERE project=?", (project,))
+            rows = db.execute("SELECT * FROM facts WHERE project=? AND kind <> 'verified-learning'", (project,))
             facts = {fact_reference(project, row["id"], row["content"], row["evidence"]): dict(row)
                      for row in rows if row["evidence"]}
         ranked = [facts[ref] for ref in dict.fromkeys(map(tuple, references)) if ref in facts]

@@ -168,8 +168,10 @@ def _dispatch_rows(path, state):
         if type(row["policy_version"]) is not int or row["policy_version"] != 1:
             raise ValueError("Unsupported dispatch policy")
         if row["kind"] == "decision":
-            if (row["operation"] not in ("worker", "model_metadata", "model_discovery", "model", "tool")
+            if (row["operation"] not in ("worker", "model_metadata", "model_discovery", "model", "tool",
+                                         "controller_action")
                     or row["tool"] is not None and not isinstance(row["tool"], str)
+                    or row["operation"] == "controller_action" and row["tool"] != "controller.application"
                     or row["reason"] not in ("outside_scope", "cost_budget_reached",
                                              "run_cost_budget_reached", "role_cost_budget_reached",
                                              "risk_or_data_review", "cost_incomplete", "within_policy")):
@@ -499,6 +501,10 @@ def handoff_summary(run_dir, state):
 def reconcile(run_dir):
     """Return a JSON-serializable report for the supplied run directory."""
     report = _Report(Path(run_dir).resolve())
+    from .action_recovery import application_action_blocker
+
+    if action := application_action_blocker(report.root / "application-actions"):
+        report.finding("application-actions", "unknown", action["blocker"], action["next_action"])
     state = report.object("state.json", _validate_state)
     budget = budget_diagnostic(report.root)
     report.data["run_budget"] = budget

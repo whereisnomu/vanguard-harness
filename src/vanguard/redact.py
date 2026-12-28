@@ -44,3 +44,38 @@ def redact(text, secrets=()):
     for pattern, replacement in PATTERNS:
         text = pattern.sub(replacement, text)
     return text
+
+
+def redact_argv(argv, secrets=()):
+    """Redact known values and values following credential flags."""
+    result, hide_next = [], False
+    for arg in argv:
+        if hide_next:
+            result.append("[redacted]")
+            hide_next = False
+            continue
+        flag, separator, _ = arg.partition("=")
+        if flag.startswith("-") and SENSITIVE_NAME.search(flag):
+            result.append(flag + "=[redacted]" if separator else flag)
+            hide_next = not separator
+        else:
+            result.append(redact(arg, secrets))
+    return result
+
+
+def credential_arguments(argv):
+    """Return credential flag values so echoed subprocess output can be redacted."""
+    values, take_next = [], False
+    for arg in argv:
+        if take_next:
+            if arg:
+                values.append(arg)
+            take_next = False
+            continue
+        flag, separator, value = arg.partition("=")
+        if flag.startswith("-") and SENSITIVE_NAME.search(flag):
+            if separator and value:
+                values.append(value)
+            elif not separator:
+                take_next = True
+    return values

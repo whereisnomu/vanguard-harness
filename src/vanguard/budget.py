@@ -16,6 +16,7 @@ def validate_budget(settings):
     settings = settings or {}
     if not isinstance(settings, dict) or set(settings) - {
         "max_seconds", "max_steps", "max_cost", "role_max_steps", "role_max_cost",
+        "verification_check_seconds",
     }:
         raise ValueError("Invalid execution_budget settings")
     for key, value in settings.items():
@@ -72,6 +73,22 @@ class RunBudget:
             return None
         now = max(self.clock(), self.data["last_seen"])
         return max(0, seconds - (now - self.data["started"]))
+
+    def repair_seconds(self, reserve, required_steps=0):
+        """Return the free time for a repair, preserving mandatory verification."""
+        if not math.isfinite(reserve) or reserve < 0 or required_steps < 0:
+            raise ValueError("Invalid verification reserve")
+        with self.lock:
+            self._check()
+            limit = self.settings.get("max_steps")
+            if limit is not None and limit - self.data["steps"] <= required_steps:
+                raise WorkPaused("Only mandatory verification steps remain")
+            remaining = self.remaining()
+            if remaining is None:
+                return None
+            if remaining <= reserve:
+                raise WorkPaused("Only mandatory verification time remains")
+            return remaining - reserve
 
     def _check(self):
         stop = read_json(self.root / "stop-request.json", {})

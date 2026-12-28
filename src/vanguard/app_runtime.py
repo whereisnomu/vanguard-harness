@@ -2,17 +2,20 @@
 
 import ctypes
 import ctypes.wintypes
+import json
 import os
 import re
 import socket
 import subprocess
 import time
+import uuid
 from pathlib import Path
 from urllib.error import URLError
 from urllib.request import ProxyHandler, build_opener
 
 from .artifacts import ArtifactCollector
 from .outcomes import OutcomeStore
+from .redact import redact
 
 
 class AppRuntimeError(RuntimeError):
@@ -83,6 +86,30 @@ class AppRuntime:
         }}
 
     @staticmethod
+    def verify_browser(run_root, run_id, directory, observer, *, binding, command_ok,
+                       worker_verdict=None, secrets=()):
+        """Invoke a controller-owned probe afresh. Never consume a worker's pass as proof."""
+        observation = None
+        if observer is not None and command_ok:
+            try:
+                observation = observer(directory, **{**binding, "revision": dict(binding["revision"])})
+            except (OSError, AppRuntimeError, subprocess.SubprocessError):
+                pass
+        verdict, observed = OutcomeStore.browser_verdict(observation, binding)
+        if not command_ok:
+            verdict, observed = "fail", "Required controller command failed"
+        elif worker_verdict is not None and worker_verdict != verdict and verdict == "pass":
+            verdict, observed = "fail", "Worker verdict contradicts controller observation"
+        observed = redact(observed, secrets)
+        safe = {**binding, "expected": redact(binding["expected"], secrets),
+                "observed": observed, "verdict": verdict}
+        return AppRuntime.record_ui_evidence(
+            run_root, run_id, **safe,
+            artifacts=[(f"browser-{uuid.uuid4().hex}.json", "application/json",
+                        json.dumps({**safe, "run_id": run_id}, sort_keys=True).encode())],
+        )
+
+    @staticmethod
     def record_ui_evidence(run_root, run_id, *, task_id, attempt, criterion_id, revision,
                            verdict, expected, observed, artifacts):
         """Bind explicitly supplied controller UI evidence to a checked outcome.
@@ -98,6 +125,8 @@ class AppRuntime:
         collector = ArtifactCollector(run_root)
         pointers = []
         for name, media_type, data in artifacts:
+            if media_type.startswith("text/") or media_type == "application/json":
+                data = redact(data.decode("utf-8")).encode("utf-8")
             pointers.append(collector.collect(
                 data, name=name, media_type=media_type, collector="controller-ui",
             ))
