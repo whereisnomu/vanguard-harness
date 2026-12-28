@@ -122,6 +122,8 @@ def candidate_issues(rows):
             if scenario == "combined":
                 valid = valid and row.get("initial_status") == "paused" and row.get("saves") == 1
                 valid = valid and row.get("worker_calls") == [0, 0, 0, 1]
+                steps, limit = row.get("budget_steps"), row.get("budget_limit")
+                valid = valid and type(steps) is int and limit == 10 and 0 < steps <= limit
             elif scenario != "repair":
                 valid = valid and row.get("initial_status") == "paused" and row.get("saves") == 1
                 valid = valid and row.get("worker_calls") == [0, 0, 1]

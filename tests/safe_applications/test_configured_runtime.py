@@ -185,12 +185,30 @@ def test_desktop_invocation_alone_cannot_confirm_save(tmp_path, monkeypatch):
     assert application_action_blocker(tmp_path / "journal")
 
 
+def test_successful_command_with_readback_cannot_confirm_missing_effect(tmp_path):
+    probe = tmp_path / "readback.py"
+    probe.write_text(
+        "import json,sys\nr=json.load(sys.stdin)\nr.update(status='unknown')\nprint(json.dumps(r))\n",
+        encoding="utf-8",
+    )
+    runtime = ConfiguredRuntime({"project": str(tmp_path), "actions": {"save": {
+        "kind": "command", "argv": [sys.executable, "-c", "print('ok')"],
+        "readback_argv": [sys.executable, str(probe)],
+    }}, "tasks": {"verify": ["save"]}}, project=tmp_path)
+    revision = {"head": "a"*40, "files_sha256": "b"*64, "index_sha256": "c"*64}
+    with pytest.raises(RuntimeError, match="confirmed result"):
+        runtime.run_actions(tmp_path, tmp_path / "journal", "verify", revision)
+    assert application_action_blocker(tmp_path / "journal")
+
+
 @pytest.mark.parametrize("status", ["applied", "not_applied", "unknown"])
 def test_interrupted_action_requires_bound_readback(tmp_path, status):
     probe = tmp_path / "readback.py"
+    observed = ("('applied' if __import__('pathlib').Path('executed').exists() else 'not_applied')"
+                if status == "not_applied" else repr(status))
     probe.write_text(
         "import json,sys\nr=json.load(sys.stdin)\n"
-        f"r.update(status={status!r}, result={{'verified': True}})\nprint(json.dumps(r))\n",
+        f"r.update(status={observed}, result={{'verified': True}})\nprint(json.dumps(r))\n",
         encoding="utf-8",
     )
     marker = tmp_path / "executed"

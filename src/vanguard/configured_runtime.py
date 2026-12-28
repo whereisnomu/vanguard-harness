@@ -104,8 +104,9 @@ class ConfiguredRuntime:
                     if ref not in self.actions:
                         raise ValueError("application route must reference a registered action")
                     choices[kind] = self.actions[ref]
-            self.actions[name] = ApplicationRoute(**choices).select()
-            selected = next(spec[kind] for kind in ("background", "browser", "desktop") if kind in choices)
+            route = ApplicationRoute(**choices)
+            self.actions[name] = route.select()
+            selected = spec[route.select_kind()]
             if selected in self.readbacks:
                 self.readbacks[name] = self.readbacks[selected]
         if any(isinstance(action, (DesktopAction, LocalBrowserAction)) and name not in self.readbacks
@@ -198,7 +199,7 @@ class ConfiguredRuntime:
                         raise RecoveryBlocked("Application action did not confirm its outcome")
                 except (OSError, ValueError, subprocess.SubprocessError):
                     raise RecoveryBlocked("Application action outcome is unknown; inspect before retrying") from None
-                if isinstance(action, (DesktopAction, LocalBrowserAction)):
+                if name in self.readbacks:
                     observed = store.reconcile(revision, observe)
                     if observed["status"] != "applied":
                         raise RecoveryBlocked("Application action has no confirmed result")

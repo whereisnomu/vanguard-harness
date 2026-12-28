@@ -106,7 +106,7 @@ def run(root, kind, scenario, oracle, source):
     if scenario == "budget":
         options["budget_settings"] = {"max_steps": 1}
     elif scenario == "combined":
-        options["budget_settings"] = {"max_steps": 60}
+        options["budget_settings"] = {"max_steps": 10}
     run_dir = root / "run"
     result = Orchestrator(repo, plan, run_dir, **options).execute()
     initial_status = result["status"]
@@ -130,6 +130,8 @@ def run(root, kind, scenario, oracle, source):
         partial_pass = checked.returncode == 0
         partial_output = checked.stdout.strip()[-500:]
     status = "unsupported" if unsupported else result["status"]
+    budget_path = run_dir / "budget.json"
+    budget = json.loads(budget_path.read_text(encoding="utf-8")) if budget_path.is_file() else {}
     opportunity = False
     evidence_file = run_dir / "evidence" / "answer-1.json"
     if evidence_file.exists():
@@ -141,6 +143,7 @@ def run(root, kind, scenario, oracle, source):
     return {"status": status, "initial_status": initial_status, "oracle_pass": oracle_pass,
             "oracle_output": oracle_output, "partial_oracle_pass": partial_pass,
             "partial_oracle_output": partial_output, "worker_calls": calls, "saves": len(saves),
+            "budget_steps": budget.get("steps"), "budget_limit": budget.get("settings", {}).get("max_steps"),
             "unsupported": unsupported, "defect_injected": True, "repair_opportunity": opportunity,
             "corrected": bool(opportunity and oracle_pass is True),
             "next_step": None if status == "complete" else {

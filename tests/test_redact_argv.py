@@ -23,3 +23,10 @@ def test_check_output_and_log_hide_credential_arguments(tmp_path):
                  tmp_path, log_root=tmp_path)
     assert "plain-value" not in repr(result)
     assert "plain-value" not in read_log(tmp_path, result["log_ref"])["text"]
+
+
+def test_check_argv_hides_repeated_and_explicit_secrets(tmp_path):
+    result = run(["{python}", "-c", "print('ok')", "--token", "plain-value", "--copy", "plain-value",
+                  "extra-secret"], tmp_path, log_secrets=["extra-secret"])
+    assert "plain-value" not in repr(result)
+    assert "extra-secret" not in repr(result)

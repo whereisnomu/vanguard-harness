@@ -229,7 +229,7 @@ def run(argv, cwd, timeout=120, env=None, input_text=None, inherit_env=True, log
             from .check_logs import store_log
             ref = store_log(log_root, log, log_secrets)
     timed_out = stop_reason in ("deadline", "timeout")
-    result = {"argv": redact_argv(argv, secrets_from_environ()),
+    result = {"argv": redact_argv(argv, log_secrets),
               "code": 130 if stop_reason == "cancelled" else 124 if timed_out else returncode,
             "output": output, "timeout": timed_out,
             "stop_reason": stop_reason, "seconds": round(time.monotonic() - started, 3)}

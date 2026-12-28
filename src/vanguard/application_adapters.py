@@ -117,15 +117,18 @@ class ApplicationRoute:
     browser: LocalBrowserAction | None = None
     desktop: DesktopAction | None = None
 
-    def select(self):
+    def select_kind(self):
         if (self.background is not None and not isinstance(self.background, (CommandAction, LocalApiAction))
                 or self.browser is not None and not isinstance(self.browser, LocalBrowserAction)
                 or self.desktop is not None and not isinstance(self.desktop, DesktopAction)):
             raise ValueError("invalid application route")
-        for action in (self.background, self.browser, self.desktop):
-            if action is not None:
-                return action
+        for kind in ("background", "browser", "desktop"):
+            if getattr(self, kind) is not None:
+                return kind
         raise ValueError("application route has no approved action")
+
+    def select(self):
+        return getattr(self, self.select_kind())
 
 
 class ApplicationActions:
