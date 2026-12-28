@@ -84,6 +84,15 @@ def test_merged_candidate_detects_removed_evidence(tmp_path, monkeypatch):
     result = Orchestrator(repo, contract([task("one")]), root, worker=worker, runtime={}).execute()
     assert result["tasks"]["one"]["status"] == "merged"
     assert reconcile(root)["decision"] == "safe_to_continue"
+    manifest = root / "evaluation/one/1.json"
+    original = manifest.read_text(encoding="utf-8")
+    document = json.loads(original)
+    for event in document["events"]:
+        if event.get("kind") == "candidate":
+            event["dispatch_sha256"] = "0" * 64
+    manifest.write_text(json.dumps(document), encoding="utf-8")
+    assert reconcile(root)["decision"] != "safe_to_continue"
+    manifest.write_text(original, encoding="utf-8")
     path = root / "dispatch.jsonl"
     path.write_text("", encoding="utf-8")
     assert reconcile(root)["decision"] != "safe_to_continue"
