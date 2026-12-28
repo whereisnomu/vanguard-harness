@@ -16,7 +16,7 @@ import uuid
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
-from metrics import summarize
+from metrics import compare, summarize
 
 BASELINE = "7d9e908c1015ea7c417fbebff173fd4198641b97"
 SCENARIOS = ("repair", "interrupt", "user_return", "refusal", "budget")
@@ -229,11 +229,7 @@ def report(output):
         for scenario in manifest["scenarios"]:
             base = groups[f"baseline/{kind}/{scenario}"]
             candidate = groups[f"candidate/{kind}/{scenario}"]
-            delta = {}
-            for metric in ("autonomous", "false_success", "confirmed_repairs"):
-                a, b = base[metric]["rate"], candidate[metric]["rate"]
-                delta[metric] = None if a is None or b is None else b - a
-            comparisons[f"{kind}/{scenario}"] = delta
+            comparisons[f"{kind}/{scenario}"] = compare(base, candidate)
     complete = len(rows) == len(expected) and all(
         r.get("evidence_present") and not r.get("error") for r in rows)
     issues = candidate_issues(rows)

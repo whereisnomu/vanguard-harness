@@ -12,6 +12,8 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
+from .process import local_environment
+
 
 @dataclass(frozen=True)
 class PresenceSignals:
@@ -104,9 +106,11 @@ class WindowsPresence:
     """
 
     def __init__(self, activity_argv=None):
-        if activity_argv is not None and (not isinstance(activity_argv, (tuple, list))
-                or not activity_argv or not all(isinstance(s, str) and s for s in activity_argv)
-                or not os.path.isabs(activity_argv[0])):
+        if activity_argv is not None and (
+            not isinstance(activity_argv, (tuple, list)) or not activity_argv
+            or not all(isinstance(s, str) and s for s in activity_argv)
+            or not os.path.isabs(activity_argv[0])
+        ):
             raise ValueError("activity probe must be an explicit absolute executable argv")
         self.activity_argv = activity_argv
         self.default_probe = WindowsActivityProbe()
@@ -120,7 +124,7 @@ class WindowsPresence:
             return PresenceSignals(idle, *self.default_probe())
         try:
             result = subprocess.run(self.activity_argv, capture_output=True, timeout=2, check=True,
-                                    shell=False)
+                                    shell=False, env=local_environment())
             if len(result.stdout) > 1024:
                 return unknown
             data = json.loads(result.stdout)

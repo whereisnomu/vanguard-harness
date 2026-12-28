@@ -21,6 +21,7 @@ def test_counts_keep_blocked_missing_and_unknown_cost_visible():
     assert report["missing"] == 1 and report["blocked"] == 1
     assert report["seconds"]["mean"] == 4
     assert report["cost_per_success_usd"] is None
+    assert report["seconds_per_success"] is None
     assert report["unknown_cost"] == 3
     assert len(report["repeats"]) == 3
 
@@ -49,3 +50,10 @@ def test_cost_includes_failed_attempts_when_all_billing_is_known():
                          "seconds": 8, "cost_usd": 2}], expected=2)
     assert report["cost_per_success_usd"] == 3
     assert report["successful_seconds"]["mean"] == 2
+    assert report["seconds_per_success"] == 10
+
+
+def test_missing_duration_cannot_improve_time_per_success():
+    report = summarize([{"repeat": 1, "status": "complete", "oracle_pass": True, "seconds": 2}],
+                       expected=2)
+    assert report["seconds_per_success"] is None

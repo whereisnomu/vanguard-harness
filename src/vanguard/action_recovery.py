@@ -37,8 +37,12 @@ class ActionRecoveryStore:
         self.lock = _thread_lock_for(self.path)
 
     def read(self):
+        return self.read_file(self.path)
+
+    @staticmethod
+    def read_file(path):
         missing = object()
-        data = read_json(self.path, missing)
+        data = read_json(path, missing)
         if data is missing:
             return {"version": 1, "pending": None, "history": []}
         if (not isinstance(data, dict) or data.get("version") != 1
@@ -109,3 +113,19 @@ class ActionRecoveryStore:
             if result["status"] != "unknown":
                 self._finish(data, result["status"], result.get("result"))
             return result
+
+
+def application_action_blocker(root):
+    """Report unsettled or corrupt application journals without exposing their contents."""
+    root = Path(root)
+    if not root.exists():
+        return None
+    try:
+        if root.is_symlink() or not root.is_dir():
+            return {"blocker": "application_journal_invalid", "next_action": "human_review"}
+        for path in root.glob("*.json"):
+            if path.is_symlink() or ActionRecoveryStore.read_file(path)["pending"]:
+                return {"blocker": "application_action_unsettled", "next_action": "human_review"}
+    except (OSError, ValueError, TypeError, KeyError):
+        return {"blocker": "application_journal_invalid", "next_action": "human_review"}
+    return None

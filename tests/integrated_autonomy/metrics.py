@@ -37,6 +37,19 @@ def summarize(rows, expected):
             "blocked": sum(r.get("status") in ("paused", "failed", "blocked", "unsupported") for r in rows),
             "seconds": duration(seconds),
             "successful_seconds": duration([r["seconds"] for r in successes if number(r.get("seconds"))]),
+            "seconds_per_success": sum(seconds) / len(successes) if successes and len(seconds) == expected else None,
             "cost_per_success_usd": sum(costs) / len(successes) if successes and len(costs) == expected else None,
             "unknown_cost": expected - len(costs),
             "repeats": sorted(rows, key=lambda row: row["repeat"])}
+
+
+def compare(baseline, candidate):
+    """Report differences only when both arms have complete observations."""
+    result = {}
+    for metric in ("autonomous", "false_success", "confirmed_repairs"):
+        a, b = baseline[metric]["rate"], candidate[metric]["rate"]
+        result[metric] = None if a is None or b is None else b - a
+    for metric in ("seconds_per_success", "cost_per_success_usd"):
+        a, b = baseline[metric], candidate[metric]
+        result[metric] = None if a is None or b is None else b - a
+    return result

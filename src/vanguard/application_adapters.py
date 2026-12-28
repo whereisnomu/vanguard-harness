@@ -10,7 +10,7 @@ from urllib.error import HTTPError
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
-from .redact import redact
+from .redact import redact, secrets_from_environ
 
 
 def _origin(url):
@@ -44,10 +44,11 @@ class CommandAction:
             raise ValueError("command must use an explicit absolute executable")
         _timeout(self.timeout)
 
-    def run(self):
-        result = subprocess.run(self.argv, capture_output=True, timeout=self.timeout, shell=False)
+    def run(self, *, cwd=None, env=None):
+        result = subprocess.run(self.argv, cwd=cwd, env=env, capture_output=True, timeout=self.timeout, shell=False)
         return {"status": "complete" if result.returncode == 0 else "failed",
-                "code": result.returncode, "output": redact(result.stdout[:4096].decode("utf-8", "replace")).strip()}
+                "code": result.returncode, "output": redact(
+                    result.stdout[:4096].decode("utf-8", "replace"), secrets_from_environ()).strip()}
 
 
 class _NoRedirect(HTTPRedirectHandler):
@@ -82,7 +83,8 @@ class LocalApiAction:
         with response:
             return {"status": "complete" if 200 <= response.status < 300 else "failed",
                     "code": response.status,
-                    "output": redact(response.read(4096).decode("utf-8", "replace")).strip()}
+                    "output": redact(response.read(4096).decode("utf-8", "replace"),
+                                     secrets_from_environ()).strip()}
 
 
 @dataclass(frozen=True)

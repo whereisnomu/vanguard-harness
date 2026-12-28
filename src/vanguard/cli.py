@@ -1815,6 +1815,10 @@ def main(argv=None):
                     message = f"{tid}: {event}"
                 print(message, file=sys.stderr, flush=True)
             from .goals import GoalStore
+            from .configured_runtime import ConfiguredRuntime
+
+            adapters = (ConfiguredRuntime(cfg["runtime_adapters"], project=str(repo))
+                        if cfg.get("runtime_adapters") else None)
 
             runner = Orchestrator(repo, plan, run_dir, worker=worker,
                                   goal_store=GoalStore(root / ".vanguard/goals"),
@@ -1833,6 +1837,9 @@ def main(argv=None):
                                   check_settings=cfg.get("checks", {}),
                                   budget_settings=cfg.get("execution_budget"),
                                   quality_settings=cfg.get("quality"),
+                                  configured_runtime=adapters,
+                                  browser_observer=adapters.observe_browser if adapters else None,
+                                  auxiliary_router=adapters.router if adapters else None,
                                   memory_path=(root / ".vanguard/memory.sqlite3"
                                                if cfg.get("memory", {}).get("backend") == "honcho" else None))
             result = runner.execute()

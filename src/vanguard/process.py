@@ -9,6 +9,8 @@ import time
 from contextlib import nullcontext
 from pathlib import Path
 
+from .redact import redact_argv, secrets_from_environ
+
 
 def background_process_kwargs():
     """Hide the console for non-interactive subprocesses on Windows."""
@@ -24,6 +26,12 @@ CHECK_ENV_ALLOWLIST = frozenset({
     "PATH", "SYSTEMROOT", "WINDIR", "COMSPEC", "PATHEXT", "TEMP", "TMP", "TMPDIR",
     "USERPROFILE", "HOME", "APPDATA", "LOCALAPPDATA", "SYSTEMDRIVE", "HOMEDRIVE", "HOMEPATH",
 })
+
+
+def local_environment():
+    """Keep local adapter processes away from credential-bearing environment variables."""
+    names = CHECK_ENV_ALLOWLIST | {"LANG", "LC_ALL", "DISPLAY", "WAYLAND_DISPLAY"}
+    return {name: value for name, value in os.environ.items() if name.upper() in names}
 
 
 def _kernel32():
@@ -221,7 +229,8 @@ def run(argv, cwd, timeout=120, env=None, input_text=None, inherit_env=True, log
             output = redact(output, log_secrets)[-32000:]
             ref = store_log(log_root, log, log_secrets)
     timed_out = stop_reason in ("deadline", "timeout")
-    result = {"argv": argv, "code": 130 if stop_reason == "cancelled" else 124 if timed_out else returncode,
+    result = {"argv": redact_argv(argv, secrets_from_environ()),
+              "code": 130 if stop_reason == "cancelled" else 124 if timed_out else returncode,
             "output": output, "timeout": timed_out,
             "stop_reason": stop_reason, "seconds": round(time.monotonic() - started, 3)}
     if stop_reason == "cancelled":

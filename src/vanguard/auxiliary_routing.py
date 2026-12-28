@@ -73,7 +73,8 @@ class AuxiliaryRouter:
                         value = self._ranking(route.search(query, self._safe_rows(rows)), rows)
                     correct[case["kind"]] += value == case["expected"]
                 scores[label] = {"correct": sum(correct.values()), "by_kind": correct,
-                                 "total": len(cases), "name": route.name, "version": route.version}
+                                 "total": len(cases), "name": _clean(route.name),
+                                 "version": _clean(route.version)}
         except (ValueError, KeyError, TypeError, OSError, RuntimeError, TimeoutError):
             self.report["reason"] = "evaluation_failed"
             return self.report

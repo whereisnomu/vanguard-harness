@@ -41,7 +41,7 @@ from .learning_episodes import EVIDENCE_CLASSES, EpisodeStore, attempt_facts, ob
 from .memory import Memory
 from .process import git, git_snapshot, python_executable, run
 from .quality import changed_coverage, changed_lines, compare_benchmarks, git_document, load_evals, validate_quality
-from .redact import redact, secrets_from_environ
+from .redact import redact, redact_argv, secrets_from_environ
 from .storage import save_json, write_bytes
 from .sessions import UncertainAction, WorkPaused, checkpoint_path
 from .scorecard import build_scorecard
@@ -95,7 +95,8 @@ def failed_check_feedback(task, checks, limit=12000):
     for index in failed_indexes[:8]:
         check = checks[index]
         argv = task["checks"][index] if index < len(task["checks"]) else ["controller-browser"]
-        failures.append({"index": index, "argv": [redact(str(value))[:80] for value in argv[:8]],
+        failures.append({"index": index, "argv": [value[:80] for value in
+                                                redact_argv(argv[:8], secrets_from_environ())],
                          "code": check["code"], "timeout": bool(check.get("timeout"))})
         output = check.get("output") or ""
         if output and len(diagnostics) < 3:
@@ -129,13 +130,17 @@ class Orchestrator:
                  check_settings=None, budget_settings=None, quality_settings=None,
                  evidence_class="unknown", deduplicable_integration_checks=(),
                  check_oracle_version=None, check_toolchain_fingerprint=None, goal_store=None,
-                 browser_observer=None, check_reconciler=None, worker_reconciler=None, auxiliary_router=None):
+                 browser_observer=None, check_reconciler=None, worker_reconciler=None, auxiliary_router=None,
+                 configured_runtime=None):
         self.browser_observer = browser_observer
         self.check_reconciler = check_reconciler
         self.worker_reconciler = worker_reconciler
         self.auxiliary_router = auxiliary_router
+        self.configured_runtime = configured_runtime
         self.repo = Path(repo).resolve()
         self.plan = validate(plan)
+        if configured_runtime and set(configured_runtime.tasks) - {task["id"] for task in self.plan["tasks"]}:
+            raise ValueError("Runtime action grants reference tasks outside this plan")
         self.root = Path(run_dir).resolve()
         self.goal_store = goal_store
         self.worker = worker
@@ -631,6 +636,9 @@ class Orchestrator:
             self.evaluation = Evaluation(self.root, self.state["run_id"])
             if self.state["plan_hash"] != self.fingerprint or self.state["repo"] != str(self.repo):
                 raise ValueError("Resume requires the original repository and unchanged plan")
+            adapter_hash = self.configured_runtime.fingerprint if self.configured_runtime else None
+            if self.state.get("adapter_hash") != adapter_hash:
+                raise ValueError("Resume requires the original runtime adapter settings")
             saved_policy = self.state.get("check_policy", {"backend": "native", "image": None, "inherit_env": False})
             if saved_policy != self.check_policy:
                 raise ValueError("Resume requires the original check execution policy")
@@ -707,6 +715,8 @@ class Orchestrator:
                                         "log": "control-plane.jsonl"},
                       "tasks": {t["id"]: {"status": "pending", "attempt": 0}
                                 for t in self.plan["tasks"]}}
+        if self.configured_runtime:
+            self.state["adapter_hash"] = self.configured_runtime.fingerprint
         from .provenance import capture_environment
 
         self.state["environment"] = capture_environment()
@@ -1258,6 +1268,7 @@ class Orchestrator:
 
             context["after_edit"] = after_edit
         worker_task = deepcopy(task)
+        dispatch = None
         if envelope is not None:
             context["envelope"] = deepcopy(envelope)
             observable_tools = (tuple(schema["function"]["name"] for schema in SPECIALIZED_TOOLS.values())
@@ -1299,6 +1310,7 @@ class Orchestrator:
                 evidence = handoff["evidence"]
                 handoff = None
                 repair_record = evidence.get("repairs", [])[-1] if repair_count else None
+            ran_worker = not check_checkpoint
             if not check_checkpoint:
                 original_deadline = context.get("deadline")
                 if repair_count:
@@ -1326,6 +1338,31 @@ class Orchestrator:
             check_checkpoint = False
             self._check_deadline()
             self.observe_scope(task, directory, base, "post_worker")
+            if (self.configured_runtime and ran_worker
+                    and self.configured_runtime.tasks.get(task["id"])):
+                def before_action():
+                    self._check_deadline()
+                    self.budget.take("tool", task.get("role", "implementer"))
+
+                correlation = (dispatch.begin("controller_action", tool="controller.application")
+                               if dispatch else None)
+                try:
+                    self.configured_runtime.run_actions(directory, self.root / "application-actions",
+                                                        task["id"], revision(directory),
+                                                        before_action=before_action)
+                except RecoveryBlocked as error:
+                    if dispatch:
+                        dispatch.finish(correlation, "error")
+                    raise WorkPaused(str(error)) from error
+                except BaseException:
+                    if dispatch:
+                        dispatch.finish(correlation, "error")
+                    raise
+                else:
+                    if dispatch:
+                        dispatch.finish(correlation, "returned")
+                self._check_deadline()
+                self.observe_scope(task, directory, base, "post_application")
             if changed_paths(directory):
                 git(directory, "add", "-A")
             self.observe_scope(task, directory, base, "candidate")
