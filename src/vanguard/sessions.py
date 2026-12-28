@@ -193,13 +193,13 @@ class Session:
         return all(passed.get(index) == generation for index in range(count))
 
     def recover(self):
-        """Reconcile a write that finished before its result was checkpointed."""
+        """Reconcile known file writes and preserve uncertainty for other effects."""
         pending = self.data["inflight"]
         if pending:
             call = pending["call"]
             name = call["function"]["name"]
-            if name == "run_check":
-                raise UncertainAction("Interrupted run_check has unknown outcome; inspect it before retrying")
+            if name not in ("write_file", "edit_file", "read_file", "list_files", "search_code"):
+                raise UncertainAction(f"Interrupted {name} has unknown outcome; inspect it before retrying")
             if name in ("write_file", "edit_file"):
                 args = json.loads(call["function"]["arguments"])
                 safe_relative(args["path"])
@@ -207,7 +207,11 @@ class Session:
                 if not path.is_relative_to(self.directory):
                     raise ValueError("Unsafe pending write path")
                 current = digest(path)
-                expected = pending.get("after") or hashlib.sha256(args["content"].encode()).hexdigest()
+                expected = pending.get("after")
+                if expected is None and name == "write_file" and isinstance(args.get("content"), str):
+                    expected = hashlib.sha256(args["content"].encode()).hexdigest()
+                if expected is None:
+                    raise UncertainAction(f"Interrupted {name} has no expected content; inspect it before retrying")
                 if current == expected:
                     self.track(args["path"])
                     self.finish_tool(call, {"written" if name == "write_file" else "edited": args["path"],
