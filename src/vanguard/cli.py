@@ -926,6 +926,14 @@ def parser():
                        help="Print resolved checks, paths and environment without executing")
     project_view = sub.add_parser("project-view", help="Show shared local project tasks and leases")
     project_view.add_argument("--repo", required=True)
+    coordination_diagnose = sub.add_parser(
+        "coordination-diagnose", help="Inspect the project coordination registry without modifying it")
+    coordination_diagnose.add_argument("--repo", required=True)
+    coordination_recover = sub.add_parser(
+        "coordination-recover", help="Archive the registry and remove proven-dead owners")
+    coordination_recover.add_argument("--repo", required=True)
+    coordination_recover.add_argument("--expected-sha256", required=True)
+    coordination_recover.add_argument("--approve", action="store_true")
     project_events = sub.add_parser("project-events", help="Read the local project event feed")
     project_events.add_argument("--repo", required=True)
     project_events.add_argument("--cursor")
@@ -1741,6 +1749,8 @@ def main(argv=None):
 
                 blocker = resume_blocker(run_dir)
                 if blocker is not None:
+                    if blocker["blocker"] in ("dispatch_journal_invalid", "dispatch_requires_reconcile"):
+                        raise ValueError(blocker["diagnostic"])
                     print(json.dumps({"status": "blocked", "run_dir": str(run_dir), **blocker}, ensure_ascii=False))
                     return 2
             plan = load(run_dir / "plan.json" if resume else args.plan)
@@ -1858,6 +1868,14 @@ def main(argv=None):
             from .project_integration import integrate_runs
 
             result = integrate_runs(args.repo, args.runs, args.timeout)
+        elif command in ("coordination-diagnose", "coordination-recover"):
+            from .coordination import ProjectCoordinator
+
+            coordinator = ProjectCoordinator(root / ".vanguard", args.repo)
+            if command == "coordination-diagnose":
+                result = coordinator.registry_diagnostic()
+            else:
+                result = coordinator.recover_registry(args.expected_sha256, approve=args.approve)
         elif command in ("project-view", "project-events"):
             from .project_view import project_events, project_view
 

@@ -1,0 +1,60 @@
+{
+  "version": 1,
+  "name": "Проверяемость восстановления действий",
+  "goal": {
+    "objective": "Проверить и усилить восстановление охваченных действий",
+    "success_criteria": [
+      "Неопределённые эффекты не повторяются автоматически",
+      "Несогласованные свидетельства блокируют приёмку"
+    ],
+    "status": "paused",
+    "next_action": "Рассмотреть спецификацию и разрешить реализацию",
+    "source": "user-request"
+  },
+  "spec": "docs/specs/agent-evidence-recovery-audit.md",
+  "integration_checks": [["{python}", "-m", "pytest", "-q", "tests/test_action_recovery.py", "tests/test_action_recovery_acceptance.py", "tests/test_action_recovery_alternatives.py"]],
+  "risk_review": {
+    "risk": "high",
+    "human_gate_required": true,
+    "threats": ["Изменение политики исполнения и приёмки"],
+    "controls": ["Отдельное разрешение", "Синтетические проверки без сети"]
+  },
+  "tasks": [
+    {
+      "id": "baseline",
+      "title": "Воспроизвести прерывания",
+      "prompt": "Проверить остановку между решением, эффектом и результатом. Зафиксировать наблюдаемое поведение.",
+      "paths": ["tests/test_action_recovery_baseline.py"],
+      "depends_on": [],
+      "checks": [["{python}", "-m", "pytest", "-q", "tests/test_action_recovery_baseline.py"]],
+      "role": "implementer"
+    },
+    {
+      "id": "journal",
+      "title": "Проверять незавершённые действия",
+      "prompt": "По спецификации блокировать автоматический повтор неопределённых существенных действий. Добавить тесты.",
+      "paths": ["src/vanguard/dispatch_evidence.py", "src/vanguard/sessions.py", "tests/test_action_recovery.py"],
+      "depends_on": ["baseline"],
+      "checks": [["{python}", "-m", "pytest", "-q", "tests/test_action_recovery.py"]],
+      "role": "implementer"
+    },
+    {
+      "id": "acceptance",
+      "title": "Проверять свидетельства при приёмке",
+      "prompt": "Проверить полноту журнала и соответствие кандидата. Добавить тесты подмены и пропуска.",
+      "paths": ["src/vanguard/reconciliation.py", "src/vanguard/runner.py", "tests/test_action_recovery_acceptance.py"],
+      "depends_on": ["journal"],
+      "checks": [["{python}", "-m", "pytest", "-q", "tests/test_action_recovery_acceptance.py"]],
+      "role": "implementer"
+    },
+    {
+      "id": "alternatives",
+      "title": "Проверить безопасную альтернативу",
+      "prompt": "Проверить отказ без эффекта, новую проверку альтернативы и остановку без альтернативы. Сохранить границы политики.",
+      "paths": ["src/vanguard/agents.py", "tests/test_action_recovery_alternatives.py"],
+      "depends_on": ["acceptance"],
+      "checks": [["{python}", "-m", "pytest", "-q", "tests/test_action_recovery_alternatives.py"]],
+      "role": "implementer"
+    }
+  ]
+}
