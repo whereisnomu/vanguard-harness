@@ -413,6 +413,8 @@ def main():
         parser.error("strict checks require verify without --baseline-only")
     if args.scenario and args.mode != "compare":
         parser.error("--scenario requires compare")
+    if args.require_codex and not args.report.is_file():
+        parser.error("missing Codex evidence")
     if args.scenario and args.scenario != "all":
         if args.scenario == "native":
             print(json.dumps(compare_native()))
@@ -455,8 +457,6 @@ def main():
         if not current["native"]["available"]:
             parser.error("missing Rust comparison")
     if args.require_codex:
-        if not args.report.is_file():
-            parser.error("missing Codex evidence")
         try:
             report = json.loads(args.report.read_text(encoding="utf8"))
             measured = evidence_revision(report)

@@ -78,6 +78,7 @@ def test_cli_saves_sized_codex_proposal(tmp_path, monkeypatch):
     output = tmp_path / "plan.json"
     repo = create_project(tmp_path / "repo")
     monkeypatch.setattr(cli, "planner_for", lambda *_: Planner())
+    monkeypatch.setattr(cli, "authorize_codex", lambda *_: None)
     assert cli.main(["--config", str(config), "plan", "--repo", str(repo),
                      "--request-file", str(request), "--out", str(output)]) == 0
     saved = validate(json.loads(output.read_text(encoding="utf8")))
