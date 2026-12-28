@@ -9,7 +9,7 @@ import time
 from contextlib import nullcontext
 from pathlib import Path
 
-from .redact import redact_argv, secrets_from_environ
+from .redact import credential_arguments, redact, redact_argv, secrets_from_environ
 
 
 def background_process_kwargs():
@@ -173,6 +173,7 @@ def process_alive(pid, creation_time=None):
 def run(argv, cwd, timeout=120, env=None, input_text=None, inherit_env=True, log_root=None, log_secrets=(), cancel=None, *,
         deadline=None, cancel_event=None, cancellation_grace=5):
     argv = [python_executable() if a == "{python}" else a for a in argv]
+    log_secrets = (*log_secrets, *secrets_from_environ(), *credential_arguments(argv))
     if inherit_env:
         variables = dict(os.environ)
     else:
@@ -219,14 +220,13 @@ def run(argv, cwd, timeout=120, env=None, input_text=None, inherit_env=True, log
             returncode = p.returncode
         log.seek(0, 2)
         length = log.tell()
-        padding = max((len(secret.encode("utf-8")) for secret in log_secrets), default=0) + 512 if log_root else 0
+        padding = max((len(secret.encode("utf-8")) for secret in log_secrets), default=0) + 512
         log.seek(max(0, length - 32000 - padding))
         output = log.read().decode("utf-8", errors="replace")
         ref = None
+        output = redact(output, log_secrets)[-32000:]
         if log_root is not None:
             from .check_logs import store_log
-            from .redact import redact
-            output = redact(output, log_secrets)[-32000:]
             ref = store_log(log_root, log, log_secrets)
     timed_out = stop_reason in ("deadline", "timeout")
     result = {"argv": redact_argv(argv, secrets_from_environ()),

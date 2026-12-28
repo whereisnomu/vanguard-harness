@@ -61,3 +61,21 @@ def redact_argv(argv, secrets=()):
         else:
             result.append(redact(arg, secrets))
     return result
+
+
+def credential_arguments(argv):
+    """Return credential flag values so echoed subprocess output can be redacted."""
+    values, take_next = [], False
+    for arg in argv:
+        if take_next:
+            if arg:
+                values.append(arg)
+            take_next = False
+            continue
+        flag, separator, value = arg.partition("=")
+        if flag.startswith("-") and SENSITIVE_NAME.search(flag):
+            if separator and value:
+                values.append(value)
+            elif not separator:
+                take_next = True
+    return values

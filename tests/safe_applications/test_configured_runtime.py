@@ -11,8 +11,11 @@ from vanguard.reconciliation import reconcile
 from test_controller_outcomes import _plan, _repo, _worker
 
 
-def test_default_windows_presence_can_be_constructed():
-    assert WindowsPresence().activity_argv is None
+def test_default_windows_presence_fails_closed_when_idle_is_unknown(monkeypatch):
+    monkeypatch.setattr("vanguard.user_presence.windows_idle_seconds", lambda: None)
+    signals = WindowsPresence()()
+    assert signals.idle_seconds is None
+    assert signals.video is signals.game is signals.call is None
 
 
 def test_browser_probe_measures_without_receiving_expected_value(tmp_path):
@@ -130,6 +133,56 @@ def test_configured_auxiliary_qualifies_and_stays_project_scoped(tmp_path):
     assert runtime.router.report["enabled"]
     assert runtime.router.classify("project", "failure", "unknown") == "check"
     assert runtime.router.classify("other", "failure", "unknown") == "unknown"
+    script.write_text("print('{}')", encoding="utf-8")
+    assert runtime.router.classify("project", "failure", "unknown") == "unknown"
+
+
+def test_route_prefers_background_and_browser_requires_readback(tmp_path):
+    browser = tmp_path / "browser.py"
+    browser.write_text(
+        "import json,sys\nr=json.load(sys.stdin)\nr['status']='invoked'\nprint(json.dumps(r))\n",
+        encoding="utf-8",
+    )
+    readback = tmp_path / "readback.py"
+    readback.write_text(
+        "import json,sys\nr=json.load(sys.stdin)\nr.update(status='applied', result={'opened': True})\n"
+        "print(json.dumps(r))\n", encoding="utf-8",
+    )
+    config = {"project": str(tmp_path), "actions": {
+        "web": {"kind": "browser", "origin": "http://127.0.0.1:8000", "argv": [sys.executable, str(browser)],
+                "readback_argv": [sys.executable, str(readback)]},
+        "cli": {"kind": "command", "argv": [sys.executable, "-c", "open('background','w').close()"]},
+        "preferred": {"kind": "route", "background": "cli", "browser": "web"},
+    }, "tasks": {"verify": ["preferred"], "open": ["web"]}}
+    runtime = ConfiguredRuntime(config, project=tmp_path)
+    revision = {"head": "a"*40, "files_sha256": "b"*64, "index_sha256": "c"*64}
+    runtime.run_actions(tmp_path, tmp_path / "journal", "verify", revision)
+    assert (tmp_path / "background").exists()
+    runtime.run_actions(tmp_path, tmp_path / "journal", "open", revision)
+    histories = [json.loads(p.read_text())["history"] for p in (tmp_path / "journal").glob("*.json")]
+    assert {history[-1]["status"] for history in histories} == {"confirmed", "applied"}
+    del config["actions"]["web"]["readback_argv"]
+    with pytest.raises(ValueError, match="read-back"):
+        ConfiguredRuntime(config, project=tmp_path)
+
+
+def test_desktop_invocation_alone_cannot_confirm_save(tmp_path, monkeypatch):
+    monkeypatch.setattr("vanguard.windows_automation.WindowsAutomation.invoke",
+                        lambda *args: {"status": "invoked"})
+    readback = tmp_path / "readback.py"
+    readback.write_text(
+        "import json,sys\nr=json.load(sys.stdin)\nr.update(status='unknown')\nprint(json.dumps(r))\n",
+        encoding="utf-8",
+    )
+    config = {"project": str(tmp_path), "actions": {"save": {
+        "kind": "desktop", "target": {"hwnd": 123, "pid": 456, "created": "123456"}, "control": "save",
+        "readback_argv": [sys.executable, str(readback)],
+    }}, "tasks": {"verify": ["save"]}}
+    runtime = ConfiguredRuntime(config, project=tmp_path)
+    revision = {"head": "a"*40, "files_sha256": "b"*64, "index_sha256": "c"*64}
+    with pytest.raises(RuntimeError, match="confirmed result"):
+        runtime.run_actions(tmp_path, tmp_path / "journal", "verify", revision)
+    assert application_action_blocker(tmp_path / "journal")
 
 
 @pytest.mark.parametrize("status", ["applied", "not_applied", "unknown"])

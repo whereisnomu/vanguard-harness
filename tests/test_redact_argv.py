@@ -14,3 +14,12 @@ def test_check_result_does_not_persist_credential_arguments(tmp_path, monkeypatc
     result = run(["{python}", "-c", "print('ok')", "--token", "plain-value"], tmp_path)
     assert result["code"] == 0
     assert "plain-value" not in repr(result)
+
+
+def test_check_output_and_log_hide_credential_arguments(tmp_path):
+    from vanguard.check_logs import read_log
+
+    result = run(["{python}", "-c", "import sys; print(sys.argv[-1])", "--token", "plain-value"],
+                 tmp_path, log_root=tmp_path)
+    assert "plain-value" not in repr(result)
+    assert "plain-value" not in read_log(tmp_path, result["log_ref"])["text"]

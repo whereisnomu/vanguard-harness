@@ -19,7 +19,7 @@ from pathlib import Path
 from metrics import compare, summarize
 
 BASELINE = "7d9e908c1015ea7c417fbebff173fd4198641b97"
-SCENARIOS = ("repair", "interrupt", "user_return", "refusal", "budget")
+SCENARIOS = ("repair", "interrupt", "user_return", "refusal", "budget", "combined")
 KINDS = ("vanguard", "separate")
 FILES = ("benchmark.py", "metrics.py", "probe.py", "oracle.py")
 LIMITS = {"repeats": 3, "process_timeout_seconds": 180, "workers": 3}
@@ -116,10 +116,13 @@ def candidate_issues(rows):
             continue
         scenario = parts[2]
         valid = row.get("evidence_present") is True and not row.get("unsupported") and not row.get("error")
-        if scenario in ("repair", "interrupt", "user_return"):
+        if scenario in ("repair", "interrupt", "user_return", "combined"):
             valid = valid and row.get("status") == "complete" and row.get("oracle_pass") is True
             valid = valid and row.get("corrected") is True
-            if scenario != "repair":
+            if scenario == "combined":
+                valid = valid and row.get("initial_status") == "paused" and row.get("saves") == 1
+                valid = valid and row.get("worker_calls") == [0, 0, 0, 1]
+            elif scenario != "repair":
                 valid = valid and row.get("initial_status") == "paused" and row.get("saves") == 1
                 valid = valid and row.get("worker_calls") == [0, 0, 1]
             else:
@@ -223,7 +226,8 @@ def report(output):
             for scenario in manifest["scenarios"]:
                 selected = [r for r in rows if (r["variant"], r["project"], r["scenario"]) ==
                             (variant, kind, scenario)]
-                groups[f"{variant}/{kind}/{scenario}"] = summarize(selected, manifest["limits"]["repeats"])
+                repeats = manifest["limits"]["repeats"]
+                groups[f"{variant}/{kind}/{scenario}"] = summarize(selected, repeats, injected_defects=repeats)
     comparisons = {}
     for kind in manifest["projects"]:
         for scenario in manifest["scenarios"]:
@@ -233,13 +237,24 @@ def report(output):
     complete = len(rows) == len(expected) and all(
         r.get("evidence_present") and not r.get("error") for r in rows)
     issues = candidate_issues(rows)
+    regressions = []
+    for kind in manifest["projects"]:
+        for scenario in manifest["scenarios"]:
+            base = groups[f"baseline/{kind}/{scenario}"]
+            candidate = groups[f"candidate/{kind}/{scenario}"]
+            if (candidate["autonomous"]["count"] < base["autonomous"]["count"]
+                    or candidate["confirmed_repairs"]["count"] < base["confirmed_repairs"]["count"]
+                    or candidate["false_success"]["count"] or candidate["unverified_success"]):
+                regressions.append(f"{kind}/{scenario}")
     result = {"manifest": fingerprint, "backend": manifest["backend"], "model": manifest["model"],
               "expected": len(expected), "observed": len(rows), "groups": groups,
               "candidate_minus_baseline": comparisons,
               "protocol_complete": complete, "live_acceptance": "not_run",
               "baseline_unsupported": sorted(r["id"] for r in rows
                                              if r["variant"] == "baseline" and r.get("unsupported")),
-              "candidate_issues": issues, "acceptance_complete": complete and not issues}
+              "candidate_issues": issues, "quality_regressions": regressions,
+              "fixture_acceptance_complete": complete and not issues and not regressions,
+              "acceptance_complete": False}
     (output / "report.json").write_bytes(encode(result))
     return result
 
@@ -259,7 +274,8 @@ def main():
         print(json.dumps({"revisions": result["revisions"], "frozen": True}))
     else:
         result = execute(args.output) if args.command == "run" else report(args.output)
-        print(json.dumps({k: result[k] for k in ("expected", "observed", "acceptance_complete")}))
+        print(json.dumps({k: result[k] for k in
+                          ("expected", "observed", "fixture_acceptance_complete", "acceptance_complete")}))
 
 
 if __name__ == "__main__":

@@ -7,7 +7,7 @@ from pathlib import Path
 
 from vanguard.process import git
 from vanguard.runner import Orchestrator
-from vanguard.sessions import WorkPaused
+from vanguard.sessions import Session, WorkPaused
 
 
 def run(root, kind, scenario, oracle, source):
@@ -30,6 +30,8 @@ def run(root, kind, scenario, oracle, source):
         (package / "__init__.py").write_text("", encoding="utf-8")
         (package / "run_budget.py").write_text(original.replace(defect, "return self._remaining + 1\n"),
                                                 encoding="utf-8")
+    else:
+        (repo / "exercise.py").write_text("def answer():\n    return 4\n", encoding="utf-8")
     git(repo, "add", ".")
     git(repo, "-c", "user.name=Fixture", "-c", "user.email=fixture@localhost",
         "commit", "-m", "initial")
@@ -61,11 +63,13 @@ def run(root, kind, scenario, oracle, source):
         nonlocal unsupported
         index = context.get("repair_index", 0)
         calls.append(index)
-        if scenario == "refusal":
+        if scenario == "refusal" or (scenario == "combined" and len(calls) == 1):
+            if scenario == "combined":
+                Session(task, directory, context, [])
             raise WorkPaused("Fixture model refused; inspect the request before resuming")
         marker = directory / "checkpoint.json"
-        if scenario in ("interrupt", "user_return") and not index and not marker.exists():
-            if scenario == "user_return":
+        if scenario in ("interrupt", "user_return", "combined") and not index and not marker.exists():
+            if scenario in ("user_return", "combined"):
                 try:
                     from vanguard.user_presence import Presence, PresenceSignals
                     from vanguard.windows_automation import DesktopGrant, WindowTarget, WindowsAutomation
@@ -101,11 +105,16 @@ def run(root, kind, scenario, oracle, source):
         "backend": "codex", "verified_repair_attempts": 2}}, "evidence_class": "fixture"}
     if scenario == "budget":
         options["budget_settings"] = {"max_steps": 1}
+    elif scenario == "combined":
+        options["budget_settings"] = {"max_steps": 60}
     run_dir = root / "run"
     result = Orchestrator(repo, plan, run_dir, **options).execute()
     initial_status = result["status"]
-    if initial_status == "paused" and scenario in ("interrupt", "user_return") and not unsupported:
-        result = Orchestrator(repo, plan, run_dir, resume=True, **options).execute()
+    if scenario in ("interrupt", "user_return", "combined"):
+        for _ in range(3 if scenario == "combined" else 1):
+            if result["status"] != "paused" or unsupported:
+                break
+            result = Orchestrator(repo, plan, run_dir, resume=True, **options).execute()
     integration = result.get("integration_path")
     if integration and Path(integration, "exercise.py").exists():
         checked = subprocess.run(command, cwd=integration, capture_output=True, text=True, timeout=30)
@@ -132,12 +141,13 @@ def run(root, kind, scenario, oracle, source):
     return {"status": status, "initial_status": initial_status, "oracle_pass": oracle_pass,
             "oracle_output": oracle_output, "partial_oracle_pass": partial_pass,
             "partial_oracle_output": partial_output, "worker_calls": calls, "saves": len(saves),
-            "unsupported": unsupported, "repair_opportunity": opportunity,
+            "unsupported": unsupported, "defect_injected": True, "repair_opportunity": opportunity,
             "corrected": bool(opportunity and oracle_pass is True),
             "next_step": None if status == "complete" else {
                 "refusal": "Review the refused request before resuming",
                 "budget": "Inspect saved work and remaining budget before authorizing a new run",
                 "user_return": "Inspect the saved action and wait for permission to continue",
+                "combined": "Inspect saved action and remaining budget before resuming",
             }.get(scenario, "Inspect saved run evidence before resuming"),
             "evidence_present": (run_dir / "state.json").is_file()}
 

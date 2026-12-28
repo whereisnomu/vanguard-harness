@@ -18,21 +18,24 @@ def duration(values):
             "stdev": statistics.stdev(values) if len(values) > 1 else None}
 
 
-def summarize(rows, expected):
+def summarize(rows, expected, *, injected_defects=None):
     if type(expected) is not int or expected < len(rows) or expected < 0:
         raise ValueError("Invalid expected count")
     repeats = [row["repeat"] for row in rows]
     if len(set(repeats)) != len(repeats):
         raise ValueError("Duplicate repeat")
     successes = [r for r in rows if r.get("status") == "complete" and r.get("oracle_pass") is True]
-    checked = [r for r in rows if r.get("status") == "complete" and type(r.get("oracle_pass")) is bool]
-    opportunities = [r for r in rows if r.get("repair_opportunity") is True]
+    claimed = [r for r in rows if r.get("status") == "complete"]
+    defects = [r for r in rows if r.get("defect_injected") is True]
+    defect_count = len(defects) if injected_defects is None else injected_defects
+    if type(defect_count) is not int or not len(defects) <= defect_count <= expected:
+        raise ValueError("Invalid injected defect count")
     seconds = [r["seconds"] for r in rows if number(r.get("seconds"))]
     costs = [r["cost_usd"] for r in rows if number(r.get("cost_usd"))]
     return {"autonomous": ratio(len(successes), expected),
-            "false_success": ratio(sum(r["oracle_pass"] is False for r in checked), len(checked)),
-            "confirmed_repairs": ratio(sum(r.get("corrected") is True for r in opportunities),
-                                       len(opportunities)),
+            "false_success": ratio(sum(r.get("oracle_pass") is False for r in claimed), len(claimed)),
+            "unverified_success": sum(type(r.get("oracle_pass")) is not bool for r in claimed),
+            "confirmed_repairs": ratio(sum(r.get("corrected") is True for r in defects), defect_count),
             "missing": expected - len(rows),
             "blocked": sum(r.get("status") in ("paused", "failed", "blocked", "unsupported") for r in rows),
             "seconds": duration(seconds),

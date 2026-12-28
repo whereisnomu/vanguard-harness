@@ -61,3 +61,12 @@ def test_candidate_gate_requires_a_safe_stop_for_refusal_and_budget():
     assert benchmark.candidate_issues([row]) == []
     assert benchmark.candidate_issues([{**row, "next_step": None}])
     assert benchmark.candidate_issues([{**row, "worker_calls": [0, 1]}])
+
+
+def test_candidate_gate_checks_combined_recovery_without_repeating_input():
+    row = {"id": "candidate/vanguard/combined/1", "status": "complete", "oracle_pass": True,
+           "initial_status": "paused", "worker_calls": [0, 0, 0, 1], "saves": 1,
+           "corrected": True, "evidence_present": True, "unsupported": False}
+    assert benchmark.candidate_issues([row]) == []
+    assert benchmark.candidate_issues([{**row, "saves": 2}])
+    assert benchmark.candidate_issues([{**row, "worker_calls": [0, 1]}])

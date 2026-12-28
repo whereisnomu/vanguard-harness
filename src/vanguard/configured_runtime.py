@@ -8,7 +8,8 @@ from pathlib import Path
 
 from .action_recovery import ActionRecoveryStore, RecoveryBlocked
 from .app_transactions import _file_lock, _thread_lock_for
-from .application_adapters import CommandAction, DesktopAction, LocalApiAction
+from .application_adapters import (ApplicationRoute, CommandAction, DesktopAction, LocalApiAction,
+                                   LocalBrowserAction)
 from .auxiliary_routing import AuxiliaryRouter, Route
 from .process import local_environment
 from .redact import redact, secrets_from_environ
@@ -60,8 +61,12 @@ class ConfiguredRuntime:
             self.browser = (_argv(browser["argv"]), browser.get("timeout", 15))
         self.actions = {}
         self.readbacks = {}
+        routes = {}
         for name, spec in settings.get("actions", {}).items():
             kind = spec.get("kind")
+            if kind == "route":
+                routes[name] = spec
+                continue
             if kind == "command":
                 action = CommandAction(_argv(spec["argv"]), spec.get("timeout", 15))
             elif kind == "api":
@@ -76,11 +81,36 @@ class ConfiguredRuntime:
                 presence = Presence(WindowsPresence(spec.get("activity_argv")),
                                     idle_seconds=spec.get("idle_seconds", 600))
                 action = DesktopAction(WindowsAutomation(presence, grant), target, control)
+            elif kind == "browser":
+                argv, timeout = _argv(spec["argv"]), spec.get("timeout", 15)
+
+                def open_browser(origin, argv=argv, timeout=timeout):
+                    response = _exchange(argv, {"operation": "open", "origin": origin}, timeout=timeout)
+                    if response.get("origin") != origin or response.get("status") != "invoked":
+                        raise RecoveryBlocked("Browser action did not confirm invocation")
+                    return {"status": "invoked"}
+
+                action = LocalBrowserAction(spec["origin"], open_browser)
             else:
                 raise ValueError("unsupported configured application action")
             self.actions[name] = action
             if "readback_argv" in spec:
                 self.readbacks[name] = (_argv(spec["readback_argv"]), spec.get("timeout", 15))
+        for name, spec in routes.items():
+            choices = {}
+            for kind in ("background", "browser", "desktop"):
+                if kind in spec:
+                    ref = spec[kind]
+                    if ref not in self.actions:
+                        raise ValueError("application route must reference a registered action")
+                    choices[kind] = self.actions[ref]
+            self.actions[name] = ApplicationRoute(**choices).select()
+            selected = next(spec[kind] for kind in ("background", "browser", "desktop") if kind in choices)
+            if selected in self.readbacks:
+                self.readbacks[name] = self.readbacks[selected]
+        if any(isinstance(action, (DesktopAction, LocalBrowserAction)) and name not in self.readbacks
+               for name, action in self.actions.items()):
+            raise ValueError("browser and desktop actions require independent read-back")
         self.tasks = settings.get("tasks", {})
         if (not isinstance(self.tasks, dict) or any(
                 not isinstance(names, list) or not all(isinstance(n, str) and n in self.actions for n in names)
@@ -96,11 +126,11 @@ class ConfiguredRuntime:
                 argv, timeout = _argv(spec["argv"]), spec.get("timeout", 15)
 
                 def classify(text):
-                    return _exchange(argv, {"kind": "classify", "text": text}, timeout=timeout)["value"]
+                    return _exchange(argv, {"kind": "classify", "text": text}, timeout=timeout).get("value")
 
                 def search(text, rows):
                     return _exchange(argv, {"kind": "search", "text": text, "rows": rows},
-                                     timeout=timeout)["value"]
+                                     timeout=timeout).get("value")
 
                 return Route(spec["name"], spec["version"], spec["boundary"], classify, search)
 
@@ -131,25 +161,22 @@ class ConfiguredRuntime:
             lock_path = store.path.with_suffix(".execution")
             with _thread_lock_for(lock_path), _file_lock(lock_path):
                 data = store.read()
-                if data["pending"]:
-                    if name not in self.readbacks:
-                        raise RecoveryBlocked("Application action has an unknown outcome; inspect before retrying")
+                def observe(action):
+                    if name not in self.readbacks or not store.matches_intent(action, {"name": name}):
+                        raise RecoveryBlocked("Application action requires independent read-back")
                     argv, timeout = self.readbacks[name]
+                    before_action()
+                    binding = {"task_id": task_id, "name": name, "action_id": action["id"],
+                               "revision": revision}
+                    try:
+                        result = _exchange(argv, binding, cwd=directory, timeout=timeout)
+                    except (OSError, ValueError, subprocess.SubprocessError):
+                        return {"status": "unknown"}
+                    if any(result.get(key) != value for key, value in binding.items()):
+                        return {"status": "unknown"}
+                    return {key: result[key] for key in ("status", "result") if key in result}
 
-                    def observe(action):
-                        if not store.matches_intent(action, {"name": name}):
-                            raise RecoveryBlocked("Application action identity differs")
-                        before_action()
-                        binding = {"task_id": task_id, "name": name, "action_id": action["id"],
-                                   "revision": revision}
-                        try:
-                            result = _exchange(argv, binding, cwd=directory, timeout=timeout)
-                        except (OSError, ValueError, subprocess.SubprocessError):
-                            return {"status": "unknown"}
-                        if any(result.get(key) != value for key, value in binding.items()):
-                            return {"status": "unknown"}
-                        return {key: result[key] for key in ("status", "result") if key in result}
-
+                if data["pending"]:
                     observed = store.reconcile(revision, observe)
                     if observed["status"] == "unknown":
                         raise RecoveryBlocked("Application action read-back remains unknown")
@@ -171,4 +198,9 @@ class ConfiguredRuntime:
                         raise RecoveryBlocked("Application action did not confirm its outcome")
                 except (OSError, ValueError, subprocess.SubprocessError):
                     raise RecoveryBlocked("Application action outcome is unknown; inspect before retrying") from None
-                store.finish(action_id, {"status": result["status"]})
+                if isinstance(action, (DesktopAction, LocalBrowserAction)):
+                    observed = store.reconcile(revision, observe)
+                    if observed["status"] != "applied":
+                        raise RecoveryBlocked("Application action has no confirmed result")
+                else:
+                    store.finish(action_id, result)
