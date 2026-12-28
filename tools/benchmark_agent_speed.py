@@ -1,5 +1,6 @@
 """Offline agent workflow measurements. Never starts a worker."""
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 import math
@@ -108,12 +109,64 @@ def verify(data):
                 raise ValueError("invalid measurement")
 
 
+def compare_controller(scenario):
+    from vanguard.runner import compatible
+    from vanguard.test_selection import select_tests
+
+    suite = ["tests/test_agent_speed_planning.py", "tests/test_contracts.py"]
+    tasks = [{"paths": [path]} for path in suite]
+    samples = {}
+    names = ("full", "selected") if scenario == "checks" else ("serial", "parallel")
+    for name in names:
+        samples[name] = {"rows": []}
+
+    def run(paths, ready):
+        start = time.perf_counter()
+        subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", *paths],
+                       cwd=ROOT, stdout=subprocess.PIPE, check=True)
+        return start - ready, time.perf_counter() - start
+
+    for repeat in range(config()["repeats"]):
+        for name in names[::1 if repeat % 2 == 0 else -1]:
+            ready = time.perf_counter()
+            width = 2 if name == "parallel" and compatible(tasks[1], tasks[:1]) else 1
+            if scenario == "checks":
+                targets, _ = select_tests(ROOT, suite[:1], {}) if name == "selected" else ([], None)
+                batches = [targets or suite]
+            else:
+                batches = [[path] for path in suite]
+            with ThreadPoolExecutor(max_workers=width) as pool:
+                futures = [pool.submit(run, batch, ready) for batch in batches]
+                timings = [future.result() for future in futures]
+            if scenario == "checks":
+                timings.append(run(suite, time.perf_counter()))
+            samples[name]["rows"].append(dict(
+                MISSING, seconds=time.perf_counter() - ready, wait_seconds=sum(t[0] for t in timings),
+                check_seconds=sum(t[1] for t in timings), fixture_sessions=len(batches),
+                fixture_accepted=len(batches), tasks=len(batches), checks=len(timings), check_passed=True,
+                batches=batches))
+    for sample in samples.values():
+        sample["summary"] = {
+            key: dict(median=statistics.median(values), spread=max(values)-min(values))
+            for key in ("seconds", "wait_seconds", "check_seconds")
+            for values in [[row[key] for row in sample["rows"]]]}
+    return dict(scenario=scenario, source="offline_pytest_fixture", repeats=config()["repeats"],
+                python=platform.python_version(), platform=sys.platform, suite=suite, samples=samples,
+                revision=subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip())
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("mode", choices=["baseline", "compare", "verify"])
     parser.add_argument("--baseline-only", action="store_true")
     parser.add_argument("--baseline", type=Path, default=BASE)
+    parser.add_argument("--scenario", choices=["checks", "scheduling"])
     args = parser.parse_args()
+    if args.scenario:
+        if args.mode != "compare":
+            parser.error("--scenario requires compare")
+        print(json.dumps(compare_controller(args.scenario)))
+        return
     if args.mode == "baseline":
         data = measure()
         verify(data)
