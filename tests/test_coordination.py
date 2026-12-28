@@ -121,6 +121,57 @@ def _git(cwd, *args):
     subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True)
 
 
+def test_non_git_directory_inside_repository_does_not_claim_parent_project(tmp_path):
+    from vanguard.coordination import project_metadata_dir, repo_identity
+
+    parent = tmp_path / "parent"
+    parent.mkdir()
+    _git(parent, "init")
+    nested = parent / "temporary" / "repo"
+    nested.mkdir(parents=True)
+
+    assert repo_identity(nested) == str(nested.resolve())
+    assert project_metadata_dir(nested) is None
+
+
+def test_foreign_registry_blocks_view_without_rewriting(tmp_path):
+    from vanguard.coordination import CoordinationError
+    from vanguard.project_view import project_view
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _git(repo, "init")
+    owner = coordinator(tmp_path, repo)
+    owner.registry_path.parent.mkdir(parents=True)
+    content = json.dumps({"version": 1, "repo": "foreign-project", "claims": []})
+    owner.registry_path.write_text(content, encoding="utf-8")
+
+    with pytest.raises(CoordinationError, match="project identity"):
+        project_view(repo)
+    assert owner.registry_path.read_text(encoding="utf-8") == content
+
+
+def test_blocked_path_can_use_independently_available_path(tmp_path):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _git(repo, "init")
+    first = coordinator(tmp_path, repo)
+    second = coordinator(tmp_path, repo)
+    lease = first.acquire("owner", tmp_path / "owner", ["src/"])
+    try:
+        with pytest.raises(CoordinationConflict):
+            second.acquire("blocked", tmp_path / "blocked", ["src/app.py"])
+        alternative = second.acquire("alternative", tmp_path / "alternative", ["docs/"])
+        try:
+            assert {claim["run_id"] for claim in first.active_claims(refresh=False)} == {
+                "owner", "alternative"
+            }
+        finally:
+            alternative.release()
+    finally:
+        lease.release()
+
+
 def test_linked_worktrees_share_claims_and_separate_clones_stay_isolated(tmp_path):
     main = tmp_path / "main"
     main.mkdir()
