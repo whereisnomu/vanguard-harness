@@ -1,0 +1,26 @@
+{
+  "baseline": "7d9e908c1015ea7c417fbebff173fd4198641b97",
+  "candidate": "4fd148c8b7761d171bffa4c0bbf94908dc5d0638",
+  "archive_sha256": "eb1d726583ffd41478afb6e9d254ee7cf1d1fe3fc2d04921a9f77789b19e3fc3",
+  "recommendation": "blocked",
+  "release_approved": false,
+  "fixture_acceptance_complete": true,
+  "live_acceptance": "partial",
+  "live_repair_archive_sha256": "9a5494cd0f53583a1415c76aadcbcc86788a130c488911d10a7e0d5ef170a6c5",
+  "backend": "fixture",
+  "model": null,
+  "blocking_reasons": [
+    "Live comparison covers repair only; the remaining live scenarios and billing evidence are missing.",
+    "Real desktop input and user-return interruption were not exercised on the main desktop.",
+    "The separate Vanguard review paused on a Windows process-handle failure and did not verify this revision."
+  ],
+  "stages": {
+    "verified_repair": "controller and local browser scenario checked",
+    "safe_applications": "fixture checks and read-only Windows UI inspection checked",
+    "durable_recovery": "process interruption and recovery checks passed",
+    "adaptive_routing": "fixture qualification and isolation checked; live model gain unproven",
+    "verified_learning": "approval and project isolation checks passed",
+    "verification_budget": "budget and verification reserve checks passed",
+    "integrated_autonomy": "72 fixture observations verified; 24 local-model repair observations checked; full live acceptance outstanding"
+  }
+}

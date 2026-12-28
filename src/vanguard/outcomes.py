@@ -6,6 +6,7 @@ import re
 import stat
 from pathlib import Path, PurePosixPath
 
+from .redact import redact
 from .storage import save_json
 
 _MAX_ARTIFACT_BYTES = 10 * 1024 * 1024
@@ -24,6 +25,23 @@ def _validate_revision(value):
 
 class OutcomeStore:
     """Store outcomes per run/task/attempt, validating evidence before writes."""
+
+    @staticmethod
+    def browser_verdict(observation, binding):
+        """Only an independent, current measurement can confirm a browser criterion."""
+        if (not isinstance(observation, dict)
+                or any(observation.get(k) != v for k, v in binding.items())
+                or type(observation.get("attempt")) is not int):
+            return "blocked", "Missing or stale controller browser observation"
+        observed = observation.get("observed")
+        if not isinstance(observed, str) or not observed.strip():
+            return "blocked", "Missing browser result"
+        verdict = observation.get("verdict")
+        if verdict not in ("pass", "fail"):
+            return "blocked", "Browser verification unavailable"
+        if observed != binding["expected"]:
+            verdict = "fail"
+        return verdict, redact(" ".join(observed.split()))[:1000]
 
     def __init__(self, run_root, run_id, *, max_artifact_bytes=_MAX_ARTIFACT_BYTES):
         if not isinstance(run_id, str) or not _RUN_ID.fullmatch(run_id):
@@ -113,8 +131,8 @@ class OutcomeStore:
         if verdict == "pass" and (observer != "controller" or not checked):
             raise ValueError("Controller pass requires verified evidence")
         path, document = self._document(task_id, attempt)
-        entry = {"criterion_id": criterion_id, "revision": revision, "expected": expected,
-                 "observed": observed, "verdict": verdict, "observer": observer,
+        entry = {"criterion_id": criterion_id, "revision": revision, "expected": redact(expected),
+                 "observed": redact(observed), "verdict": verdict, "observer": observer,
                  "artifacts": checked}
         document["outcomes"].append(entry)
         save_json(path, document)

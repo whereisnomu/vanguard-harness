@@ -181,7 +181,8 @@ class TaskDispatch:
             correlation = f"{self.envelope['run_id']}:{len(self.journal.rows) + 1}"
             self.journal.append({**self.identity, "kind": "decision", "correlation_id": correlation,
                                  "time_unix_nano": time.time_ns(),
-                                 "operation": operation, "tool": tool if allowed_tool or tool in self.observable_tools else None,
+                                 "operation": operation, "tool": tool if allowed_tool or tool in self.observable_tools
+                                 or (operation == "controller_action" and tool == "controller.application") else None,
                                  "decision": decision, "reason": reason, "billable": billable})
         if decision != "allow":
             if reason in ("run_cost_budget_reached", "role_cost_budget_reached"):
