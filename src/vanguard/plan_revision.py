@@ -61,6 +61,19 @@ def revise_plan(parent, candidate, reason, evidence):
     return validate(revised)
 
 
+def bind_revision_goal(parent, revised, store, repo=None):
+    """Keep legacy plans usable and link goal-aware revisions to a fresh goal."""
+    snapshot = parent.get("goal") or {}
+    if not snapshot.get("id"):
+        return revised
+    revised = store.fork_revision(snapshot, revised, repo)
+    fields = revised["revision"]["changes"]["fields"]
+    if "goal" not in fields:
+        fields.append("goal")
+        fields.sort()
+    return revised
+
+
 def prepare_revision(parent_job, candidate, reason, evidence):
     """Persist a new planned job. Never alter or start the parent run."""
     parent_job = Path(parent_job).resolve()
@@ -72,7 +85,12 @@ def prepare_revision(parent_job, candidate, reason, evidence):
     head = git(repo, "rev-parse", "HEAD")
     if head != lifecycle.get("base_head") or git(repo, "status", "--porcelain"):
         raise ValueError("Revision requires the same clean base; prepare a fresh plan for a changed base")
-    revised = revise_plan(json.loads(plan_bytes), candidate, reason, evidence)
+    parent = json.loads(plan_bytes)
+    revised = revise_plan(parent, candidate, reason, evidence)
+    if (parent.get("goal") or {}).get("id"):
+        from .goals import GoalStore
+
+        revised = bind_revision_goal(parent, revised, GoalStore(parent_job.parent.parent / "goals"), repo)
     job = parent_job.parent / uuid.uuid4().hex[:12]
     job.mkdir(parents=False, exist_ok=False)
     save_json(job / "plan.json", revised)
