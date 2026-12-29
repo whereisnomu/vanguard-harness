@@ -1366,7 +1366,7 @@ def main(argv=None):
             print(json.dumps(request_stop(directory), indent=2))
             return 0
         if command in ("verify-citations", "revise-plan"):
-            from .plan_revision import read_document, revise_plan
+            from .plan_revision import bind_revision_goal, read_document, revise_plan
 
             if command == "verify-citations":
                 from .citations import verify_citations
@@ -1375,8 +1375,15 @@ def main(argv=None):
                                           read_document(args.claims) if args.claims else None)
                 print(json.dumps(result, ensure_ascii=False, indent=2))
                 return 0 if result["ok"] else 1
-            revised = revise_plan(read_document(args.parent), read_document(args.candidate),
-                                  args.reason, args.evidence)
+            parent = read_document(args.parent)
+            revised = revise_plan(parent, read_document(args.candidate), args.reason, args.evidence)
+            if (parent.get("goal") or {}).get("id"):
+                from .goals import GoalStore
+
+                if Path(args.out).exists():
+                    raise ValueError("Output plan already exists; choose a new path")
+                _, root = config(args)
+                revised = bind_revision_goal(parent, revised, GoalStore(root / ".vanguard/goals"))
             with Path(args.out).open("x", encoding="utf-8") as output:
                 json.dump(revised, output, ensure_ascii=False, indent=2)
                 output.write("\n")
