@@ -286,7 +286,9 @@ def native_trial(root, engine, **environment):
     source.write_bytes(b"\ndef queue(new): pass\n")
     update = read()
     times["update"] = time.perf_counter() - start
-    if not warm["matches"] or update["matches"][0]["line"] != 2:
+    if set(warm["reasons"]) - {"result_limit"} or not update["complete"]:
+        raise ValueError(f"incomplete search: warm={warm['reasons']}, update={update['reasons']}")
+    if not warm["matches"] or not update["matches"] or update["matches"][0]["line"] != 2:
         raise ValueError("stale search")
     source.write_bytes(b"queue\xff")
     invalid = read()
@@ -307,9 +309,15 @@ def compare_native():
     rows = []
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
-        fallback = native_trial(root, "auto", VANGUARD_SEARCH_LIBRARY=str(root / "absent"))
+        fallback_root = root / "fallback"
+        fallback_root.mkdir()
+        fallback = native_trial(fallback_root, "auto", VANGUARD_SEARCH_LIBRARY=str(root / "absent"))
         for i in range(config()["repeats"]):
-            trials = {e: native_trial(root, e) for e in engines[::1 if i % 2 == 0 else -1]}
+            trials = {}
+            for engine in engines[::1 if i % 2 == 0 else -1]:
+                trial_root = root / f"{i}-{engine}"
+                trial_root.mkdir()
+                trials[engine] = native_trial(trial_root, engine)
             reference = trials["python"][1]
             if fallback != reference[0] or any(result != reference for _, result in trials.values()):
                 raise ValueError("search mismatch")
