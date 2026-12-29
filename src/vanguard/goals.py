@@ -64,7 +64,7 @@ class GoalStore:
         """Compare the full request, including for goals saved before request was added."""
         return goal.get("request", goal["objective"]) == request.strip()
 
-    def create(self, repo, objective, *, goal_id=None):
+    def create(self, repo, objective, *, goal_id=None, parent_goal_id=None):
         if not isinstance(objective, str) or not objective.strip():
             raise ValueError("Goal objective is required")
         if redact(objective, secrets_from_environ()) != objective:
@@ -80,6 +80,10 @@ class GoalStore:
                 "objective": objective[:4000], "request": objective, "success_criteria": [], "status": "active",
                 "next_action": "formalize", "source": "user-request", "revision": 0,
                 "run_id": None, "history": [{"at": _now(), "event": "created", "revision": 0}]}
+        if parent_goal_id is not None:
+            if not isinstance(parent_goal_id, str) or not _ID.fullmatch(parent_goal_id):
+                raise ValueError("Invalid parent goal ID")
+            goal["parent_goal_id"] = parent_goal_id
         save_json(path, goal)
         return goal
 
@@ -139,6 +143,24 @@ class GoalStore:
                         ("id", "objective", "success_criteria", "status", "next_action", "source")}
             return {**plan, "goal": snapshot}
 
+    def fork_revision(self, parent_snapshot, plan, repo=None):
+        """Give a reviewed revision its own goal while retaining the parent lineage."""
+        goal_id = parent_snapshot.get("id")
+        if repo is None:
+            saved = read_json(self._path(goal_id))
+            if not isinstance(saved, dict) or not isinstance(saved.get("repo"), str):
+                raise ValueError("Unknown or invalid goal")
+            repo = saved["repo"]
+        parent = self.get(goal_id, repo)
+        if any(parent_snapshot.get(key) != parent[key]
+               for key in ("objective", "success_criteria", "source")):
+            raise ValueError("Parent goal does not match the saved goal")
+        proposed = plan["goal"]
+        if any(proposed.get(key) != parent[key] for key in ("id", "objective", "source")):
+            raise ValueError("A revision cannot replace the user goal")
+        child = self.create(repo, parent.get("request", parent["objective"]), parent_goal_id=goal_id)
+        return self.bind_plan(child["id"], repo, plan)
+
     def record_run(self, repo, snapshot, run_id):
         """Mirror controller transitions, rejecting a different run or changed objective."""
         goal_id = snapshot["id"]
@@ -147,10 +169,12 @@ class GoalStore:
             raise ValueError("Invalid goal transition")
         with FileLock(self._path(goal_id).with_suffix(".lock"), blocking=True):
             goal = self.get(goal_id, repo)
-            if (snapshot.get("objective") != goal["objective"]
-                    or snapshot.get("success_criteria") != goal["success_criteria"]
-                    or goal["run_id"] not in (None, run_id)):
-                raise ValueError("Goal does not match this run")
+            if snapshot.get("objective") != goal["objective"]:
+                raise ValueError("Goal does not match this run: objective changed")
+            if snapshot.get("success_criteria") != goal["success_criteria"]:
+                raise ValueError("Goal does not match this run: success criteria changed")
+            if goal["run_id"] not in (None, run_id):
+                raise ValueError("Goal does not match this run: resume the original run or prepare a new revision")
             if goal["status"] == "completed" and snapshot["status"] != "completed":
                 raise ValueError("Completed goal cannot be reopened")
             if (goal["run_id"], goal["status"], goal["next_action"]) == (
