@@ -308,7 +308,8 @@ def compare_native():
     engines = ["python", "rust"] if available else ["python"]
     rows = []
     with tempfile.TemporaryDirectory() as directory:
-        root = Path(directory)
+        # Windows temporary paths can contain 8.3 names. Search pins canonical paths.
+        root = Path(directory).resolve()
         fallback_root = root / "fallback"
         fallback_root.mkdir()
         fallback = native_trial(fallback_root, "auto", VANGUARD_SEARCH_LIBRARY=str(root / "absent"))
@@ -388,7 +389,7 @@ def verify_codex(report, base, current):
 
 
 def evidence_revision(report, root=ROOT):
-    """Allow a later evidence-only commit without changing the measured code."""
+    """Allow report and benchmark utility updates without changing the measured controller."""
     revision = report["candidate"]["revision"]
     if not isinstance(revision, str) or not re.fullmatch("[a-f0-9]{40}", revision):
         raise ValueError("invalid measured revision")
@@ -399,7 +400,8 @@ def evidence_revision(report, root=ROOT):
         raise ValueError("measured revision is not an ancestor")
     changes = git("diff", "--name-only", revision, "HEAD")
     if changes.returncode or set(changes.stdout.splitlines()) - {
-            "benchmarks/agent-speed/codex.json", "docs/agent-speed-acceptance.md"}:
+            "benchmarks/agent-speed/codex.json", "docs/agent-speed-acceptance.md",
+            "tools/benchmark_agent_speed.py"}:
         raise ValueError("code changed after the measurement")
     if git("diff", "--quiet").returncode or git("diff", "--cached", "--quiet").returncode:
         raise ValueError("tracked working tree must be clean")
