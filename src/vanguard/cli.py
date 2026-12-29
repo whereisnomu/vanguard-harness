@@ -743,6 +743,11 @@ def parser():
                         default=("tex", "pdf"), help="Formats to generate")
     render.add_argument("--font", help="TrueType font for PDF body text, including a custom font")
     render.add_argument("--fetch", action="store_true", help="Allow Tectonic to download missing packages")
+    from .code_search import MODES
+    search = sub.add_parser("search-code", help="Search a relative file or directory")
+    search.add_argument("query")
+    search.add_argument("--path", required=True)
+    search.add_argument("--mode", choices=MODES, default="literal")
     init = sub.add_parser("init", help="Write a user-level harness.toml outside the installation")
     init.add_argument("--force", action="store_true", help="Overwrite an existing configuration file")
     paths_parser = sub.add_parser("paths", help="Print resolved config, state and asset paths")
@@ -1310,6 +1315,14 @@ def main(argv=None):
     try:
         args = parser().parse_args(argv)
         command = args.command
+        if command == "search-code":
+            from .agents import private
+            from .code_search import relative_path, search_code
+            path = relative_path(args.path)
+            result = search_code(Path.cwd(), [path + "/"], args.query, path=path,
+                                 private=private, mode=args.mode)
+            print(json.dumps(result))
+            return 0
         if command == "knowledge":
             from .knowledge import index_sections, knowledge_xml, read_knowledge, read_sections, select_sections
             from .knowledge_catalog import build_catalog, find_documents, read_document

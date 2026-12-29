@@ -1,6 +1,10 @@
 """Bounded literal search in the intersection of a request and task ownership."""
 
+import ast
 import hashlib
+import io
+import re
+import tokenize
 import json
 import os
 import stat
@@ -11,6 +15,7 @@ from pathlib import Path, PurePosixPath, PureWindowsPath
 from . import native_search
 from .contracts import owns, safe_relative
 from .evaluation import is_link
+from .redact import redact
 
 ENTRY_LIMIT = 1000
 FILE_LIMIT = 200
@@ -339,15 +344,43 @@ def observation_current(root, relative, observation, private):
         return False
 
 
-def search_code(root, scopes, query, *, private, path=None, context_lines=1, max_results=20,
+MODES = ("literal", "symbol", "signature", "range", "tests")
+
+
+def definitions(lines, query, signature):
+    try:
+        tree = ast.parse("\n".join(lines))
+        nodes = [node for node in ast.walk(tree)
+                 if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
+                 and node.name == query]
+        for node in sorted(nodes, key=lambda n: n.lineno):
+            start = node.lineno - 1
+            excerpt = lines[start:node.end_lineno]
+            if signature:
+                depth = 0
+                for token in tokenize.generate_tokens(io.StringIO("\n".join(excerpt)).readline):
+                    if token.type != tokenize.OP:
+                        continue
+                    if token.string == ":" and depth == 0:
+                        row, col = token.end
+                        excerpt = excerpt[:row]
+                        excerpt[-1] = excerpt[-1][:col]
+                        break
+                    depth += int(token.string in "([{") - int(token.string in ")]}")
+            yield start, excerpt
+    except (SyntaxError, ValueError, RecursionError, tokenize.TokenError):
+        raise Skipped("syntax_error") from None
+
+
+def search_code(root, scopes, query, *, private, path=None, context_lines=1, max_results=20, mode="literal",
                 observe=lambda path, value: None, engine="auto"):
     """Return bounded JSON data; observations are internal and never sent to the model."""
     return _search_code(root, scopes, query, private=private, path=path, context_lines=context_lines,
-                        max_results=max_results, observe=observe, engine=engine, reuse_directories=True)
+                        max_results=max_results, observe=observe, engine=engine, reuse_directories=True, mode=mode)
 
 
 def _search_code(root, scopes, query, *, private, path=None, context_lines=1, max_results=20,
-                 observe=lambda path, value: None, engine="auto", reuse_directories):
+                 observe=lambda path, value: None, engine="auto", reuse_directories, mode="literal"):
     """Internal implementation; the original traversal is retained for benchmarks."""
     if (not isinstance(query, str) or not 1 <= len(query) <= 256
             or any(char in query for char in LINE_BREAKS)):
@@ -363,7 +396,15 @@ def _search_code(root, scopes, query, *, private, path=None, context_lines=1, ma
     if path is not None and not roots:
         raise ValueError("Search path is outside the task scope")
 
-    scan = native_search.make_scanner(engine, query)
+    if mode not in MODES:
+        raise ValueError("Unknown search mode")
+    if mode == "range":
+        if not path or not re.fullmatch(r"[1-9]\d*-[1-9]\d*", query):
+            raise ValueError("Supply a file path and START-END")
+        begin, end = map(int, query.split("-"))
+        if not 0 <= end - begin < 400:
+            raise ValueError("Expected 1..400 lines")
+    scan = native_search.make_scanner("python", "") if mode == "range" else native_search.make_scanner(engine, query)
     root = Path(root).absolute()
     reasons, matches = set(), []
     entries = files = bytes_read = 0
@@ -388,11 +429,19 @@ def _search_code(root, scopes, query, *, private, path=None, context_lines=1, ma
     def inspect(target, fd, info, relative, descend, validate=None):
         nonlocal files
         if stat.S_ISDIR(info.st_mode):
+            if mode == "range":
+                raise Skipped("range_requires_file")
             if not descend:
                 raise Skipped("directory_not_owned")
             return children(target, fd, relative, info)
         if not stat.S_ISREG(info.st_mode):
             raise Skipped("non_regular_file")
+        filename = target.name
+        if mode in ("signature", "symbol") and not filename.endswith((".py", ".pyi")):
+            return None
+        if mode == "tests" and not (filename.startswith("test_") or filename.endswith("_test.py")
+                                    or "tests" in relative.split("/")[:-1]):
+            return None
         if files == FILE_LIMIT:
             raise Skipped("file_limit")
         files += 1
@@ -416,26 +465,47 @@ def _search_code(root, scopes, query, *, private, path=None, context_lines=1, ma
         finally:
             if observation is not None:
                 observe(relative, observation)
+        if b"-----BEGIN " in data and b"PRIVATE KEY-----" in data:
+            raise Skipped("private_key")
         try:
             indices, lines = scan(data, max_results - len(matches) + 1)
         except native_search.ScanError as error:
             raise Skipped(str(error)) from None
+        if indices and lines is None:
+            lines = data.decode("utf-8-sig").splitlines()
+        if mode == "range":
+            if relative != path or lines is None or end > len(lines):
+                raise Skipped("range_unavailable")
+            excerpts = [(begin - 1, lines[begin - 1:end])]
+        elif mode in ("symbol", "signature"):
+            excerpts = definitions(lines or [], query, mode == "signature")
+        else:
+            excerpts = None
+        if excerpts is not None:
+            for start, excerpt in excerpts:
+                if len(matches) == max_results:
+                    raise Skipped("result_limit")
+                matches.append({"path": relative, "line": start + 1, "context_start": start + 1,
+                                "context": redact("\n".join(excerpt)).split("\n")})
+                if not fits():
+                    matches.pop()
+                    raise Skipped("response_limit")
+            return None
         if not indices:
             return None
-        if lines is None:
-            lines = data.decode("utf-8-sig").splitlines()
         for index in indices:
             line = lines[index]
             if len(matches) == max_results:
                 raise Skipped("result_limit")
             first = max(0, index - context_lines)
             match = {"path": relative, "line": index + 1, "context_start": first + 1,
-                     "context": lines[first:index + context_lines + 1]}
+                     "context": [redact(text) for text in lines[first:index + context_lines + 1]]}
             matches.append(match)
             if not fits():
                 reasons.add("response_limit")
                 offset = line.index(query)
-                match.update(context_start=index + 1, context=[line[max(0, offset - 80):offset + len(query) + 80]])
+                match.update(context_start=index + 1,
+                             context=[redact(line)[max(0, offset - 80):offset + len(query) + 80]])
                 if not fits():
                     matches.pop()
                     raise Skipped("response_limit")

@@ -5,6 +5,8 @@ import os
 import re
 from pathlib import Path, PurePosixPath
 
+from .test_selection import FULL, LINT
+
 
 PLAN_SCHEMA = 1
 
@@ -151,6 +153,8 @@ def validate(plan):
         raise ContractError("Plan name is required")
     if not isinstance(plan.get("spec"), str) or not plan["spec"].strip():
         raise ContractError("Write a spec with observable acceptance criteria first")
+    if type(plan.get("max_workers", 1)) is not int or not 1 <= plan.get("max_workers", 1) <= 8:
+        raise ContractError("Plan max_workers must be 1..8")
     plan_contract = plan.get("plan_contract")
     if plan_contract not in (None, "outcomes-v1"):
         raise ContractError(f"Unknown plan_contract: {plan_contract!r}")
@@ -230,6 +234,16 @@ def validate(plan):
         if "classification" in t:
             validate_classification(t)
         commands(t.get("checks"), f"{tid}.checks")
+        resources = t.get("exclusive_resources", [])
+        if not isinstance(resources, list) or any(
+                not isinstance(name, str) or not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,63}", name)
+                for name in resources):
+            raise ContractError("exclusive_resources requires lowercase resource names")
+        selectable = t.get("selectable_checks", [])
+        if (not isinstance(selectable, list)
+                or any(type(i) is not int or not 0 <= i < len(t["checks"]) or t["checks"][i] != FULL
+                       for i in selectable) or (selectable and (strict_outcomes or "red" in t))):
+            raise ContractError("selectable_checks requires plain pytest checks without RED or strict outcomes")
         deduplicable_checks = t.get("deduplicable_checks", [])
         if (not isinstance(deduplicable_checks, list)
                 or any(type(index) is not int or not 0 <= index < len(t["checks"])
@@ -261,6 +275,14 @@ def validate(plan):
             raise ContractError("Dependency cycle")
         done.update(ready)
     commands(plan.get("integration_checks"), "integration_checks")
+    if any(task.get("selectable_checks") for task in tasks):
+        if FULL not in plan["integration_checks"] or LINT not in plan["integration_checks"]:
+            raise ContractError("Full pytest and Ruff required for final acceptance")
+        deps = plan.get("test_dependencies", {})
+        if not isinstance(deps, dict) or any(
+                not isinstance(values, list) or not all(isinstance(v, str) for v in values)
+                for values in deps.values()):
+            raise ContractError("test_dependencies must map source paths to test lists")
     if any(task.get("deduplicable_checks") for task in tasks):
         value = plan.get("check_oracle_version")
         if not isinstance(value, str) or not value.strip() or len(value) > 256:

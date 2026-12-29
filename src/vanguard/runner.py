@@ -43,6 +43,7 @@ from .process import git, git_snapshot, python_executable, run
 from .quality import changed_coverage, changed_lines, compare_benchmarks, git_document, load_evals, validate_quality
 from .redact import redact, redact_argv, secrets_from_environ
 from .storage import save_json, write_bytes
+from .test_selection import select_tests
 from .sessions import UncertainAction, WorkPaused, checkpoint_path
 from .scorecard import build_scorecard
 from .stop_reasons import (ObservedFailure, append_best_effort, classify_check,
@@ -55,6 +56,12 @@ _WORKER_HEARTBEAT_INTERVAL = 5
 
 class RunDeadlineExpired(RuntimeError):
     """The original run allowance no longer permits work to start."""
+
+
+def compatible(task, active):
+    resources = set(task.get("exclusive_resources", []))
+    return all(not overlap(task["paths"], other["paths"])
+               and resources.isdisjoint(other.get("exclusive_resources", [])) for other in active)
 
 
 def changed_paths(directory, base="HEAD"):
@@ -146,7 +153,13 @@ class Orchestrator:
         self.worker = worker
         if type(max_workers) is not int or not 1 <= max_workers <= 8:
             raise ValueError("max_workers must be 1..8 (start at 1 for a local model)")
-        self.max_workers, self.timeout = max_workers, timeout
+        runtime_config = runtime if isinstance(runtime, dict) else {}
+        profiles = [runtime_config.get("selected", {}), *(worker_routes or runtime_config.get("routes", {})).values()]
+        limits = [profile["max_workers"] for profile in profiles if isinstance(profile, dict) and "max_workers" in profile]
+        if any(type(n) is not int or not 1 <= n <= 8 for n in limits):
+            raise ValueError("Profile max_workers must be 1..8")
+        self.max_workers = min(max_workers, plan.get("max_workers", 8), *limits)
+        self.timeout = timeout
         self.checks_inherit_env = bool(checks_inherit_env)
         self.check_settings = dict(check_settings or {})
         self.budget_settings = validate_budget(budget_settings)
@@ -497,7 +510,9 @@ class Orchestrator:
 
         save_json(self.root / "plan.json", self.plan)
         register_project_run(self.repo, run_id, self.root)
-        paths = self._plan_paths()
+        locks = {f".vanguard/resources/{name}" for task in self.plan["tasks"]
+                 for name in task.get("exclusive_resources", [])}
+        paths = sorted(set(self._plan_paths()) | locks)
         self._write_coordination_status("waiting", run_id, paths)
         self.event("coordination_waiting", status="waiting")
 
@@ -940,7 +955,19 @@ class Orchestrator:
         return run(argv, directory, timeout, inherit_env=self.checks_inherit_env,
                    cancel=self.budget.stopped, **limits, **logs)
 
-    def observe_check(self, key, phase, index, argv, directory, *, links=None, expected=None):
+    def intermediate_check(self, task, phase, index, argv, directory, base, **kwargs):
+        targets, reason = [], "mandatory"
+        if index in task.get("selectable_checks", []):
+            try:
+                targets, reason = select_tests(directory, changed_paths(directory, base),
+                                               self.plan.get("test_dependencies", {}))
+            except (OSError, RuntimeError, UnicodeError):
+                reason = "unavailable_diff"
+        return self.observe_check(self.attempt_key(task["id"]), phase, index, argv + targets,
+                                  directory, selection=reason, targets=targets, **kwargs)
+
+    def observe_check(self, key, phase, index, argv, directory, *, links=None, expected=None,
+                      selection="mandatory", targets=None):
         self._check_deadline()
         actions = ActionRecoveryStore(self.root / "controller-actions", [*key, phase, index].__repr__())
         pending = actions.read()["pending"]
@@ -1058,6 +1085,7 @@ class Orchestrator:
         self._check_deadline()
         self.count_episode_check(key, "passed" if result["code"] == 0 and not result.get("timeout") else "failed")
         self.event("check_completed", task=key[0], phase=phase, index=index,
+                   selection=selection, targets=targets or [], seconds=result.get("seconds"),
                    code=result["code"], timeout=bool(result.get("timeout")))
         return result
 
@@ -1391,7 +1419,7 @@ class Orchestrator:
             tree = git(directory, "write-tree")
             save_json(handoff_path, {"candidate": candidate, "evidence": evidence,
                                      "repair_count": repair_count, "phase": "checks"})
-            checks = [self.observe_check(self.attempt_key(task["id"]), "acceptance", index, argv, directory,
+            checks = [self.intermediate_check(task, "acceptance", index, argv, directory, base,
                                          expected=candidate)
                       for index, argv in enumerate(task["checks"])]
             quality_checks = (self.quality_settings.get("after_edit_checks", [])
@@ -1554,8 +1582,8 @@ class Orchestrator:
                         or self.state["tasks"][t["id"]]["status"] == "merged"]
             checks = []
             for selected_task in selected:
-                task_checks = [{"task": selected_task["id"], **self.observe_check(
-                    self.attempt_key(selected_task["id"]), "integration", index, argv, directory,
+                task_checks = [{"task": selected_task["id"], **self.intermediate_check(
+                    selected_task, "integration", index, argv, directory, tip,
                     links=[self.attempt_key(task["id"])], expected=candidate,
                 )} for index, argv in enumerate(selected_task["checks"])]
                 self.record_strict_outcomes(selected_task, task_checks, candidate, directory,
@@ -1676,10 +1704,10 @@ class Orchestrator:
                                     continue
                                 if len(active) >= self.max_workers or not deps <= merged:
                                     continue
-                                if any(overlap(task["paths"], other["paths"]) for other in active.values()):
-                                    continue
                                 if task["id"] in self.envelopes.tasks:
                                     task = {**task, "paths": list(self.envelopes.tasks[task["id"]]["allowed_paths"])}
+                                if not compatible(task, active.values()):
+                                    continue
                                 self._check_deadline()
                                 directory = self.prepare(task)
                                 self._check_deadline()
@@ -1811,7 +1839,7 @@ class Orchestrator:
                         self.state["integration_checks"] = checks
                         self.state["status"] = ("paused" if self.state.get("budget_stop") else
                                                 "complete" if clean and not quality_error
-                                                and all(c["code"] == 0 for c in checks) else "failed")
+                                                and all(c["code"] == 0 and not c.get("timeout") for c in checks) else "failed")
                         if quality_error:
                             self.state["error"] = quality_error
                         elif not clean and not self.state.get("budget_stop"):

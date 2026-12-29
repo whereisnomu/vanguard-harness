@@ -6,6 +6,7 @@ import secrets
 from pathlib import Path
 
 from .contracts import safe_relative
+from .redact import redact
 from .storage import save_json, write_bytes
 
 
@@ -67,6 +68,14 @@ def digest(path):
 
 def fingerprint(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
+
+
+def clean_result(value):
+    if isinstance(value, dict):
+        return {key: clean_result(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [clean_result(item) for item in value]
+    return redact(value)
 
 
 class Session:
@@ -175,6 +184,38 @@ class Session:
         self.save()
         self.journal({"phase": "intent", "session": self.data["session"], "call": call})
 
+    def compact_read(self, event, content, call_id):
+        data = self.data
+        value = event["result"]
+        if event["error"] or not isinstance(value, dict) or not self.path.is_file():
+            return content
+        if event["tool"] == "search_code":
+            allowed = {"complete", "reasons", "matches", "entries", "files", "bytes_read"}
+            if value.get("complete") is not True or value.get("reasons") != [] or value.keys() - allowed:
+                return content
+        elif (event["args"].get("document") != "spec" or "content" not in value
+              or value.keys() - {"content", "start_line", "end_line", "more", "next_column"}):
+            return content
+        key = fingerprint([str(self.root.resolve()), str(self.directory), data["fingerprint"],
+                           data["session"], data["generation"], data["files"], event])
+        messages = data["messages"]
+        for index in range(len(data["events"]) - 2, -1, -1):
+            previous = data["events"][index]
+            if previous.get("read_key") != key:
+                continue
+            position = previous.get("message_index")
+            if (type(position) is int and 0 <= position < len(messages)
+                    and previous.get("call_id") and previous.get("result") == value
+                    and messages[position].get("tool_call_id") == previous["call_id"]
+                    and messages[position].get("content") == content):
+                ref = json.dumps({"already_in_context": True, "tool_call_id": previous["call_id"],
+                                  "evidence": f"state.json#/events/{index}/result"})
+                if len(ref) < len(content):
+                    return ref
+            break
+        event.update(read_key=key, message_index=len(messages), call_id=call_id)
+        return content
+
     def _recovery_revision(self):
         from .evaluation import revision
 
@@ -196,6 +237,9 @@ class Session:
 
     def finish_tool(self, call, value, error=False, args=None):
         name = call["function"]["name"]
+        if name in ("search_code", "read_file", "read_context", "inspect_batch"):
+            value = clean_result(value)
+            args = clean_result(args)
         event = {"tool": name, "error": error, "result": value, "args": args or {}}
         if not error and name in ("write_file", "edit_file"):
             self.data["generation"] = self.data.get("generation", 0) + 1
@@ -206,6 +250,8 @@ class Session:
         content = json.dumps(value, ensure_ascii=False)
         if len(content) > limit:
             content = content[:limit] + "\n[tool result truncated by harness]"
+        elif name in ("search_code", "read_context"):
+            content = self.compact_read(event, content, call["id"])
         self.data["messages"].append({"role": "tool", "tool_call_id": call["id"], "content": content})
         if error:
             self.data["tool_failures"] += 1
