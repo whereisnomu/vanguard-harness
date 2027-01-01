@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8"?>
+<quality_gates version="1" audience="agents" source="QUALITY-GATES.md">
+  <purpose>Configure, run and verify change-aware quality gates for a trusted project.</purpose>
+  <scope>
+    <rule>Gates are opt-in through quality.gates in the project's trusted harness.toml.</rule>
+    <rule>Checks run at task acceptance, integration and final verification. The built-in worker can also run them after edits.</rule>
+    <rule>Use the native check backend. External workers receive boundary checks.</rule>
+    <rule>Compare the candidate with the run's original Git commit. Preserve existing unrelated changes.</rule>
+  </scope>
+  <workflow>
+    <step id="inspect">Read the project instructions and existing quality settings. Identify the language, available tools and lockfiles.</step>
+    <step id="configure">Enable only the applicable profiles and reviewed policies. Preserve existing checks and budgets.</step>
+    <step id="check">Run the configured gate against the intended Git base. Inspect the JSON result and exit code.</step>
+    <step id="repair">Fix new violations and incomplete checks within the assigned scope. Re-run the failing checks after changes.</step>
+    <step id="report">Record the base, candidate, commands, results, remaining warnings and report location. Never claim a full CI pass from a partial check.</step>
+  </workflow>
+  <settings table="quality.gates">
+    <setting name="enabled" type="boolean" default="false">Enable the gate explicitly.</setting>
+    <setting name="mode" type="enum" default="new" values="new strict">New compares diagnostic counts with the baseline. Strict rejects all diagnostics.</setting>
+    <setting name="profiles" type="string-list" default="auto">Select auto, python, rust or typescript. Auto detects root manifests in the candidate and baseline. Nested projects need explicit checks.</setting>
+    <setting name="after_edit" type="boolean" default="false">Run gates after edits in the built-in worker. Consider execution cost.</setting>
+  </settings>
+  <profiles>
+    <profile name="python">
+      <check name="ruff" format="ruff" />
+      <check name="ruff-format" format="exit">Check changed Python files only.</check>
+    </profile>
+    <profile name="rust">
+      <check name="clippy" format="cargo">Use locked dependencies and all targets.</check>
+      <check name="rustfmt" format="exit">Check the full workspace.</check>
+    </profile>
+    <profile name="typescript">
+      <check name="tsc" format="typescript">Use the locally installed compiler with noEmit and pretty disabled.</check>
+    </profile>
+  </profiles>
+  <diagnostics>
+    <rule>Supported check formats are ruff JSON, cargo JSON, typescript plain diagnostics and exit status.</rule>
+    <rule>Compare file, rule and message as a multiset. Line movement alone is not a new violation. Additional occurrences count as new.</rule>
+    <rule>Reject timeouts, truncated or malformed structured output, unavailable tools and Rust compiler errors. Ruff syntax errors cannot be grandfathered.</rule>
+    <rule>TypeScript file diagnostics can be grandfathered. Add an exit check if a successful typecheck or build is mandatory.</rule>
+    <rule>A clean candidate needs no baseline invocation. Other comparisons use an owned temporary detached checkout, removed after use.</rule>
+    <rule>Ignored dependencies are not copied to the baseline. Arrange trusted commands or use strict mode when dependencies are unavailable.</rule>
+    <rule>Checks consume execution budget. Structured output is limited to 8 MiB per command.</rule>
+  </diagnostics>
+  <architecture table="quality.gates.architecture" optional="true">
+    <setting name="warn_lines" type="integer">Warn when a changed source file exceeds this physical line count.</setting>
+    <setting name="max_lines" type="integer">Block files above this limit when they grow beyond their baseline size.</setting>
+    <setting name="exclude" type="string-list">Repository-relative glob patterns for excluded files. Review exclusions.</setting>
+    <setting name="architecture_paths" type="string-list">Changes matching these patterns require a decision record when configured.</setting>
+    <setting name="adr_paths" type="string-list">A matching changed, nonempty ADR satisfies the decision record check.</setting>
+  </architecture>
+  <licenses table="quality.gates.licenses" optional="true">
+    <setting name="locks" type="string-list">List existing package-lock.json v2/v3, Cargo.lock or uv.lock files.</setting>
+    <setting name="allow" type="string-list">List permitted SPDX licenses or explicit WITH exceptions. AND requires both branches, OR requires one.</setting>
+    <setting name="inventory" type="path">Optional JSON file with versioned package identities and reviewed license expressions.</setting>
+    <rule>Use lockfile license metadata when present. Inventory entries can supply missing evidence but cannot override declared licenses.</rule>
+    <rule>Block unknown or disallowed licenses. Local packages and npm links are excluded.</rule>
+    <rule>Review vendored code, model weights and license notices separately. A library license does not establish a model's license.</rule>
+    <inventory_example><![CDATA[{"packages":{"cargo:example@1.2.3":"MIT","python:example@2.0.0":"Apache-2.0"}}]]></inventory_example>
+  </licenses>
+  <custom_checks>
+    <rule>Use trusted argv arrays in quality.gates.checks. Each check needs a unique name, format and argv.</rule>
+    <rule>Commands can access the network if the tool does. Configure offline flags where needed. Vanguard does not install dependencies.</rule>
+    <example name="unit-tests" format="exit">
+      <argv><arg>{python}</arg><arg>-m</arg><arg>pytest</arg><arg>-q</arg></argv>
+    </example>
+  </custom_checks>
+  <manual_check>
+    <argv><arg>vanguard</arg><arg>quality-check</arg><arg>--repo</arg><arg>.</arg><arg>--policy</arg><arg>harness.toml</arg><arg>--base</arg><arg>HEAD</arg></argv>
+    <rule>Use the intended base commit for review. Exit 1 indicates a failed gate. A disabled policy reports enabled=false.</rule>
+    <rule>Vanguard's own CI uses quality-policy.toml with the pull request base commit.</rule>
+  </manual_check>
+  <evidence>
+    <rule>Run reports live under the run's quality-gates directory.</rule>
+    <rule>Inspect diagnostic differences, resolved counts, architecture findings and license violations before accepting the result.</rule>
+    <rule>Existing coverage, benchmark, evaluation and explicit check settings remain independent.</rule>
+  </evidence>
+</quality_gates>

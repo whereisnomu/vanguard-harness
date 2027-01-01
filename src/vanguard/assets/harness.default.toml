@@ -30,6 +30,13 @@ inherit_env = false
 # Redact credential-shaped strings before persisting check output.
 redact_output = true
 
+# Optional change-aware quality gates. See docs/QUALITY-GATES.md.
+# [quality.gates]
+# enabled = true
+# mode = "new"
+# profiles = ["auto"]
+# after_edit = false
+
 # Optional [roles] worker routes override the default when no profile is selected.
 
 [profiles.openai_compatible]

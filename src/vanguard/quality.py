@@ -22,8 +22,12 @@ def _argv(value):
 def validate_quality(settings):
     settings = settings or {}
     if not isinstance(settings, dict) or set(settings) - {
-            "after_edit_checks", "task_checks", "final_checks", "coverage", "benchmarks", "eval_manifest"}:
+            "after_edit_checks", "task_checks", "final_checks", "coverage", "benchmarks", "eval_manifest", "gates"}:
         raise ValueError("Invalid quality settings")
+    if "gates" in settings:
+        from .quality_gates import validate_gates
+
+        validate_gates(settings["gates"])
     if "eval_manifest" in settings:
         safe_relative(settings["eval_manifest"])
     for key in ("after_edit_checks", "task_checks", "final_checks"):

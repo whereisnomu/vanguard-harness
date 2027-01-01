@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "origin": "http://127.0.0.1:8080",
+  "path": "/",
+  "viewports": [{"width": 320, "height": 720}, {"width": 1280, "height": 800}],
+  "allow_interactions": true,
+  "steps": [
+    {"action": "visible", "role": "heading", "name": "Тренировка"},
+    {"action": "press", "key": "Tab"},
+    {"action": "focused", "role": "button", "name": "Начать"},
+    {"action": "press", "key": "Enter"},
+    {"action": "visible", "role": "status", "name": "Результат"}
+  ]
+}

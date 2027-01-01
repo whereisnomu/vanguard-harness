@@ -173,6 +173,8 @@ def _worker_xml(task, context, *, project_rules=(), practices=(), controller_che
         from .practices import append_practices
 
         append_practices(root, [item["name"] for item in practices])
+    if context.get("quality_gate_guidance") is not None:
+        root.append(context["quality_gate_guidance"])
     for key in ("memory", "handoff", "verification_feedback"):
         if context.get(key):
             if key == "memory" and isinstance(context[key], (list, tuple)):

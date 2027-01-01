@@ -135,6 +135,13 @@ def scan(directory):
             continue
         entry, _, _ = validate_skill(child)
         entries.append(entry)
+    bundled = Path(__file__).parent / "assets" / "skills"
+    checkout = Path(__file__).resolve().parents[2] / ".agents" / "skills"
+    if directory.resolve() == checkout and bundled.is_dir():
+        for child in bundled.iterdir():
+            if not (directory / child.name).exists() and (child / SKILL_FILE).is_file():
+                entries.append(validate_skill(child)[0])
+        entries.sort(key=lambda entry: entry["name"])
     return entries
 
 

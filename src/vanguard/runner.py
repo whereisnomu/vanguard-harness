@@ -944,16 +944,18 @@ class Orchestrator:
             lambda: assert_scope(directory, task["paths"], base), base=base, stable=True,
         )
 
-    def run_check_command(self, argv, directory, timeout):
+    def run_check_command(self, argv, directory, timeout, *, output_limit=32000):
         logs = {"log_root": self.root, "log_secrets": secrets_from_environ()}
         if self.check_backend == "container":
+            if output_limit != 32000:
+                raise ValueError("Structured quality gates require native checks")
             return run_container_check(argv, directory, timeout, self.check_settings,
                                        cancel=self.budget.stopped, **logs)
         limits = ({"deadline": self.deadline, "cancel_event": self.cancel,
                    "cancellation_grace": self.cancellation_grace}
                   if self.deadline_budget is not None else {})
         return run(argv, directory, timeout, inherit_env=self.checks_inherit_env,
-                   cancel=self.budget.stopped, **limits, **logs)
+                   cancel=self.budget.stopped, output_limit=output_limit, **limits, **logs)
 
     def intermediate_check(self, task, phase, index, argv, directory, base, **kwargs):
         targets, reason = [], "mandatory"
@@ -967,7 +969,7 @@ class Orchestrator:
                                   directory, selection=reason, targets=targets, **kwargs)
 
     def observe_check(self, key, phase, index, argv, directory, *, links=None, expected=None,
-                      selection="mandatory", targets=None):
+                      selection="mandatory", targets=None, output_limit=32000):
         self._check_deadline()
         actions = ActionRecoveryStore(self.root / "controller-actions", [*key, phase, index].__repr__())
         pending = actions.read()["pending"]
@@ -1052,7 +1054,8 @@ class Orchestrator:
                          if task_state["status"] == "merged"]
             action_id = actions.begin(phase=phase, revision=revision(directory), intent=argv,
                                       budget=budget, completed=completed)
-            result = self.run_check_command(argv, directory, timeout)
+            result = (self.run_check_command(argv, directory, timeout) if output_limit == 32000 else
+                      self.run_check_command(argv, directory, timeout, output_limit=output_limit))
             if result.get("cancelled"):
                 raise WorkPaused("Run stop requested during check; resume to rerun the check")
             if self.redaction_secrets or self.plan.get("plan_contract") == "outcomes-v1":
@@ -1089,6 +1092,42 @@ class Orchestrator:
                    code=result["code"], timeout=bool(result.get("timeout")))
         return result
 
+    def run_quality_gates(self, key, phase, directory, base, candidate=None, links=None):
+        from .quality_gates import baseline_runner, evaluate_gates
+
+        settings = self.quality_settings.get("gates", {})
+        if not settings.get("enabled"):
+            return None
+        if self.check_backend != "native":
+            raise ValueError("Quality baselines currently require native checks")
+
+        def candidate_check(argv, index):
+            try:
+                return self.observe_check(key, phase, 30000 + index, argv, directory, links=links,
+                                          expected=candidate, output_limit=8 * 1024 * 1024)
+            except OSError as error:
+                return {"code": 127, "output": f"Unable to start check: {error}", "timeout": False}
+
+        def baseline_check(argv, checkout):
+            self.budget.take("check")
+            remaining = self.budget.remaining()
+            timeout = min(self.timeout, remaining) if remaining is not None else self.timeout
+            try:
+                result = self.run_check_command(argv, checkout, timeout, output_limit=8 * 1024 * 1024)
+            except OSError as error:
+                result = {"code": 127, "output": f"Unable to start check: {error}", "timeout": False}
+            if result.get("cancelled"):
+                raise WorkPaused("Run stop requested during quality baseline")
+            result["output"] = redact(result["output"], self.redaction_secrets)
+            return result
+
+        with baseline_runner(self.repo, base, baseline_check) as baseline:
+            report = evaluate_gates(directory, base, settings, candidate_check, baseline)
+        report.update(phase=phase, base=base, candidate=candidate)
+        target = self.root / "quality-gates" / f"{uuid.uuid4().hex}.json"
+        save_json(target, report)
+        return {**report, "report": str(target)}
+
     def run_quality(self, key, phase, directory, base, candidate, links=None):
         settings = self.quality_settings
         checks = (settings.get("final_checks", []) if phase == "final" else
@@ -1105,6 +1144,11 @@ class Orchestrator:
         for index, item in enumerate(checks):
             check(item["argv"], index)
             results.append({"name": item["name"], "passed": True})
+        gates = self.run_quality_gates(key, phase, directory, base, candidate, links)
+        if gates:
+            if not gates["ok"]:
+                raise ValueError(f"Quality gates failed; inspect {gates['report']}")
+            results.append({"quality_gates": gates["report"], "passed": True})
         if phase == "final" and settings.get("eval_manifest"):
             for case in load_evals(directory, settings["eval_manifest"], base):
                 check(case["argv"], len(results))
@@ -1277,6 +1321,9 @@ class Orchestrator:
             verify_scoped_artifacts(self.root, self.plan)
             context.update(spec_routing=self.plan["spec_routing"], spec_path=str(spec_path),
                            task_ids=[item["id"] for item in self.plan["tasks"]])
+        gates = self.quality_settings.get("gates", {})
+        if gates.get("enabled"):
+            context["quality_gates"] = gates
         if self.plan.get("intake"):
             context["intake"] = self.plan["intake"]
         if self.deadline_budget is not None:
@@ -1286,14 +1333,20 @@ class Orchestrator:
             if prior is not None:
                 context["handoff"] = prior
         self._check_deadline()
-        if self.quality_settings.get("after_edit_checks"):
+        if (self.quality_settings.get("after_edit_checks") or
+                self.quality_settings.get("gates", {}).get("enabled") and self.quality_settings["gates"].get("after_edit")):
             def after_edit():
                 results = []
-                for index, item in enumerate(self.quality_settings["after_edit_checks"]):
+                for index, item in enumerate(self.quality_settings.get("after_edit_checks", [])):
                     result = self.observe_check(self.attempt_key(task["id"]), "acceptance", 20000 + index,
                                                 item["argv"], directory)
                     results.append({"name": item["name"], "code": result["code"],
                                     "output": result["output"][-1200:]})
+                gates = self.quality_settings.get("gates", {})
+                if gates.get("enabled") and gates.get("after_edit"):
+                    report = self.run_quality_gates(self.attempt_key(task["id"]), "acceptance", directory, self.state["base"])
+                    results.append({"name": "quality-gates", "code": 0 if report["ok"] else 1,
+                                    "output": json.dumps(report, ensure_ascii=False)[-1200:]})
                 return results
 
             context["after_edit"] = after_edit
@@ -1427,6 +1480,10 @@ class Orchestrator:
             checks.extend(self.observe_check(self.attempt_key(task["id"]), "acceptance", 10000 + index,
                                              item["argv"], directory, expected=candidate)
                           for index, item in enumerate(quality_checks))
+            gates = self.run_quality_gates(self.attempt_key(task["id"]), "acceptance", directory, self.state["base"], candidate)
+            if gates:
+                checks.append({"code": 0 if gates["ok"] else 1, "timeout": False,
+                               "output": json.dumps(gates, ensure_ascii=False)[-12000:]})
             self.record_strict_outcomes(task, checks, candidate, directory,
                                         (repair_record or evidence).get("worker"))
             if repair_record is None:
@@ -1447,7 +1504,8 @@ class Orchestrator:
                     failed = checks[failures[0]]
                     reason, error_type = classify_check(failed)
                     raise ObservedFailure(error, reason, error_type)
-                feedback_task = {**task, "checks": task["checks"] + [item["argv"] for item in quality_checks]}
+                feedback_task = {**task, "checks": task["checks"] + [item["argv"] for item in quality_checks]
+                                 + ([["quality-gates"]] if gates else [])}
                 exclusion = None
                 if repair_count and not observed_progress(evidence["repairs"][-1]["checks_before_repair"], checks):
                     before = evidence["repairs"][-1]["checks_before_repair"]

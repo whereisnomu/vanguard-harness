@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Учебный стенд</title>
+  <style>
+    body { font: 1rem/1.5 system-ui, sans-serif; color: #172033; background: #fff; margin: 1rem; }
+    main { max-width: 40rem; margin: auto; }
+    button { font: inherit; padding: .5rem 1rem; }
+    :focus-visible { outline: 3px solid #134db3; outline-offset: 3px; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Тренировка</h1>
+    <button id="start" type="button">Начать</button>
+    <p id="result" role="status" aria-label="Результат" hidden>Тренировка началась</p>
+  </main>
+  <script>
+    document.getElementById("start").addEventListener("click", event => {
+      event.currentTarget.hidden = true;
+      document.getElementById("result").hidden = false;
+    });
+  </script>
+</body>
+</html>

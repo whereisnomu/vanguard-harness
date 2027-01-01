@@ -33,6 +33,7 @@
   "vanguard-fast-browser": ["local browser", "localhost UI", "локальный браузер", "проверка localhost"],
   "vanguard-orchestrator": ["Vanguard orchestration", "long-running workflow", "оркестрация Vanguard"],
   "vanguard-research": ["durable research", "source-grounded research", "длительное исследование", "исследование с доказательствами"],
+  "vanguard-webqa": ["Playwright QA", "web UI testing", "проверка веб-приложения", "тестирование веб-интерфейса"],
   "vg": ["@vg", "Vanguard orchestrator"],
   "wait-what": ["rephrase", "did not land", "переформулируй", "непонятно объяснение"],
   "wayfinder": ["multi-session plan", "long-term roadmap", "план нескольких сессий"],

@@ -88,6 +88,7 @@ def verify(checkout=ROOT, wheel=None):
                 if version != __version__:
                     problems.append(f"wheel version {version!r} != package version {__version__!r}")
                 for required in ("vanguard/assets/harness.default.toml", "vanguard/assets/skills/vg/SKILL.md",
+                                 "vanguard/assets/quality-gates.xml",
                                  "vanguard/assets/skills/vanguard-orchestrator/SKILL.md",
                                  "vanguard/__main__.py", "vanguard/gate.py", "vanguard/paths.py",
                                  "vanguard/approvals.py"):

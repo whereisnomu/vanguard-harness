@@ -171,7 +171,7 @@ def process_alive(pid, creation_time=None):
 
 
 def run(argv, cwd, timeout=120, env=None, input_text=None, inherit_env=True, log_root=None, log_secrets=(), cancel=None, *,
-        deadline=None, cancel_event=None, cancellation_grace=5):
+        deadline=None, cancel_event=None, cancellation_grace=5, output_limit=32000):
     argv = [python_executable() if a == "{python}" else a for a in argv]
     log_secrets = (*log_secrets, *secrets_from_environ(), *credential_arguments(argv))
     if inherit_env:
@@ -221,10 +221,10 @@ def run(argv, cwd, timeout=120, env=None, input_text=None, inherit_env=True, log
         log.seek(0, 2)
         length = log.tell()
         padding = max((len(secret.encode("utf-8")) for secret in log_secrets), default=0) + 512
-        log.seek(max(0, length - 32000 - padding))
+        log.seek(max(0, length - output_limit - padding))
         output = log.read().decode("utf-8", errors="replace")
         ref = None
-        output = redact(output, log_secrets)[-32000:]
+        output = redact(output, log_secrets)[-output_limit:]
         if log_root is not None:
             from .check_logs import store_log
             ref = store_log(log_root, log, log_secrets)
@@ -233,6 +233,8 @@ def run(argv, cwd, timeout=120, env=None, input_text=None, inherit_env=True, log
               "code": 130 if stop_reason == "cancelled" else 124 if timed_out else returncode,
             "output": output, "timeout": timed_out,
             "stop_reason": stop_reason, "seconds": round(time.monotonic() - started, 3)}
+    if length > output_limit + padding:
+        result["output_truncated"] = True
     if stop_reason == "cancelled":
         result["cancelled"] = True
     if ref:

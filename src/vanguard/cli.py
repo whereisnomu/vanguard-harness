@@ -970,6 +970,11 @@ def parser():
     project_eval.add_argument("--repo", required=True)
     project_eval.add_argument("--manifest", required=True, help="Relative path in the project")
     project_eval.add_argument("--timeout", type=int, default=120)
+    gates = sub.add_parser("quality-check", help="Run configured change-aware quality gates")
+    gates.add_argument("--repo", required=True)
+    gates.add_argument("--policy", required=True, help="Trusted TOML configuration file")
+    gates.add_argument("--base", default="HEAD", help="Git revision used as the baseline")
+    gates.add_argument("--timeout", type=int, default=300, help="Seconds per command")
     audit = sub.add_parser("code-audit", help="Find Python duplication and unused private candidates")
     audit.add_argument("--repo", required=True)
     docs_check_parser = sub.add_parser("docs-check", help="Check local Markdown links")
@@ -1151,6 +1156,15 @@ def parser():
                           help="Confirm a planned CLI-Hub install, update, removal or app launch")
     anything.add_argument("hub_args", nargs=argparse.REMAINDER,
                           help="CLI-Hub command: setup, doctor, list, search, info, install, ...")
+    webqa = sub.add_parser("webqa", help="Check local web UI with bounded Playwright scenarios")
+    webqa_actions = webqa.add_subparsers(dest="action", required=True)
+    webqa_run = webqa_actions.add_parser("run", allow_abbrev=False)
+    webqa_run.add_argument("manifest")
+    webqa_run.add_argument("--runtime", default="integrations/webqa",
+                           help="Directory containing the local Playwright and axe dependencies")
+    webqa_run.add_argument("--format", choices=("json", "markdown"), default="json")
+    webqa_run.add_argument("--output", help="New report file, never overwritten")
+
     skills_parser = sub.add_parser("skills", help="List, validate and install portable agent skills")
     skills_sub = skills_parser.add_subparsers(dest="skills_command", required=True)
     for action in ("audit", "gate"):
@@ -1315,6 +1329,10 @@ def main(argv=None):
     try:
         args = parser().parse_args(argv)
         command = args.command
+        if command == "webqa":
+            from .webqa import run as run_webqa
+
+            return run_webqa(args)
         if command == "search-code":
             from .agents import private
             from .code_search import relative_path, search_code
@@ -1462,6 +1480,28 @@ def main(argv=None):
 
             print(json.dumps(detect_client(), ensure_ascii=False, indent=2))
             return 0
+        if command == "quality-check":
+            import tomllib
+
+            from .quality_gates import baseline_runner, evaluate_gates
+
+            if not 1 <= args.timeout <= 86400:
+                raise ValueError("Timeout must be 1..86400 seconds")
+            directory = Path(args.repo).resolve()
+            base = git(directory, "rev-parse", "--verify", "--end-of-options", f"{args.base}^{{commit}}")
+            with Path(args.policy).open("rb") as stream:
+                settings = tomllib.load(stream).get("quality", {}).get("gates", {})
+
+            def execute(argv, cwd):
+                try:
+                    return run(argv, cwd, args.timeout, inherit_env=False, output_limit=8 * 1024 * 1024)
+                except OSError as error:
+                    return {"code": 127, "output": f"Unable to start check: {error}", "timeout": False}
+
+            with baseline_runner(directory, base, execute) as baseline:
+                result = evaluate_gates(directory, base, settings, lambda argv, index: execute(argv, directory), baseline)
+            print(json.dumps({"base": base, **result}, ensure_ascii=False, indent=2))
+            return 0 if result["ok"] else 1
         if command == "project-eval":
             from .quality import load_evals
 

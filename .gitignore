@@ -4,6 +4,7 @@
 /learning/
 /memory.sqlite3
 /integrations/fast-browser/node_modules/
+/integrations/webqa/node_modules/
 __pycache__/
 *.pyc
 .pytest_cache/

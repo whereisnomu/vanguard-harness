@@ -1,0 +1,17 @@
+# Policy for checking this repository without applying it to other projects
+# launched with the developer's harness.toml.
+[quality.gates]
+enabled = true
+mode = "new"
+profiles = []
+after_edit = false
+
+[[quality.gates.checks]]
+name = "ruff"
+format = "ruff"
+argv = ["{python}", "-m", "ruff", "check", "--no-cache", "--output-format", "json", "src", "tests", "tools"]
+
+[quality.gates.architecture]
+warn_lines = 700
+max_lines = 2600
+exclude = []
