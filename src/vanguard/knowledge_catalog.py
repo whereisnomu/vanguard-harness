@@ -175,25 +175,30 @@ def context_catalog(source, query, *, budget, revision=None, limit=100, evidence
         raise ValueError("Expected a non-negative byte budget")
     trace, documents = _snapshot(source, None, revision)
     report = impact(trace, query, limit, evidence)
+    return _pack_context(source, documents, report, budget)
+
+
+def _pack_context(source, documents, report, budget, *, include_rules=True):
     affected = report.pop("affected")
     files = dict(documents)
     selected, omitted = [], []
     report.update(budget=budget, used=0, context="", selected=selected, omitted=omitted)
     payload = {}
     # Reserve the existing worker's root file verbatim. This view grants no permissions.
-    rules = Path(source) / "AGENTS.md"
-    try:
-        rules.lstat()
-    except FileNotFoundError:
-        if "AGENTS.md" in files:
-            return dict(report, status="rules_unavailable")
-    except OSError:
-        return dict(report, status="rules_unavailable")
-    else:
+    if include_rules:
+        rules = Path(source) / "AGENTS.md"
         try:
-            payload["AGENTS.md"] = files["AGENTS.md"].decode("utf-8")
-        except (KeyError, UnicodeDecodeError):
+            rules.lstat()
+        except FileNotFoundError:
+            if "AGENTS.md" in files:
+                return dict(report, status="rules_unavailable")
+        except OSError:
             return dict(report, status="rules_unavailable")
+        else:
+            try:
+                payload["AGENTS.md"] = files["AGENTS.md"].decode("utf-8")
+            except (KeyError, UnicodeDecodeError):
+                return dict(report, status="rules_unavailable")
     payload["data"] = []
 
     def serialize(value):
@@ -233,6 +238,45 @@ def context_catalog(source, query, *, budget, revision=None, limit=100, evidence
                              reason="linked" if node["path"] else "query",
                              evidence=node.get("evidence", {}).get("status")))
     return dict(report, context=serialize(payload), used=used)
+
+
+def worker_context(source, task, *, budget=4096):
+    """Select supplemental data within the assigned paths. Rules are supplied by the worker."""
+    from .agentnet_impact import impact
+    from .contracts import owns
+
+    if type(budget) is not int or budget < 0:
+        raise ValueError("Expected a non-negative byte budget")
+    paths = task.get("paths", [])
+    # A single literal file already has a direct read path in the worker.
+    if not paths or (len(paths) == 1 and not paths[0].endswith("/")):
+        return None
+    trace, documents = _snapshot(source, None, None)
+    words = set(re.findall(r"\w{4,}", (task.get("title", "") + " " + task.get("prompt", "")).casefold()))
+    candidates = []
+    for path in trace["sources"]:
+        if path == "AGENTS.md" or not owns(path, paths):
+            continue
+        exact = any(path == p.rstrip("/") for p in paths)
+        relevance = sum(word in path.casefold() for word in words)
+        if exact or relevance:
+            candidates.append((not exact, -relevance, path))
+    affected = {}
+    for _, _, path in sorted(candidates)[:3]:
+        for node in impact(trace, path, 100, ())["affected"]:
+            if (node["source"] == "AGENTS.md" or not owns(node["source"], paths)
+                    or any(not owns(edge["source"], paths) for edge in node["path"])):
+                continue
+            previous = affected.get(node["id"])
+            if previous is None or len(node["path"]) < len(previous["path"]):
+                affected[node["id"]] = node
+    if not affected:
+        return None
+    report = {"affected": list(affected.values()), "status": trace["status"]}
+    packed = _pack_context(source, documents, report, budget, include_rules=False)
+    if not packed["selected"]:
+        return None
+    return packed["context"]
 
 
 def observe_pytest(source, test, approved_check):

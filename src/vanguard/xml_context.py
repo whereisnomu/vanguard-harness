@@ -175,6 +175,9 @@ def _worker_xml(task, context, *, project_rules=(), practices=(), controller_che
         append_practices(root, [item["name"] for item in practices])
     if context.get("quality_gate_guidance") is not None:
         root.append(context["quality_gate_guidance"])
+    if context.get("knowledge_context"):
+        node = ET.SubElement(root, "knowledge_context", {"fact": "false", "status": "inferred"})
+        node.text = _text(context["knowledge_context"])
     for key in ("memory", "handoff", "verification_feedback"):
         if context.get(key):
             if key == "memory" and isinstance(context[key], (list, tuple)):

@@ -94,3 +94,58 @@ def test_shared_definition_and_unavailable_rules(tmp_path):
     unavailable = catalog.context_catalog(tmp_path, "test_one.py", budget=3000)
     assert unavailable["status"] == "rules_unavailable"
     assert unavailable["context"] == ""
+
+
+def test_worker_handoff_uses_scoped_budgeted_data_for_both_backends(tmp_path):
+    from xml.etree import ElementTree as ET
+
+    from vanguard.agents import messages_for
+
+    (tmp_path / "AGENTS.md").write_text("Mandatory project rules")
+    (tmp_path / "spec.md").write_text("# Charge {#R1}\n")
+    (tmp_path / "pay.py").write_text("# implements: R1\ndef charge(): pass\n")
+    (tmp_path / "other.py").write_text("def unrelated(): pass  # private to another task\n")
+    task = {"id": "charge", "title": "Charge", "prompt": "Implement charge",
+            "paths": ["pay.py", "spec.md"], "checks": []}
+    context = {"spec": "Current specification", "goal": "Charge"}
+    for backend, xml in (("local", False), ("codex", True), ("claude", False)):
+        messages = messages_for(task, tmp_path, context, backend=backend, xml_context=xml)
+        content = messages[1]["content"]
+        if xml:
+            root = ET.fromstring(content)
+            node = root.find("knowledge_context")
+            assert node is not None and node.get("fact") == "false"
+            packed = node.text
+        else:
+            packed = json.loads(content.split("\n\n", 1)[0])["knowledge_context"]
+        assert len(packed.encode()) <= 4096
+        assert {n["source"] for n in json.loads(packed)["data"]} <= {"pay.py", "spec.md"}
+        assert "charge" in packed and "unrelated" not in packed
+        assert "Mandatory project rules" in content
+
+
+def test_worker_context_missing_sources_keeps_existing_handoff(tmp_path):
+    from vanguard.agents import messages_for
+
+    task = {"id": "new", "title": "New", "prompt": "Create a file",
+            "paths": ["new.py"], "checks": []}
+    message = messages_for(task, tmp_path, {"spec": "Current specification"})[1]["content"]
+    assert "knowledge_context" not in json.loads(message.split("\n\n", 1)[0])
+
+
+def test_worker_context_skips_simple_tasks_and_falls_back_on_scan_error(tmp_path, monkeypatch):
+    from vanguard.agents import messages_for
+
+    def unavailable(*args):
+        raise ValueError("Source exceeds limits")
+
+    monkeypatch.setattr(catalog, "_snapshot", unavailable)
+    task = {"id": "new", "title": "New", "prompt": "Create a file",
+            "paths": ["new.py"], "checks": []}
+    assert catalog.worker_context(tmp_path, task) is None
+    task["paths"].append("other.py")
+    events = []
+    content = messages_for(task, tmp_path, {"spec": "Current specification",
+                            "report": events.append})[1]["content"]
+    assert "knowledge_context" not in json.loads(content.split("\n\n", 1)[0])
+    assert events == ["knowledge_context_unavailable"]
