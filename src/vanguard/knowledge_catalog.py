@@ -1,6 +1,7 @@
 """Bounded local export of Markdown documents into addressable XML catalogs."""
 
 import hashlib
+import json
 import os
 import re
 import stat
@@ -8,7 +9,7 @@ from pathlib import Path, PurePosixPath
 from xml.etree import ElementTree as ET
 
 from .code_search import Skipped, directory_handle, entry_stat, file_handle, fingerprint, validate_directory
-from .knowledge import knowledge_xml
+from .knowledge import knowledge_xml, split_sections
 from .storage import write_bytes
 from .xml_context import _serialize
 from .xml_safety import parse_xml
@@ -147,11 +148,91 @@ def _sources(source, *, issues=None):
 
 def trace_catalog(source, query=None, *, revision=None):
     """Return a live JSON-compatible view of project relationships."""
+    return _snapshot(source, query, revision)[0]
+
+
+def _snapshot(source, query, revision):
     from .agentnet_traceability import build_trace
 
     issues = []
     documents = _sources(source, issues=issues)
-    return build_trace(Path(source).resolve(), documents, query, revision, issues)
+    return build_trace(Path(source).resolve(), documents, query, revision, issues), documents
+
+
+def _context_priority(node):
+    status = node.get("evidence", {}).get("status", "absent")
+    return (len(node["path"]), node["kind"] != "requirement",
+            sum(edge["basis"] == "inferred" for edge in node["path"]),
+            {"passed": 0, "failed": 0, "absent": 1, "stale": 2}[status],
+            node["kind"] != "test", node["id"])
+
+
+def context_catalog(source, query, *, budget, revision=None, limit=100, evidence=()):
+    """Pack live catalog data. Only the returned context string consumes the budget."""
+    from .agentnet_impact import impact
+
+    if type(budget) is not int or budget < 0:
+        raise ValueError("Expected a non-negative byte budget")
+    trace, documents = _snapshot(source, None, revision)
+    report = impact(trace, query, limit, evidence)
+    affected = report.pop("affected")
+    files = dict(documents)
+    selected, omitted = [], []
+    report.update(budget=budget, used=0, context="", selected=selected, omitted=omitted)
+    payload = {}
+    # Reserve the existing worker's root file verbatim. This view grants no permissions.
+    rules = Path(source) / "AGENTS.md"
+    try:
+        rules.lstat()
+    except FileNotFoundError:
+        if "AGENTS.md" in files:
+            return dict(report, status="rules_unavailable")
+    except OSError:
+        return dict(report, status="rules_unavailable")
+    else:
+        try:
+            payload["AGENTS.md"] = files["AGENTS.md"].decode("utf-8")
+        except (KeyError, UnicodeDecodeError):
+            return dict(report, status="rules_unavailable")
+    payload["data"] = []
+
+    def serialize(value):
+        return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+
+    base = serialize(payload)
+    used = len(base.encode())
+    report["minimum"] = used
+    if used > budget:
+        return dict(report, status="insufficient_budget")
+    lines = {}
+    sections = {}
+    included = {}
+    for node in sorted(affected, key=_context_priority):
+        path = node["source"]
+        if path == "AGENTS.md":
+            omitted.append(dict(id=node["id"], reason="already_included"))
+            continue
+        if path not in lines and path not in sections:
+            text = files[path].decode("utf-8-sig").replace("\r\n", "\n").replace("\r", "\n")
+            if node["kind"] == "requirement":
+                sections[path] = {s["id"]: s["text"] for s in split_sections(text)}
+            else:
+                lines[path] = text.split("\n")
+        excerpt = sections[path][node["id"]] if path in sections else lines[path][node["line"] - 1]
+        location = path, node["line"]
+        entry = (dict(node, text_from=included[location]) if location in included
+                 else dict(node, text=excerpt))
+        cost = len(serialize(entry).encode()) + bool(selected)
+        if used + cost > budget:
+            omitted.append(dict(id=node["id"], reason="budget"))
+            continue
+        used += cost
+        included.setdefault(location, node["id"])
+        payload["data"].append(entry)
+        selected.append(dict(id=node["id"], distance=len(node["path"]),
+                             reason="linked" if node["path"] else "query",
+                             evidence=node.get("evidence", {}).get("status")))
+    return dict(report, context=serialize(payload), used=used)
 
 
 def observe_pytest(source, test, approved_check):
