@@ -60,8 +60,13 @@ def find_documents(catalog_data, query, limit=10):
     return {"matches": matches[:limit], "total": len(matches), "truncated": len(matches) > limit}
 
 
-def catalog_files(source):
-    """Create deterministic artifacts in memory without following linked entries."""
+def _sources(source, *, issues=None):
+    """Read bounded, pinned project files for both knowledge views."""
+    trace = issues is not None
+    if trace:
+        from .analyzer import _private
+
+    extensions = (".md", ".py") if trace else (".md",)
     source = Path(source).absolute()
     if source.is_symlink() or source.is_junction() or not source.is_dir():
         raise ValueError("Source must be a regular directory")
@@ -83,7 +88,7 @@ def catalog_files(source):
                 entries += 1
                 if entries > MAX_ENTRIES:
                     raise ValueError("Knowledge source exceeds entry limit")
-                if not child.name.startswith("."):
+                if not child.name.startswith(".") and not (trace and _private(child.name)):
                     names.append(child.name)
         for name in sorted(names):
             check_ancestry()
@@ -98,24 +103,35 @@ def catalog_files(source):
                         visit(path, child_fd, depth + 1)
                     finally:
                         ancestry.pop()
-            elif stat.S_ISREG(info.st_mode) and path.suffix.lower() == ".md":
+            elif stat.S_ISREG(info.st_mode) and path.suffix.lower() in extensions:
+                relative = path.relative_to(source).as_posix()
+                if trace and (info.st_nlink != 1 or info.st_size > MAX_DOCUMENT_BYTES):
+                    reason = "hardlink" if info.st_nlink != 1 else "oversize"
+                    issues.append(dict(source=relative, reason=reason))
+                    continue
                 if info.st_nlink != 1:
                     raise ValueError("Hardlinked knowledge documents are not accepted")
                 if len(documents) >= MAX_DOCUMENTS or info.st_size > MAX_DOCUMENT_BYTES:
                     raise ValueError("Knowledge source exceeds document limits")
                 if total + info.st_size > MAX_TOTAL_BYTES:
                     raise ValueError("Knowledge source exceeds byte limit")
-                with file_handle(path, fd, info) as file_fd:
-                    check_ancestry()
-                    data = bytearray()
-                    while len(data) <= info.st_size:
-                        block = os.read(file_fd, min(65536, info.st_size + 1 - len(data)))
-                        if not block:
-                            break
-                        data.extend(block)
-                    check_ancestry()
-                    if len(data) != info.st_size or fingerprint(entry_stat(path, fd)) != fingerprint(info):
-                        raise ValueError("Knowledge document changed during export")
+                try:
+                    with file_handle(path, fd, info) as file_fd:
+                        check_ancestry()
+                        data = bytearray()
+                        while len(data) <= info.st_size:
+                            block = os.read(file_fd, min(65536, info.st_size + 1 - len(data)))
+                            if not block:
+                                break
+                            data.extend(block)
+                        check_ancestry()
+                        if len(data) != info.st_size or fingerprint(entry_stat(path, fd)) != fingerprint(info):
+                            raise ValueError("Knowledge document changed during export")
+                except (Skipped, OSError):
+                    if not trace:
+                        raise
+                    issues.append(dict(source=relative, reason="unreadable"))
+                    continue
                 total += len(data)
                 documents.append((path.relative_to(source).as_posix(), bytes(data)))
 
@@ -126,6 +142,21 @@ def catalog_files(source):
             check_ancestry()
     except (Skipped, OSError) as exc:
         raise ValueError("Knowledge source changed or could not be read") from exc
+    return sorted(documents)
+
+
+def trace_catalog(source, query=None, *, revision=None):
+    """Return a live JSON-compatible view of project relationships."""
+    from .agentnet_traceability import build_trace
+
+    issues = []
+    documents = _sources(source, issues=issues)
+    return build_trace(Path(source).resolve(), documents, query, revision, issues)
+
+
+def catalog_files(source):
+    """Create deterministic artifacts in memory without following linked entries."""
+    documents = _sources(source)
     result = {}
     catalog = ET.Element("knowledge_catalog", {"version": "1"})
     for relative, data in sorted(documents):
