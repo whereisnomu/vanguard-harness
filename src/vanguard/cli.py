@@ -882,6 +882,11 @@ def parser():
     trace.add_argument("--source", required=True)
     trace.add_argument("--query")
     trace.add_argument("--revision")
+    impact = knowledge_actions.add_parser("impact", help="Explain potential change impact")
+    impact.add_argument("--source", required=True)
+    impact.add_argument("--query", required=True)
+    impact.add_argument("--revision")
+    impact.add_argument("--limit", type=int, default=100)
     practice = knowledge_actions.add_parser("practices", help="List guidance for selected skills")
     practice.add_argument("--skill", action="append", required=True)
     goal = sub.add_parser("goal", help="Create or inspect a client-independent Vanguard goal")
@@ -1369,6 +1374,11 @@ def main(argv=None):
                     result = read_sections(document, args.section)
                 else:
                     result = select_sections(document["text"], document["routing"], args.task, document["task_ids"])
+            elif action == "impact":
+                from .knowledge_catalog import impact_catalog
+
+                result = impact_catalog(args.source, args.query, revision=args.revision,
+                                        limit=args.limit)
             elif action == "trace":
                 from .knowledge_catalog import trace_catalog
 

@@ -154,6 +154,22 @@ def trace_catalog(source, query=None, *, revision=None):
     return build_trace(Path(source).resolve(), documents, query, revision, issues)
 
 
+def observe_pytest(source, test, approved_check):
+    """Bracket a controller-approved single-test check with live snapshots."""
+    from .agentnet_impact import observation
+
+    before = trace_catalog(source)
+    result = approved_check(Path(source).resolve())
+    return observation(before, trace_catalog(source), test, result)
+
+
+def impact_catalog(source, query, *, revision=None, limit=100, evidence=()):
+    """Explain potential impact using a new trace of the current sources."""
+    from .agentnet_impact import impact
+
+    return impact(trace_catalog(source, revision=revision), query, limit, evidence)
+
+
 def catalog_files(source):
     """Create deterministic artifacts in memory without following linked entries."""
     documents = _sources(source)
