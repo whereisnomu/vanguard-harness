@@ -1,0 +1,29 @@
+{
+  "files": {
+    "AGENTS.md": "Keep rules",
+    "billing.md": "# Card payment {#R1}\nCharge a card",
+    "refund.md": "# Card refund {#R2}\nReverse a payment",
+    "pay.py": "# implements: R1\ndef charge(): return 1",
+    "other.py": "# implements: R2\ndef charge(): return 2",
+    "test_pay.py": "from pay import charge\ndef test_charge(): assert charge() == 1"
+  },
+  "dev": [
+    ["exact","billing.md",["billing.md"]],
+    ["natural","reverse payment",["refund.md"]],
+    ["links","R2",["other.py","refund.md"]],
+    ["ambiguous","payment",["billing.md","refund.md"]],
+    ["missing","weather",[]]
+  ],
+  "heldout": [
+    ["exact","pay.py",["pay.py","test_pay.py"]],
+    ["exact","refund.md",["refund.md"]],
+    ["natural","charge a card",["billing.md"]],
+    ["natural","card refund",["refund.md"]],
+    ["links","R1",["billing.md","pay.py","test_pay.py"]],
+    ["links","pay.charge",["billing.md","pay.py","test_pay.py"]],
+    ["ambiguous","charge",["pay.py","other.py","test_pay.py","billing.md"]],
+    ["ambiguous","card",["billing.md","refund.md"]],
+    ["missing","currency conversion",[]],
+    ["missing","card shipment",[]]
+  ]
+}
