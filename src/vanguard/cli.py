@@ -878,6 +878,10 @@ def parser():
         operation = knowledge_actions.add_parser(action)
         operation.add_argument("--source", required=True)
         operation.add_argument("--output", required=True)
+    trace = knowledge_actions.add_parser("trace", help="Trace Markdown requirements, Python and pytest")
+    trace.add_argument("--source", required=True)
+    trace.add_argument("--query")
+    trace.add_argument("--revision")
     practice = knowledge_actions.add_parser("practices", help="List guidance for selected skills")
     practice.add_argument("--skill", action="append", required=True)
     goal = sub.add_parser("goal", help="Create or inspect a client-independent Vanguard goal")
@@ -1365,6 +1369,10 @@ def main(argv=None):
                     result = read_sections(document, args.section)
                 else:
                     result = select_sections(document["text"], document["routing"], args.task, document["task_ids"])
+            elif action == "trace":
+                from .knowledge_catalog import trace_catalog
+
+                result = trace_catalog(args.source, args.query, revision=args.revision)
             elif action == "practices":
                 from .practices import practice_entries
 
