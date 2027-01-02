@@ -90,3 +90,50 @@ def test_untrusted_json_cannot_confirm_behavior(tmp_path):
                   revision=trace_catalog(tmp_path)["revision"])
     with pytest.raises(ValueError, match="observe_pytest"):
         impact_catalog(tmp_path, "R1", evidence=[forged])
+
+
+def test_compare_observed_behavior_across_revisions(tmp_path, tmp_path_factory):
+    import sys
+
+    import pytest
+
+    from vanguard import knowledge_catalog as catalog
+    from vanguard.process import run
+
+    project(tmp_path)
+    test = "test_pay.py::test_charge"
+
+    def observe():
+        return catalog.observe_pytest(
+            tmp_path, test, lambda root: run([sys.executable, "-m", "pytest", "-q", "-rA", test], root, 30)
+        )
+
+    baseline = observe()
+    assert catalog.compare_pytest(baseline, baseline)["status"] == "preserved"
+
+    def changing_check(root):
+        result = run([sys.executable, "-m", "pytest", "-q", "-rA", test], root, 30)
+        (root / "spec.md").write_text("# Changed {#R1}\n")
+        return result
+
+    stale = catalog.observe_pytest(tmp_path, test, changing_check)
+    assert catalog.compare_pytest(baseline, stale)["reason"] == "stale_observation"
+    other = tmp_path_factory.mktemp("other")
+    project(other)
+    other_record = catalog.observe_pytest(
+        other, test, lambda root: run([sys.executable, "-m", "pytest", "-q", "-rA", test], root, 30)
+    )
+    assert catalog.compare_pytest(baseline, other_record)["reason"] == "project_changed"
+    (tmp_path / "pay.py").write_text("# implements: R1\ndef charge(): return 999\n")
+    failed = observe()
+    assert catalog.compare_pytest(baseline, failed)["status"] == "regression"
+    assert catalog.compare_pytest(failed, failed)["status"] == "still_failing"
+    (tmp_path / "pay.py").write_text("# implements: R1\ndef charge(): return 1\n")
+    fixed = observe()
+    assert catalog.compare_pytest(failed, fixed)["status"] == "fixed"
+    (tmp_path / "test_pay.py").write_text("from pay import charge\ndef test_charge(): assert charge() > 0\n")
+    changed = observe()
+    result = catalog.compare_pytest(baseline, changed)
+    assert result["status"] == "incomparable" and result["reason"] == "test_changed"
+    with pytest.raises(ValueError, match="observe_pytest"):
+        catalog.compare_pytest({}, changed)

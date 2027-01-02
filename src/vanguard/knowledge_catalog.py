@@ -283,9 +283,17 @@ def observe_pytest(source, test, approved_check):
     """Bracket a controller-approved single-test check with live snapshots."""
     from .agentnet_impact import observation
 
-    before = trace_catalog(source)
-    result = approved_check(Path(source).resolve())
-    return observation(before, trace_catalog(source), test, result)
+    root = Path(source).resolve()
+    before = trace_catalog(root)
+    result = approved_check(root)
+    return observation(before, trace_catalog(root), test, result, root)
+
+
+def compare_pytest(baseline, candidate):
+    """Compare trusted observations across revisions for an unchanged test file."""
+    from .agentnet_impact import compare_observations
+
+    return compare_observations(baseline, candidate)
 
 
 def impact_catalog(source, query, *, revision=None, limit=100, evidence=()):

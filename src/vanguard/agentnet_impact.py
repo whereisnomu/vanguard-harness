@@ -1,7 +1,9 @@
 """Bounded traversal from changes to callers and requirement links."""
 
+import hashlib
+import os
 from collections import defaultdict, deque
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass, field
 
 
 @dataclass(frozen=True)
@@ -10,9 +12,11 @@ class _Observation:
     revision: str
     code: int
     status: str
+    project_hash: str = field(repr=False)
+    test_hash: str = field(repr=False)
 
 
-def observation(before, after, test, result):
+def observation(before, after, test, result, root):
     argv = result["argv"]
     code = result["code"]
     status = {0: "passed", 1: "failed"}.get(code)
@@ -26,7 +30,29 @@ def observation(before, after, test, result):
     if (before["revision"] != after["revision"]
             or before["issues"] or after["issues"]):
         status = "stale"
-    return _Observation(test, before["revision"], code, status)
+    project_hash = hashlib.sha256(os.path.normcase(str(root)).encode()).hexdigest()
+    test_hash = before["sources"][test.partition("::")[0]]
+    return _Observation(test, before["revision"], code, status, project_hash, test_hash)
+
+
+def compare_observations(baseline, candidate):
+    """Compare two controller-observed executions of the same unchanged test."""
+    if not isinstance(baseline, _Observation) or not isinstance(candidate, _Observation):
+        raise ValueError("Supply only trusted observe_pytest results")
+    result = dict(test=baseline.test, baseline=baseline.status, candidate=candidate.status)
+    if baseline.project_hash != candidate.project_hash:
+        reason = "project_changed"
+    elif baseline.test != candidate.test:
+        reason = "test_changed"
+    elif baseline.test_hash != candidate.test_hash:
+        reason = "test_changed"
+    elif "stale" in (baseline.status, candidate.status):
+        reason = "stale_observation"
+    else:
+        status = {("passed", "passed"): "preserved", ("passed", "failed"): "regression",
+                  ("failed", "passed"): "fixed", ("failed", "failed"): "still_failing"}
+        return dict(result, status=status[baseline.status, candidate.status])
+    return dict(result, status="incomparable", reason=reason)
 
 
 def impact(trace, query, limit, evidence):
@@ -88,7 +114,8 @@ def impact(trace, query, limit, evidence):
             record = latest.get(key)
             item["evidence"] = {"status": "absent"}
             if record:
-                item["evidence"] = asdict(record)
+                item["evidence"] = dict(test=record.test, revision=record.revision,
+                                        code=record.code, status=record.status)
                 if record.revision != trace["revision"] or trace["issues"]:
                     item["evidence"]["status"] = "stale"
         affected.append(item)
