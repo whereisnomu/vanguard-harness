@@ -40,6 +40,7 @@ from .learning import project_learning_dir, refresh_project_learning
 from .learning_episodes import EVIDENCE_CLASSES, EpisodeStore, attempt_facts, observed_usage
 from .memory import Memory
 from .process import git, git_snapshot, python_executable, run
+from .run_cleanup import cleanup_completed_run
 from .quality import changed_coverage, changed_lines, compare_benchmarks, git_document, load_evals, validate_quality
 from .redact import redact, redact_argv, secrets_from_environ
 from .storage import save_json, write_bytes
@@ -1941,6 +1942,12 @@ class Orchestrator:
                 except Exception as error:
                     # Learning/reporting is auxiliary: preserve the accepted run result and expose the failure.
                     self.state["learning_error"] = f"{type(error).__name__}: {str(error)[:500]}"
+                if self.state["status"] in {"complete", "failed"}:
+                    try:
+                        self.state["cleanup"] = cleanup_completed_run(self.repo, self.root, self.state)
+                    except Exception as error:
+                        # Cleanup must never invalidate an accepted run.
+                        self.state["cleanup_error"] = f"{type(error).__name__}: {str(error)[:500]}"
                 self.persist()
                 return self.state
             except RunDeadlineExpired as error:
